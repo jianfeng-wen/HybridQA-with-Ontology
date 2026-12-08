@@ -65,14 +65,20 @@ def run(stage,experiment,workers):
             'em':sum(r['metrics']['em'] for r in rows)/count if count else 0,
             'f1':sum(r['metrics']['f1'] for r in rows)/count if count else 0,'results':rows,'scope':manifest['scope']})
     checkpoint()
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        pending={pool.submit(answer_one,n,q,sources[q['context_id']],schema,functions,driver.prompts(),output):(n,q) for n,q in todo}
-        for future in as_completed(pending):
-            n,q=pending[future];trace=future.result()
-            result={'sequence':n,'question_id':q['id'],'context_id':q['context_id'],'question':q['question'],
-                    'metrics':score(trace,gold[q['id']],metric)}
-            s.save(output/'questions'/f'{n:03d}'/'result.json',result);results.append(result);checkpoint()
-            print(stage.upper(),n,'completed',len(results),'/',len(questions),'EM',result['metrics']['em'],flush=True)
+    def collect(n,q,trace):
+        result={'sequence':n,'question_id':q['id'],'context_id':q['context_id'],'question':q['question'],
+                'metrics':score(trace,gold[q['id']],metric)}
+        s.save(output/'questions'/f'{n:03d}'/'result.json',result);results.append(result);checkpoint()
+        print(stage.upper(),n,'completed',len(results),'/',len(questions),'EM',result['metrics']['em'],flush=True)
+    if workers==1:
+        # A transport failure stops before submitting later questions. Resume
+        # reuses successful checkpoints instead of creating unscored API work.
+        for n,q in todo:collect(n,q,answer_one(n,q,sources[q['context_id']],schema,functions,driver.prompts(),output))
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            pending={pool.submit(answer_one,n,q,sources[q['context_id']],schema,functions,driver.prompts(),output):(n,q) for n,q in todo}
+            for future in as_completed(pending):
+                n,q=pending[future];collect(n,q,future.result())
     if sd!=s.digest(schema) or fd!=s.digest(functions):raise RuntimeError('Parent kernel mutated')
     checkpoint()
 

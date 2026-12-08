@@ -52,19 +52,19 @@ def answer_one(n,question,graph_path,schema,functions,prompt,output):
             raise RuntimeError('Immutable S/F/G changed during replay')
 
 
-def prepare(output,workers):
+def prepare(output,workers,baseline=BASELINE):
     sources,questions,gold,metric=load_inputs('train');assert len(questions)==35
-    old=read(BASELINE/'train_replay/manifest.json');current=driver.inference_protocol()
+    old=read(baseline/'train_replay/manifest.json');current=driver.inference_protocol()
     changes=[k for k,v in old['code_sha256'].items() if current['code_sha256'].get(k)!=v]
     if set(changes)-{'src\\fibo_hybridqa\\model_client_v4.py'}:raise ValueError('Unexpected algorithm changes: '+repr(changes))
     if old['prompts']!=current['prompts']:raise ValueError('Historical inference prompts changed')
-    schema=read(BASELINE/'frozen/schema.json');functions=read(BASELINE/'frozen/functions.json')
-    frozen=read(BASELINE/'frozen/manifest.json')
+    schema=read(baseline/'frozen/schema.json');functions=read(baseline/'frozen/functions.json')
+    frozen=read(baseline/'frozen/manifest.json')
     if s.digest(schema)!=frozen['schema_sha256'] or s.digest(functions)!=frozen['functions_sha256']:raise ValueError('Historical frozen S/F changed')
     inventory=[];guarded={}
-    for p in [BASELINE/'frozen'/name for name in ['schema.json','schema.owl','functions.json']]:guarded[str(p)]=sha(p)
+    for p in [baseline/'frozen'/name for name in ['schema.json','schema.owl','functions.json']]:guarded[str(p)]=sha(p)
     for n,q in enumerate(questions,1):
-        folder=BASELINE/'train/questions'/f'{n:03d}';p=folder/'graph_adopted.json';g=read(p)
+        folder=baseline/'train/questions'/f'{n:03d}';p=folder/'graph_adopted.json';g=read(p)
         if g['context_id']!=q['context_id']:raise ValueError('Wrong graph context at '+str(n))
         old_schema=read(folder/'schema_adopted.json')
         if g['schema_sha256']!=s.digest(old_schema):raise ValueError('Training graph Schema digest mismatch')
@@ -88,8 +88,8 @@ def prepare(output,workers):
     s.save(output/'manifest.json',manifest);s.save(output/'graph_inventory.json',inventory)
     for name,target in [('schema.json','schema_frozen.json'),('schema.owl','schema_frozen.owl'),('functions.json','functions_frozen.json')]:
         dst=output/target
-        if dst.exists() and sha(dst)!=sha(BASELINE/'frozen'/name):raise ValueError('Frozen copy changed')
-        shutil.copy2(BASELINE/'frozen'/name,dst)
+        if dst.exists() and sha(dst)!=sha(baseline/'frozen'/name):raise ValueError('Frozen copy changed')
+        shutil.copy2(baseline/'frozen'/name,dst)
     for row in inventory:
         dst=output/'questions'/f"{row['sequence']:03d}"/'graph.json';dst.parent.mkdir(parents=True,exist_ok=True)
         if dst.exists() and sha(dst)!=row['source_graph_sha256']:raise ValueError('Saved graph copy changed')
@@ -105,8 +105,8 @@ def prepare(output,workers):
     return questions,gold,metric,schema,functions,inventory,manifest
 
 
-def run(output,workers):
-    questions,gold,metric,schema,functions,inventory,manifest=prepare(output,workers)
+def run(output,workers,baseline=BASELINE):
+    questions,gold,metric,schema,functions,inventory,manifest=prepare(output,workers,baseline)
     results=[];todo=[];errors=[]
     for n,q in enumerate(questions,1):
         p=output/'questions'/f'{n:03d}'/'result.json'
@@ -165,8 +165,8 @@ def finalize(output):
         for event in trace['events']:
             if event['schema_sha256']!=manifest['schema_sha256'] or event['function_library_sha256']!=manifest['functions_sha256']:raise ValueError('Wrong event S/F')
             attempts+=event['action']['action']=='call_function';success+='result_id' in event.get('observation',{})
-        online=read(BASELINE/'train/questions'/f"{row['sequence']:03d}"/'result.json')['final']
-        rebuilt=read(BASELINE/'train_replay/questions'/f"{row['sequence']:03d}"/'result.json')['metrics']
+        online=read(baseline/'train/questions'/f"{row['sequence']:03d}"/'result.json')['final']
+        rebuilt=read(baseline/'train_replay/questions'/f"{row['sequence']:03d}"/'result.json')['metrics']
         details.append({**row,'gold':gold[q['id']]['answer_text'],'online_training':online,'historical_rebuilt':rebuilt,
             'reason':trace.get('reason'),'error':trace.get('error'),'execution_errors':[e['observation']['error'] for e in trace['events'] if e.get('observation',{}).get('error')],
             'graph_file':str(folder/'graph.json'),'trace_file':str(folder/'agent_trace.json')})
@@ -186,7 +186,7 @@ def finalize(output):
     def pct(v):return f'{v*100:.2f}%'
     def cell(v):return str(v).replace('|','/').replace('\n',' ')
     def answer(m):return '拒答/无答案' if m['answer'] is None else cell(m['answer']['value'])
-    online=read(BASELINE/'train/summary.json');historical=read(BASELINE/'train_replay/summary.json')
+    online=read(baseline/'train/summary.json');historical=read(baseline/'train_replay/summary.json')
     lines=['# 冻结S/F＋原训练图：35题回放','',
         '本次只重新运行Agent及必要的参数提取。直接读取同一题训练当轮保存的graph_adopted.json，不重新构图、不修图、不更新S/F，也不调用Judge。每题仅使用自己的图。',
         'S/F使用此前完整35题训练最终冻结的版本：46类、24函数；不是各轮旧S/F，也不是Go单题测试得到的新S/F。',
@@ -216,6 +216,7 @@ def finalize(output):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,default=OUTPUT)
+    parser.add_argument('--baseline',type=Path,default=BASELINE)
     parser.add_argument('--workers',type=int,default=2);args=parser.parse_args()
     if not 1<=args.workers<=3:parser.error('workers must be 1..3')
-    run(args.output,args.workers)
+    run(args.output,args.workers,args.baseline)

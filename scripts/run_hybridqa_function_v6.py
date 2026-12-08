@@ -139,7 +139,7 @@ def schema_logic(schema,folder):
     return report['status']=='passed'
 
 
-def train(output,indices,allow_engineering_update=False):
+def train(output,indices,allow_engineering_update=False,round_observer=None):
     sources,questions,gold,metric=load_inputs();ps=prompts()
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'execution_only','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
@@ -148,7 +148,8 @@ def train(output,indices,allow_engineering_update=False):
         'source_policy':'Draft explicit header+3rows+linked text; Build full current table+linked text without question/gold',
         'prompt_hashes':{n:s.digest(v) for n,v in ps.items()},'max_joint_repairs':1,
         'implementation':inference_protocol(),'model_roles':model_roles(),
-        'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),'fibo_enabled':False}
+        'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),'fibo_enabled':False,
+        'round_observer':getattr(round_observer,'version',None)}
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
         old_settings={k:v for k,v in old_manifest.items() if k!='implementation'}
@@ -164,11 +165,14 @@ def train(output,indices,allow_engineering_update=False):
         for n in indices:
             q=questions[n-1];source=sources[q['context_id']];material.update(s.source_material(source))
             folder=output/'questions'/f'{n:03d}';checkpoint=folder/'result.json'
+            if round_observer:round_observer.before(n)
             if checkpoint.exists():
                 result=read(checkpoint)
                 if result['previous_schema_sha256']!=s.digest(schema) or result['previous_functions_sha256']!=s.digest(functions):raise ValueError('Broken checkpoint chain')
                 schema=read(folder/'schema_adopted.json');functions=read(folder/'functions_adopted.json')
-                probes.extend(read(folder/'new_probes.json'));diagnoses.append(read(folder/'diagnosis.json'));results.append(result);continue
+                probes.extend(read(folder/'new_probes.json'));diagnoses.append(read(folder/'diagnosis.json'));results.append(result)
+                if round_observer:round_observer.after(n)
+                continue
             print('TRAIN '+str(n),flush=True)
             previous_schema,previous_functions=deepcopy(schema),deepcopy(functions)
             s.save(folder/'input.json',{'question':q,'sampled_source':sampled_source(source)})
@@ -316,6 +320,7 @@ def train(output,indices,allow_engineering_update=False):
                 'functions':len(functions),'runtime_incidents':runtime_blockers(diagnoses),
                 'freeze_ready':bool(functions) and not runtime_blockers(diagnoses),'results':results}
             s.save(output/'summary.json',summary)
+            if round_observer:round_observer.after(n)
             print('DONE '+str(n)+' EM '+str(initial['metrics']['em'])+' -> '+str(final['metrics']['em'])+' F='+str(len(functions)),flush=True)
     finally:
         client.close();judge_client.close()
