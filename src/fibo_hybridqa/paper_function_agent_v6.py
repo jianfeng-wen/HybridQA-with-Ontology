@@ -9,6 +9,7 @@ from .function_calls_v6 import extract_arguments
 from .schema_function_agent_v5 import schema_view,function_spec
 from .operator_contracts import ContractError
 from .oak_runtime_v6 import run_function
+from .function_semantic_audit_v6 import empty_result_diagnostic
 
 
 class Action(s.Strict):
@@ -104,6 +105,7 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
         action=Action.model_validate(response)
         event={'turn':turn+1,'action':response,'request_key':key,'schema_sha256':frozen_schema,
                'function_library_sha256':frozen_functions};events.append(event)
+        fn=None;binding=None
         try:
             if action.action=='call_function':
                 if action.function_id not in library:raise ContractError('FUNCTION_UNAVAILABLE',str(action.function_id))
@@ -131,6 +133,10 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
             event['observation']={'error':str(exc)[:1800],'error_type':getattr(exc,'code',type(exc).__name__),
                                   'function_trace':getattr(exc,'partial_trace',[])}
+            if binding is not None:
+                event['observation']['parameter_extraction']=binding
+                event['observation']['empty_result_diagnostic']=empty_result_diagnostic(
+                    fn,getattr(exc,'partial_trace',[]),binding['arguments'])
         finally:
             if s.digest(schema)!=frozen_schema or s.digest(functions or [])!=frozen_functions:raise RuntimeError('Frozen kernel mutation')
     return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'function_turn_budget'}

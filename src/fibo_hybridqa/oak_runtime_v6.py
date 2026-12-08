@@ -406,15 +406,18 @@ def run_function(function, arguments, schema, graph, observed=None):
         elif function['output_kind'] == 'list' and not isinstance(value,list): raise ValueError('List output must be a list')
         if function.get('answer_ready',True):
             if function['output_kind']=='text' and not value:raise ValueError('Answer-ready text is empty')
-            if function['output_kind']=='list' and (not value or any(isinstance(v,(dict,list)) for v in value)):
+            if function['output_kind']=='list' and not value:
+                raise ValueError('EMPTY_RESULT: Answer-ready list has no matching values; inspect the first empty step and filter bindings')
+            if function['output_kind']=='list' and any(isinstance(v,(dict,list)) for v in value):
                 raise ValueError('Answer-ready list must contain scalar answer values, not projected records')
         if not proofs[sid]: raise ValueError('Output has no source-fact dependency')
         return {'value': value, 'kind': function['output_kind'], 'fact_ids': sorted(proofs[sid]),
                 'function_id': function['id'], 'answer_ready': function.get('answer_ready',True), 'trace': trace}
     except (ValueError,TypeError,ArithmeticError) as exc:
-        error=FunctionExecutionError('OUTPUT_TYPE: '+str(exc))
+        code = 'EMPTY_RESULT' if str(exc).startswith('EMPTY_RESULT:') else 'OUTPUT_TYPE'
+        error=FunctionExecutionError(str(exc) if code == 'EMPTY_RESULT' else 'OUTPUT_TYPE: '+str(exc))
         error.partial_trace=trace
-        error.code='OUTPUT_TYPE'
+        error.code=code
         raise error from exc
 
 

@@ -4,8 +4,10 @@ from datetime import datetime
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import time
+import traceback
 
 from experiment_data_hybridqa_v1 import ROOT, PREPARED, load_inputs, model_roles, read, sha
 from round_history_audit_v1 import RoundAudit
@@ -13,6 +15,41 @@ from run_prompt_cleanup_pilot_v1 import save, observe_requests
 from run_week2_five_groups_v1 import protocol
 from resume_week2_supervisor_v1 import retryable
 import run_hybridqa_function_v6 as driver
+
+
+def failure_receipt(output, exc):
+    """Keep useful local diagnostics without copying responses or credentials."""
+    from dotenv import dotenv_values
+    secrets = []
+    for name in ('.env', '.env.judge'):
+        for key, value in dotenv_values(ROOT / name).items():
+            if value and any(word in key.upper() for word in ('KEY', 'TOKEN', 'SECRET', 'PASSWORD')):
+                secrets.append(value)
+    def redact(value):
+        value = str(value)
+        for secret in sorted(secrets, key=len, reverse=True):
+            value = value.replace(secret, '[REDACTED]')
+        value = re.sub(r'(?i)(authorization\s*[:=]\s*)(?:bearer\s+)?\S+', r'\1[REDACTED]', value)
+        return value[:2400]
+    last_event = {}
+    path = output / 'request_events.jsonl'
+    if path.exists():
+        import json
+        with path.open(encoding='utf-8') as stream:
+            for line in stream:
+                try:
+                    last_event = json.loads(line)
+                except ValueError:
+                    continue
+    row = {'status': 'experiment_incomplete', 'error_type': type(exc).__name__,
+           'detail': redact(exc), 'last_request_stage': last_event.get('stage'),
+           'last_request_status': last_event.get('status'),
+           'response_cache_path': getattr(exc, 'cache_path', None),
+           'request_key': getattr(exc, 'request_key', None),
+           'frames': [{'file': frame.filename, 'line': frame.lineno, 'function': frame.name}
+                      for frame in traceback.extract_tb(exc.__traceback__)]}
+    save(output / 'failure_receipt.json', row)
+    return row
 
 
 def prepare(output, seed):
@@ -32,6 +69,7 @@ def prepare(output, seed):
                                'question': questions[n-1]['question']} for n in indices],
                 'model_roles': model_roles(), 'max_joint_repairs_per_question': 1,
                 'transport_attempts': 3, 'transport': 'SSE streaming',
+                'slot_grounding': 'complete_field_vocab_enum_max32_total4096chars',
                 'implementation_sha256': files, 'raw_inputs_sha256': raw,
                 'selection_manifest_sha256': sha(PREPARED / 'selection_manifest.json')}
     path = output / 'pilot_manifest.json'
@@ -85,6 +123,8 @@ def run(output, seed):
             prepare(output, seed)
             state.update(status='running', stage='train', attempt=attempt)
             state.pop('error_type', None)
+            state.pop('error', None)
+            state.pop('failure_receipt', None)
             save(output / 'run_state.json', state)
             try:
                 driver.train(output / 'train', manifest['indices'],
@@ -96,8 +136,9 @@ def run(output, seed):
                 save(output / 'run_state.json', state)
                 return
             except Exception as exc:
-                state.update(status='stopped', error_type=type(exc).__name__)
-                # Classify locally, without saving potentially sensitive exception text.
+                failure = failure_receipt(output, exc)
+                state.update(status='stopped', error_type=type(exc).__name__,
+                             error=failure['detail'], failure_receipt='failure_receipt.json')
                 recovery = retryable({'status': 'stopped', 'error_type': type(exc).__name__, 'error': str(exc)}) and attempt < 3
                 if recovery:
                     state.update(status='waiting_to_retry', delay_seconds=60 * attempt)

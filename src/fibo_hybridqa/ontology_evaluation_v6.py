@@ -38,7 +38,20 @@ def partition(diagnosis):
             'operational_issues': [v for v in diagnosis['issues'] if v['category'] in ('graph', 'slots', 'executor', 'answer_output')]}
 
 
-def validate_review(value, material, execution, schema, functions):
+def repair_targets(schema, functions, candidates):
+    """State allowed actions explicitly; candidate definitions are not live tools."""
+    rows = [{'target_kind': kind, 'target_id': item['id'], 'status': 'existing_kernel',
+             'allowed_actions': ['modify', 'delete']}
+            for kind, items in [('entity_type', schema['classes']),
+                                ('relation_type', schema['object_properties'] + schema['data_properties']),
+                                ('function', functions)] for item in items]
+    live = {fn['id'] for fn in functions}
+    rows += [{'target_kind': 'function', 'target_id': fn['id'], 'status': 'pending_candidate_not_in_F',
+              'allowed_actions': ['add']} for fn in candidates if fn['id'] not in live]
+    return rows
+
+
+def validate_review(value, material, execution, schema, functions, candidates=()):
     value = OntologyDiagnosis.model_validate(value).model_dump()
     validate_diagnosis(value, material, execution)
     targets = {'entity_type': {v['id'] for v in schema['classes']},
@@ -53,9 +66,16 @@ def validate_review(value, material, execution, schema, functions):
             raise ValueError('Repair suggestion cites unknown issue IDs')
         exists = suggestion['target_id'] in targets[suggestion['target_kind']]
         if suggestion['action'] in ('modify', 'delete') and not exists:
-            raise ValueError('Modify/delete must target an existing kernel artifact; pending candidates require add')
+            pending = suggestion['target_kind'] == 'function' and any(
+                fn['id'] == suggestion['target_id'] for fn in candidates)
+            raise ValueError('Modify/delete must target an existing kernel artifact. Invalid target_kind='
+                             + suggestion['target_kind'] + ', target_id=' + suggestion['target_id']
+                             + ', status=' + ('pending_candidate_not_in_F' if pending else 'absent')
+                             + ', requested_action=' + suggestion['action']
+                             + '. Use action=add with a concrete corrected definition to propose this artifact; '
+                             'do not mark a candidate as already validated.')
         if suggestion['action'] == 'add' and exists:
-            raise ValueError('An existing kernel artifact needs modify, not add')
+            raise ValueError('An existing kernel artifact needs modify, not add: '+suggestion['target_id'])
         if suggestion['action'] != 'delete' and not suggestion['delta']:
             raise ValueError('Add/modify suggestions require a concrete definition delta')
     for issue in value['issues']:
@@ -93,11 +113,21 @@ def review(client, prompt, source, question, reference, schema, record, requirem
                'function_tests': record['tests'], 'agent_trace': record['trace'],
                'evaluation': record['metrics'], 'function_semantic_audit': semantic_audit,
                'graph_value_observations': value_audit,
+               'repair_target_inventory': repair_targets(schema, record['functions'], record.get('function_candidates', [])),
+               'new_target_policy': 'An absent artifact can only be added, with a concrete definition. Existing artifacts can be modified or deleted.',
                'operator_contracts': catalog(), 'execution_index': execution}
-    diagnosis, key = s.invoke(client, prompt, payload, OntologyDiagnosis,
-                             lambda v: validate_review(v, material, execution, schema, record['functions']), cache)
     s.save(folder / 'function_semantic_audit.json', semantic_audit)
     s.save(folder / 'graph_value_observations.json', value_audit)
+    try:
+        diagnosis, key = s.invoke(client, prompt, payload, OntologyDiagnosis,
+            lambda v: validate_review(v, material, execution, schema, record['functions'],
+                                      record.get('function_candidates', [])), cache)
+    except s.ModelResponseValidationError as exc:
+        s.save(folder / 'review_failure.json', {'status': 'review_protocol_failed',
+            'stage': folder.name, 'review_passed': False, 'question_complete': False,
+            'error_type': type(exc).__name__, 'request_key': exc.request_key,
+            'response_cache_path': exc.cache_path, 'scores_are_partial': True})
+        raise
     s.save(folder / 'ontology_evaluation.json', {'version': 'oak-step4-v1', 'judge_request_key': key,
            'evaluation': record['metrics'], 'task_assessment': diagnosis['task_assessment'],
            'repair_suggestions': partition(diagnosis),

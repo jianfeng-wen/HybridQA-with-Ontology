@@ -4,6 +4,7 @@ from . import sequential_schema_v4 as s
 from .function_calls_v6 import call_from_question
 from .oak_runtime_v6 import run_function
 from .requirements_v2 import validate_portability
+from .function_semantic_audit_v6 import empty_result_diagnostic
 
 
 def check_proposal(previous,proposal,schema,material,graph=None):
@@ -22,6 +23,7 @@ def exercise(client,question,schema,graph,library,tests,cache):
     index={f['id']:f for f in library};records=[]
     for test in tests:
         record=deepcopy(test)
+        binding=None
         try:
             fn=index[test['function_id']]
             record['definition_sha256']=s.digest(fn)
@@ -33,6 +35,12 @@ def exercise(client,question,schema,graph,library,tests,cache):
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError,SyntaxError) as exc:
             record.update(status='failed',error=str(exc)[:2000],
                           function_trace=getattr(exc,'partial_trace',[]),acceptance_basis='execution_only')
+            binding=getattr(exc,'parameter_extraction',binding)
+            if binding is not None:record['parameter_extraction']=binding
+            record['error_code']=getattr(exc,'code','EXECUTION_FAILURE')
+        trace=record.get('result',{}).get('trace',record.get('function_trace',[]))
+        record['empty_result_diagnostic']=empty_result_diagnostic(index[test['function_id']], trace,
+            (binding or {}).get('arguments',test.get('arguments') or {})) if test['function_id'] in index else None
         # answers_question is legacy descriptive metadata, never an admission gate.
         records.append(record)
     return records

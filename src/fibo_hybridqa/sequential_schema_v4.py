@@ -458,6 +458,14 @@ class ModelOutputTruncatedError(RuntimeError):
     """Infrastructure output limit: stop unscored instead of emitting an empty KG."""
 
 
+class ModelResponseValidationError(ValueError):
+    """A bounded validation failure with the exact response-cache receipt."""
+    def __init__(self, feedback, cache_path, request_key):
+        super().__init__('Model response failed validation: '+str(feedback))
+        self.cache_path = str(cache_path)
+        self.request_key = request_key
+
+
 def invoke(client, prompt, payload, model, validator, cache):
     config = [client.env.get('OPENAI_MODEL'), client.protocol, client.env.get('OPENAI_BASE_URL'),
               client.env.get('LLM_MAX_TOKENS'), client.env.get('LLM_THINKING')]
@@ -502,7 +510,7 @@ def invoke(client, prompt, payload, model, validator, cache):
             feedback = str(exc)[:2200]
             attempt['validation_error'] = feedback
     save(Path(cache)/('failed-'+key+'.json'), {'attempts': attempts})
-    raise ValueError('Model response failed validation: '+str(feedback))
+    raise ModelResponseValidationError(feedback, Path(cache)/('failed-'+key+'.json'), key)
 
 
 

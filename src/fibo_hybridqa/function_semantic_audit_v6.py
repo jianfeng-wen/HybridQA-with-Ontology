@@ -2,6 +2,47 @@
 import ast
 
 
+def empty_result_diagnostic(function, trace, arguments):
+    """Locate the first observed empty collection, without guessing its cause."""
+    from .oak_runtime_v6 import resolve
+    steps = {step['id']: step for step in function['steps']}
+    values = {}
+    for event in trace:
+        if 'value' not in event:
+            continue
+        value = event['value']
+        collection = value.get('entities') if isinstance(value, dict) else value
+        if isinstance(collection, list) and not collection:
+            step = steps[event['step_id']]
+            try:
+                resolved = resolve(step.get('arguments', {}), arguments, values)
+                # Keep filter conditions, not a second copy of the full entity list.
+                condition = {k: v for k, v in resolved.items() if k not in ('entities', 'items')}
+                incoming = resolved.get('entities', resolved.get('items'))
+                incoming = incoming.get('entities') if isinstance(incoming, dict) else incoming
+                input_count = len(incoming) if isinstance(incoming, list) else None
+                observed = []
+                if step['operator'] == 'filter_categorical' and isinstance(incoming, list):
+                    import json
+                    for check in resolved.get('conditions', []):
+                        field = check['field']
+                        candidates = sorted({r.get('properties', r).get(field) for r in incoming
+                                             if isinstance(r.get('properties', r).get(field), str)})
+                        complete = len(candidates) <= 32 and len(json.dumps(candidates, ensure_ascii=False)) <= 4096
+                        observed.append({'field': field, 'requested': check['values'],
+                                         'candidate_count': len(candidates), 'complete': complete,
+                                         'values': candidates if complete else None})
+            except (KeyError, TypeError, ValueError, IndexError):
+                condition = None
+                input_count, observed = None, []
+            return {'first_empty_step': event['step_id'], 'operator': event['operator'],
+                    'arguments': arguments, 'resolved_conditions': condition, 'input_count': input_count,
+                    'observed_field_values': observed,
+                    'observation': 'First empty collection in execution order; inspect these constraints and source coverage. This alone does not prove a bug.'}
+        values[event['step_id']] = value
+    return None
+
+
 def dependencies(value):
     if isinstance(value, dict):
         found = {value['$step']} if '$step' in value else set()
@@ -41,7 +82,10 @@ def audit(functions, tests):
             observations.append({'test_index': index, 'execution_status': test.get('status'),
                                  'query_bound': test.get('arguments') is None,
                                  'purpose': test.get('purpose'),
-                                 'value': test.get('result', {}).get('value')})
+                                 'value': test.get('result', {}).get('value'),
+                                 'error_code': test.get('error_code'),
+                                 'parameter_extraction': test.get('parameter_extraction'),
+                                 'empty_result_diagnostic': test.get('empty_result_diagnostic')})
             for step in test.get('result', {}).get('trace', test.get('function_trace', [])):
                 original = steps.get(step['step_id'], {})
                 args = original.get('arguments', {})
