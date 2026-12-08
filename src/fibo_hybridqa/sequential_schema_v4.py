@@ -454,6 +454,10 @@ def calculate(expression, env):
     return str(answer), sorted(used)
 
 
+class ModelOutputTruncatedError(RuntimeError):
+    """Infrastructure output limit: stop unscored instead of emitting an empty KG."""
+
+
 def invoke(client, prompt, payload, model, validator, cache):
     config = [client.env.get('OPENAI_MODEL'), client.protocol, client.env.get('OPENAI_BASE_URL'),
               client.env.get('LLM_MAX_TOKENS'), client.env.get('LLM_THINKING')]
@@ -480,6 +484,12 @@ def invoke(client, prompt, payload, model, validator, cache):
             continue
         attempt = {'usage': usage, 'finish_reason': stop, 'raw_response': text}
         attempts.append(attempt)
+        if stop in ('length','max_tokens'):
+            attempt['output_token_budget']=client.env.get('LLM_MAX_TOKENS')
+            attempt['validation_error']='Output budget exhausted; incomplete JSON is not a QA result'
+            save(Path(cache)/('failed-'+key+'.json'),{'attempts':attempts,'status':'output_truncated_unscored'})
+            raise ModelOutputTruncatedError('Model output truncated at budget '+str(client.env.get('LLM_MAX_TOKENS'))+
+                '; checkpoint retained without scoring. Inspect the record before increasing budget.')
         try:
             if stop != 'stop': raise ValueError('Incomplete model response')
             raw = text.strip()

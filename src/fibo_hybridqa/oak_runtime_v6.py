@@ -163,7 +163,9 @@ def dispatch(operator, arguments, schema, graph):
     if operator in ('lookup_entities', 'traverse_relations', 'filter_relation_connected'):
         args['graph'] = adapted
     from .operator_contracts import call
+    from .matching_policy_v6 import prepare_matching
     args.pop('graph',None)
+    args = prepare_matching(operator, args, adapted)
     result = call(operator,args,adapted)
     support = set()
     entity_index = {e['id']: e for e in adapted['entities']}

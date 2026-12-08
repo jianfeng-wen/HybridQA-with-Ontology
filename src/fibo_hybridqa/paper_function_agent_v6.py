@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 from pydantic import Field
 from . import sequential_schema_v4 as s
-from .frozen_function_agent import extract_arguments
+from .function_calls_v6 import extract_arguments
 from .schema_function_agent_v5 import schema_view,function_spec
 from .operator_contracts import ContractError
 from .oak_runtime_v6 import run_function

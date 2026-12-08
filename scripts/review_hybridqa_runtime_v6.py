@@ -36,8 +36,11 @@ def compose_attempts(training,folder,q,source,previous,requirements,client):
     graph_path=folder/'initial/graph.json'
     if not graph_path.exists():return []
     graph=read(graph_path);graph.pop('context_id',None);graph.pop('schema_sha256',None)
+    from fibo_hybridqa.ontology_evaluation_v6 import partition
+    prior_review=training/'questions'/f'{int(folder.name)-1:03d}'/'diagnosis_final.json'
+    feedback=partition(read(prior_review))['functions'] if prior_review.exists() else None
     payload={'question':q['question'],'schema':read(folder/'schema_draft.json'),'graph':graph,
-        'previous_functions':previous,'previous_feedback':None,'requirements':requirements,
+        'previous_functions':previous,'previous_feedback':feedback,'requirements':requirements,
         'answer_contract':driver.answer_contract(),'operator_contracts':catalog(),'output_schema':s.FunctionPatch.model_json_schema()}
     config=[client.env.get('OPENAI_MODEL'),client.protocol,client.env.get('OPENAI_BASE_URL'),
             client.env.get('LLM_MAX_TOKENS'),client.env.get('LLM_THINKING')]

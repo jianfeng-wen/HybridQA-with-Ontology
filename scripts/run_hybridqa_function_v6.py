@@ -12,13 +12,14 @@ from fibo_hybridqa.graph_policy_v6 import build_graph
 from fibo_hybridqa.frozen_function_agent import call_from_question
 from fibo_hybridqa.paper_function_agent_v6 import run_agent
 from fibo_hybridqa.owl_export_v4_policy import export_schema,export_graph
-from fibo_hybridqa.operator_contracts import catalog
+from fibo_hybridqa.matching_policy_v6 import catalog
 from fibo_hybridqa.graph_bindings_v4 import binding_issues
 from fibo_hybridqa.judge_v4 import (Diagnosis,Repair,validate_diagnosis,routes,acceptance_gate,runtime_blockers)
 from fibo_hybridqa.judge_v4 import execution_index
 from fibo_hybridqa.paper_acceptance_v1 import acceptance_gate
 from fibo_hybridqa.function_catalog_policy_v6 import (check_proposal,exercise as execute_tests,select_catalog,compatible_catalog)
 from fibo_hybridqa.function_catalog_policy_v6 import accepted_execution_tests
+from fibo_hybridqa.ontology_evaluation_v6 import review as review_ontology, partition, stop_receipt, suggestion_application
 from experiment_data_hybridqa_v1 import ROOT,EXPERIMENT,PREPARED,load_inputs,score,read,sha,role_environment,model_roles,answer_contract
 from fibo_hybridqa.hybridqa_data import sampled_source
 from fibo_hybridqa.reasoner_policy_v3 import reason
@@ -39,7 +40,7 @@ def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in
 
 
 def inference_protocol():
-    names=['coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
+    names=['matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
@@ -149,7 +150,9 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
         'prompt_hashes':{n:s.digest(v) for n,v in ps.items()},'max_joint_repairs':1,
         'implementation':inference_protocol(),'model_roles':model_roles(),
         'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),'fibo_enabled':False,
-        'round_observer':getattr(round_observer,'version',None)}
+        'round_observer':getattr(round_observer,'version',None),
+        'ontology_evaluation':'oak-step4-v1','semantic_audit':'diagnostic_only_not_admission',
+        'matching_policy':'v6_normalized_text_exact_name_first_fuzzy_floor_0.8'}
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
         old_settings={k:v for k,v in old_manifest.items() if k!='implementation'}
@@ -170,7 +173,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
                 result=read(checkpoint)
                 if result['previous_schema_sha256']!=s.digest(schema) or result['previous_functions_sha256']!=s.digest(functions):raise ValueError('Broken checkpoint chain')
                 schema=read(folder/'schema_adopted.json');functions=read(folder/'functions_adopted.json')
-                probes.extend(read(folder/'new_probes.json'));diagnoses.append(read(folder/'diagnosis.json'));results.append(result)
+                probes.extend(read(folder/'new_probes.json'));diagnoses.append(read(folder/'diagnosis_final.json'));results.append(result)
                 if round_observer:round_observer.after(n)
                 continue
             print('TRAIN '+str(n),flush=True)
@@ -186,7 +189,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
             draft_error=None
             try:
                 draft,key=s.invoke(client,ps['draft'],{'question':q['question'],'sampled_source':sampled_source(source),
-                    'requirements':requirements,'previous_schema':schema,'previous_feedback':diagnoses[-1] if diagnoses else None},Draft,
+                    'requirements':requirements,'previous_schema':schema,'previous_feedback':partition(diagnoses[-1])['schema'] if diagnoses else None},Draft,
                     lambda v:validate_draft(v,schema,requirements,material,sampled_source(source)),output/'cache')
                 coverage=draft['coverage']
                 s.save(folder/'schema_draft_patch.json',draft)
@@ -200,57 +203,20 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
             s.save(folder/'schema_draft.json',current)
             logical_ok=schema_logic(current,folder/'draft')
             if logical_ok:
-                initial=evaluate(client,ps,folder/'initial',q,source,current,functions,material,gold[q['id']],metric,output/'cache',requirements=requirements)
+                initial=evaluate(client,ps,folder/'initial',q,source,current,functions,material,gold[q['id']],metric,output/'cache',
+                    requirements=requirements,feedback=partition(diagnoses[-1])['functions'] if diagnoses else None)
             else:
                 initial=failed_evaluation(folder/'initial',current,functions,gold[q['id']],metric,ValueError('Draft OWL logic not passed'),'schema_logic_failed')
-            execution=execution_index(initial,current)
-            # These are execution references, never original-source addresses.
-            # Expose explicit aliases because the Judge sometimes cites graph
-            # diagnostics / the entire trace rather than a particular step.
-            execution['graph_issues']={'issues':initial['graph'].get('issues',[]),
-                'build_feedback':initial['graph'].get('build_feedback',[]),
-                'quarantined':initial['graph'].get('quarantined',[])}
-            execution['agent_trace']=initial['trace']
-            # Named payload fields are concrete recorded evidence, not invented aliases.
-            execution['binding_issues']=binding_issues(current,initial['graph'])
-            execution['constraint_issues']=initial['graph'].get('constraint_issues',[])
-            execution['function_tests']=initial['tests']
-            execution['catalog_validation']=initial.get('catalog_validation',{})
-            for group,elements in current.items():
-                for element in elements:
-                    execution['schema:'+element['id']]={'group':group,'id':element['id'],'label':element['label']}
-            for fn in initial.get('function_candidates',initial['functions']):
-                execution['function:'+fn['id']]={'id':fn['id'],'description':fn['description']}
-            if draft_error:execution['schema_draft_error']=draft_error
-            def checked_diagnosis(value):
-                validate_execution_references(value,execution)
-                invalid={e['source_id'] for issue in value['issues'] for e in issue['evidence'] if e['source_id'] not in material}
-                if invalid:
-                    raise ValueError('Evidence source_id is not a real source: '+repr(sorted(invalid))+'. Schema/function definitions must use execution_refs, e.g. schema:<element_id> or function:<function_id>, NOT evidence. Evidence only quotes original source IDs. Use keys in execution_index.')
-                return validate_diagnosis(value,material,execution)
-            diagnosis,key=s.invoke(judge_client,ps['judge'],{'question':q['question'],'source':source,'training_reference':gold[q['id']],
-                'function_candidates':initial.get('function_candidates',initial['functions']),
-                'catalog_validation':initial.get('catalog_validation',{}),
-                'requirements':requirements,'requirement_coverage':requirement_coverage,
-                'schema':current,'graph':initial['graph'],'functions':initial['functions'],'function_tests':initial['tests'],
-                'agent_trace':initial['trace'],'evaluation':initial['metrics'],'binding_issues':binding_issues(current,initial['graph']),'constraint_issues':initial['graph'].get('constraint_issues',[]),
-                'operator_contracts':catalog(),'execution_index':execution,
-                'issue_category_policy':{
-                    'allowed_values':['schema','graph','function_coverage','function','slots','executor','answer_output'],
-                    'warning':'agent_trace, graph_issues, function_tests and evaluation are EXECUTION REFERENCE keys, never issue categories. Classify the underlying cause using exactly one allowed value.',
-                    'abstention':'If the agent abstains, inspect why: missing callable function is function_coverage; missing instance facts is graph; wrong slot binding is slots. Do not invent an agent_trace category.'},
-                'citation_policy':{
-                    'evidence':'ONLY literal original table/paragraph quotes with their provided full source IDs.',
-                    'execution_refs':'Use keys from execution_index, including graph_issues, agent_trace, test:0, schema:<id> and function:<id>.',
-                    'forbidden_evidence_source_ids':['agent_trace','graph_issues','schema','function_tests','evaluation'],
-                    'example_runtime_issue_citation':{'execution_refs':['graph_issues','test:0'],'evidence':[]},
-                    'warning':'Never put an execution key into evidence.source_id. Empty evidence is valid when execution_refs is nonempty.'}},Diagnosis,checked_diagnosis,output/'cache'/'judge')
-            s.save(folder/'diagnosis_model.json',model_roles()['judge']);s.save(folder/'diagnosis.json',diagnosis);s.save(folder/'repair_routes.json',routes(diagnosis));diagnoses.append(diagnosis)
+            diagnosis=review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],current,
+                initial,requirements,requirement_coverage,material,output/'cache'/'judge',folder/'initial_review')
+            s.save(folder/'diagnosis_model.json',model_roles()['judge']);s.save(folder/'diagnosis.json',diagnosis)
+            s.save(folder/'repair_routes.json',routes(diagnosis))
             final=initial;adopted_schema=current if logical_ok else previous_schema;adopted_functions=deepcopy(functions);candidate=None
             # Keep all executable helpers/end-to-end tools; QA accuracy is not admission.
             adopted_functions,incompatible=compatible_catalog(initial['functions'],adopted_schema,material)
             s.save(folder/'retained_catalog_validation.json',{'incompatible':incompatible,'acceptance_basis':'execution_only'})
-            repairable=[i for i in diagnosis['issues'] if i['category']!='executor']
+            repairable=[i for i in diagnosis['issues'] if i['blocking'] and i['category']!='executor']
+            repair_failed=False
             if repairable:
                 try:
                     def validate(v):
@@ -265,6 +231,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
                         'requirements':requirements,'requirement_coverage':requirement_coverage,
                 'schema':current,'graph':initial['graph'],'functions':initial['functions'],
                         'function_tests':initial['tests'],'agent_trace':initial['trace'],'diagnosis':diagnosis,
+                        'partitioned_suggestions':partition(diagnosis),
                         'training_reference':gold[q['id']],'operator_contracts':catalog()},RequirementRepair,validate,output/'cache')
                     candidate_schema=policy.patch_schema(current,patch['schema_patch'],material,sampled_source(source))
                     s.save(folder/'schema_normalization_candidate.json',policy.normalization_notes(patch['schema_patch']));s.save(folder/'repair_patch.json',patch);s.save(folder/'schema_candidate.json',candidate_schema)
@@ -280,7 +247,10 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
                             coverage=patch['requirement_coverage']
                         if gate['function_status']=='adopted' and gate['schema_status'] in ('adopted','unchanged'):
                             adopted_functions=candidate['functions'];final=candidate
+                    else:
+                        repair_failed=True
                 except (ValueError,KeyError,TypeError) as exc:
+                    repair_failed=True
                     s.save(folder/'repair_error.json',{'type':type(exc).__name__,'detail':str(exc)[:2000]})
             # Historical execution regressions are diagnostics, never old-answer locks.
             old_failures=replay_probes(adopted_schema,adopted_functions,probes)
@@ -292,6 +262,17 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
                 s.save(folder/'adopted_reanswer.json',actual_trace)
                 final={**final,'schema':adopted_schema,'graph':actual_graph,'trace':actual_trace,
                        'metrics':score(actual_trace,gold[q['id']],metric)}
+            final_coverage=coverage_report(requirements,adopted_schema,coverage) if coverage else requirement_coverage
+            final_diagnosis=(review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],adopted_schema,
+                final,requirements,final_coverage,material,output/'cache'/'judge',folder/'final_review')
+                if candidate is not None or final is not initial else diagnosis)
+            diagnoses.append(final_diagnosis)
+            review_stop=stop_receipt(final_diagnosis,int(bool(repairable)),1,repair_failed)
+            s.save(folder/'diagnosis_final.json',final_diagnosis)
+            s.save(folder/'review_stop.json',review_stop)
+            s.save(folder/'repair_suggestion_application.json',suggestion_application(
+                diagnosis,current,initial['functions'],adopted_schema,adopted_functions))
+            s.save(folder/'next_round_feedback.json',review_stop['next_round_feedback'])
             schema,functions=adopted_schema,adopted_functions
             s.save(folder/'requirement_coverage_adopted.json',coverage_report(requirements,schema,coverage) if coverage else requirement_coverage)
             s.save(folder/'graph_adopted.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**final['graph']})
@@ -309,7 +290,9 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
                 'previous_schema_sha256':s.digest(previous_schema),'previous_functions_sha256':s.digest(previous_functions),
                 'initial':initial['metrics'],'final':final['metrics'],'issue_categories':[i['category'] for i in diagnosis['issues']],
                 'judge_model':judge_client.env['OPENAI_MODEL'],'draft_logic_passed':logical_ok,
-                'runtime_blockers':runtime_blockers([diagnosis]),'candidate_preserved':candidate is not None,
+                'runtime_blockers':runtime_blockers([final_diagnosis]),
+                'ontology_review_passed':review_stop['review_passed'],'review_stop_reason':review_stop['stop_reason'],
+                'unresolved_blocking_issue_ids':review_stop['blocking_issue_ids'],'candidate_preserved':candidate is not None,
                 'committed_functions':len(functions)}
             s.save(checkpoint,result);results.append(result)
             s.save(output/'schema_final.json',schema);s.save(output/'functions_final.json',functions)
@@ -318,7 +301,9 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
             summary={'status':'completed' if len(results)==len(indices) else 'running','completed':len(results),'expected':len(indices),
                 'em':sum(r['final']['em'] for r in results)/len(results),'f1':sum(r['final']['f1'] for r in results)/len(results),
                 'functions':len(functions),'runtime_incidents':runtime_blockers(diagnoses),
-                'freeze_ready':bool(functions) and not runtime_blockers(diagnoses),'results':results}
+                'freeze_ready':bool(functions) and not runtime_blockers(diagnoses),
+                'ontology_review_passed':all(r.get('ontology_review_passed',False) for r in results),
+                'rounds_with_unresolved_blocking_faults':[r['sequence'] for r in results if not r.get('ontology_review_passed',False)],'results':results}
             s.save(output/'summary.json',summary)
             if round_observer:round_observer.after(n)
             print('DONE '+str(n)+' EM '+str(initial['metrics']['em'])+' -> '+str(final['metrics']['em'])+' F='+str(len(functions)),flush=True)

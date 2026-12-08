@@ -25,7 +25,8 @@ def load_inputs(split='train'):
 
 def role_environment(role):
     env=dict(dotenv_values(ROOT/('.env.judge' if role=='judge' else '.env')))
-    env['LLM_MAX_TOKENS']='6000' if role=='judge' else '16000'
+    env['LLM_MAX_TOKENS']=env.get('LLM_MAX_TOKENS') or ('6000' if role=='judge' else '65536')
+    if int(env['LLM_MAX_TOKENS'])<1:raise ValueError('LLM_MAX_TOKENS must be positive')
     if not env.get('OPENAI_API_KEY'):raise ValueError('Missing '+role+' credentials')
     return env
 
@@ -33,6 +34,7 @@ def model_roles():
     return {role:{'model':role_environment(role)['OPENAI_MODEL'],
         'base_url':role_environment(role).get('OPENAI_BASE_URL'),
         'max_output_tokens':role_environment(role)['LLM_MAX_TOKENS'],
+        'request_timeout_seconds':role_environment(role).get('LLM_REQUEST_TIMEOUT_SECONDS','300'),
         'thinking':role_environment(role).get('LLM_THINKING','provider_default')} for role in ('main','judge')}
 
 def answer_contract():

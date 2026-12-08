@@ -21,7 +21,7 @@ class FunctionAction(s.Strict):
     reason:str|None=None
 
 
-def extract_arguments(client,question,function,schema,graph,cache):
+def extract_arguments(client,question,function,schema,graph,cache,*,dispatcher=None):
     specs={}
     for p in function['parameters']:
         slot=p.get('slot')
@@ -60,7 +60,7 @@ def extract_arguments(client,question,function,schema,graph,cache):
                     if dtype in ('integer','decimal'):v=float(Decimal(str(v)))
                     kwargs['property_filters']={resolver['property_id']:v}
                 else:raise ContractError('RESOLVER_CONFIG','Exact entity resolver needs a property_id')
-                result,_=dispatch('lookup_entities',kwargs,schema,graph)
+                result,_=(dispatcher or dispatch)('lookup_entities',kwargs,schema,graph)
                 matches=result['entities']
                 if len(matches)!=1:raise ContractError('ENTITY_RESOLUTION',name+' expected1 entity, found '+str(len(matches)))
                 ids.append(matches[0]['id'])

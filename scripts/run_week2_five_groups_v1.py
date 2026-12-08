@@ -2,7 +2,6 @@
 import argparse
 from pathlib import Path
 import shutil
-import subprocess
 import time
 from fibo_hybridqa import sequential_schema_v4 as s
 from experiment_data_hybridqa_v1 import ROOT,PREPARED,load_inputs,read,sha,model_roles,role_environment,score
@@ -14,7 +13,7 @@ import freeze_hybridqa_v6 as freeze
 import replay_saved_train_graphs_v1 as saved
 import finalize_hybridqa_experiment_v6 as finalize
 
-DEFAULT=ROOT/'outputs/hybridqa_week2_exp2_35_15_v1'
+DEFAULT=ROOT/'outputs/hybridqa_week2_exp2_35_15_v2_output64k'
 
 
 def protocol():
@@ -27,14 +26,15 @@ def protocol():
 
 def prepare(root):
     root.mkdir(parents=True,exist_ok=True);files=protocol()
-    manifest={'experiment':'week2-exp2-five-groups','train_questions':35,'test_questions':15,
+    manifest={'experiment':'week2-exp2-five-groups-output64k','train_questions':35,'test_questions':15,
+        'truncation_policy':'stop_unscored_on_output_limit; never replace truncation with an empty graph',
         'initial_S_F':'empty','fibo_enabled':False,'data_cube_enabled':False,'max_joint_repairs_per_round':1,
         'groups':['online_before_repair','online_after_adoption','frozen_rebuild_train','frozen_saved_train_graph','frozen_test'],
         'model_roles':model_roles(),'prepared_manifest_sha256':sha(PREPARED/'selection_manifest.json'),
         'implementation_sha256':files,'workers':1,'round_audit_version':RoundAudit.version,
         'saved_graph_policy':'Byte-identical saved graph input; declared axiom closure may be applied in memory by the same frozen executor in both replay groups',
         'test_scope':'Same previously evaluated dev15; comparative experiment, not a new untouched test set',
-        'git_commit':subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()}
+        'git_commit':None,'git_metadata_policy':'not queried; no Git commands during this run'}
     p=root/'manifest.json'
     if p.exists() and read(p)!=manifest:raise ValueError('Experiment protocol changed; use a new output root')
     s.save(p,manifest)
