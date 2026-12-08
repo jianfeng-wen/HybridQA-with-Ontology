@@ -1,0 +1,9 @@
+name: fibo-hybridqa
+channels:
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - openjdk=17
+  - pip:
+      - -e .[retrieval]

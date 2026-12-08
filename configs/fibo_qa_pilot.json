@@ -1,0 +1,23 @@
+{
+  "top_k": 8,
+  "asset_additions": [
+    {"label":"Rights and licenses","cell":"r0c1","section":"p2"},
+    {"label":"Internally generated software","cell":"r0c2","section":"p5"},
+    {"label":"Software under development","cell":"r0c3","section":"p7"}
+  ],
+  "cases": [
+    {"id":"asset_paraphrase_cost","group":"ontology_paraphrase","table":"assets","question":"What was the cost of software under development, an identifiable asset lacking physical substance, at 30 June 2019?","cells":["r3c3"],"value":"16284000"},
+    {"id":"asset_paraphrase_open","group":"ontology_paraphrase","table":"assets","question":"What was the opening book amount for internally generated software, a non-monetary asset, at 1 July 2017?","cells":["r7c2"],"value":"442000"},
+    {"id":"product_paraphrase","group":"ontology_paraphrase","table":"sales","question":"What net sales did Cheese, a commercially distributed good, generate in 2019?","cells":["r3c1"],"value":"11459000"},
+    {"id":"percent_paraphrase","group":"ontology_paraphrase","table":"actuarial","question":"In 2018, what was the discount rate expressed as a fraction of one hundred?","cells":["r4c2"],"value":"0.025"},
+    {"id":"segment_of_scope","group":"near_miss","table":"sales","question":"What were 2019 net sales of drinkable kefir excluding ProBugs?","cells":["r2c1"],"value":"71822000"},
+    {"id":"exclude_total","group":"near_miss","table":"sales","question":"What were total net sales across all product categories in 2018?","cells":["r8c3"],"value":"103350000"},
+    {"id":"balance_not_process","group":"near_miss","table":"assets","question":"What was accumulated amortisation for internally generated software at 30 June 2018? Give the signed balance.","cells":["r17c2"],"value":"-3170000"},
+    {"id":"inflation_not_observed","group":"near_miss","table":"actuarial","question":"What actual observed inflation, independent of the company's actuarial assumptions, was measured in 2019?","cells":[],"expected_abstention":true},
+    {"id":"cheese_difference","group":"literal_control","table":"sales","question":"What was the signed change in Cheese net sales from 2018 to 2019?","cells":["r3c1","r3c3"],"value":"-27000"},
+    {"id":"discount","group":"literal_control","table":"actuarial","question":"What was the discount rate in 2017?","cells":["r4c3"],"value":"0.026"},
+    {"id":"opening_rights","group":"literal_control","table":"assets","question":"What was the opening net book amount for Rights and licenses at 1 July 2017?","cells":["r7c1"],"value":"43000"},
+    {"id":"footnote_control","group":"literal_control","table":"sales","question":"What did Frozen Kefir net sales in 2019 include according to its footnote?","cells":["r7c1"],"text":"Lifeway Kefir Shop sales"}
+  ]
+}
+

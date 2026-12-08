@@ -1,0 +1,46 @@
+{
+  "task": "Answer annual-report financial questions using source-grounded numeric observations and verified report excerpts.",
+  "seed_release": "outputs/scoped_evidence_pilot/release.json",
+  "namespace": "https://example.org/fibo-hybridqa/workflow#",
+  "train": [
+    {
+      "split": "train",
+      "uid": "32ea7c73-137e-42b6-aa80-9cd5332a84d9",
+      "questions": [
+        {"id": "cash_flow_definition", "order": 1, "evidence": ["p0"]},
+        {"id": "capital_expenditure_change", "order": 5, "evidence": ["r3c1", "r3c2"]}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "621cf04e-de32-4390-9420-6bf26f0a12fc",
+      "questions": [
+        {
+          "id": "recast_operating_income",
+          "question": "Using the pension cost reclassification note to identify the applicable reporting basis, by how much did operating income change from 2017 to 2018?",
+          "answer": "111000000",
+          "evidence": ["p4", "r3c3", "r8c3"]
+        }
+      ]
+    }
+  ],
+  "inference": [
+    {
+      "split": "test_gold",
+      "uid": "ea8b291b240fab467592f64e1d073957",
+      "questions": [{"id": "pretax_income_table_definition", "order": 3, "evidence": ["p2"]}]
+    },
+    {
+      "split": "train",
+      "uid": "4fa0f9f0-4665-4faa-89e8-7d0f208331d1",
+      "questions": [
+        {
+          "id": "restated_total_assets",
+          "question": "Using footnote (a) on adoption of IFRS 16 to identify the relevant column, what is the total assets balance in that column?",
+          "answer": "61111000000",
+          "evidence": ["p1", "r6c2"]
+        }
+      ]
+    }
+  ]
+}

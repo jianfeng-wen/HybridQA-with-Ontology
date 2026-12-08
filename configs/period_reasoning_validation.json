@@ -1,0 +1,74 @@
+{
+  "tables": [
+    {
+      "tag": "financial_summary",
+      "uid": "930920fe5224bbd051390e4e332fb0cc",
+      "cases": [
+        {
+          "id": "financial_summary_1",
+          "question": "When does each fiscal year end?",
+          "answer": "December 31",
+          "cells": [
+            "r0c3"
+          ]
+        },
+        {
+          "id": "financial_summary_2",
+          "question": "Which year had the highest net income?",
+          "answer": "2017",
+          "cells": [
+            "r1c3"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "tax_assets",
+      "uid": "3e2109c375cbf670d40c77b22b430b20",
+      "cases": [
+        {
+          "id": "tax_assets_1",
+          "question": "In which year was the valuation allowance loss larger in absolute terms?",
+          "answer": "2019",
+          "cells": [
+            "r0c1"
+          ]
+        },
+        {
+          "id": "tax_assets_2",
+          "question": "Which year had the lowest total deferred tax asset?",
+          "answer": "2018",
+          "cells": [
+            "r0c2"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "security_segment",
+      "uid": "a916ea80f6a9a839b0e52ac9f5efe96f",
+      "cases": [
+        {
+          "id": "security_segment_1",
+          "question": "Which year had the higher operating margin?",
+          "answer": "2018",
+          "cells": [
+            "r1c1"
+          ]
+        },
+        {
+          "id": "security_segment_2",
+          "question": "Which years are covered by the table?",
+          "answer": [
+            "2017",
+            "2018"
+          ],
+          "cells": [
+            "r1c1",
+            "r1c2"
+          ]
+        }
+      ]
+    }
+  ]
+}

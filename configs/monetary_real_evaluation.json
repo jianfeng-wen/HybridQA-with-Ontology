@@ -1,0 +1,81 @@
+{
+  "release": "outputs/monetary_feedback_verified/release.json",
+  "inference": [
+    {
+      "split": "train",
+      "uid": "fc144d9b-523b-4801-8bb9-34dff6729622",
+      "questions": [
+        {"id": "ifrs16_comparable_profit", "cohort": "comparable_explicit_currency",
+         "question": "Using footnote 1 about the fully retrospective adoption of IFRS 16, calculate the change in Profit for the year from 2018 to 2019 on the presented IFRS 16 basis.",
+         "answer": "26600000", "currency": "GBP", "evidence": ["p2", "r2c2", "r2c3"],
+         "operands": ["r2c2", "r2c3"], "unit_evidence": ["r1c2", "r1c3"], "basis_evidence": ["p2", "r0c3"],
+         "source_assessment": "Both columns explicitly say £m. The note explicitly brings the 2018 comparative onto the IFRS 16 basis used since 1 April 2018. Only alignment on IFRS 16 is asserted."}
+      ]
+    },
+    {
+      "split": "dev",
+      "uid": "b05fde22-386f-442b-a606-0ef9db39ff51",
+      "questions": [
+        {"id": "net_debt_common_definition", "cohort": "comparable_explicit_currency",
+         "question": "Using the accompanying note that defines net debt excluding IFRS 16 lease liabilities, what was the change in Net debt from 2018 to 2019 on that definition?",
+         "answer": "59400000", "currency": "GBP", "evidence": ["p2", "r5c1", "r5c2"],
+         "operands": ["r5c1", "r5c2"], "unit_evidence": ["r1c1", "r1c2"], "basis_evidence": ["p2"],
+         "source_assessment": "The definition explicitly applies to the net debt line in the table. Both columns show £m."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "dc4fb8ca-0f30-4e88-a88b-1d86d1187187",
+      "questions": [
+        {"id": "marked_restatement_taxation", "cohort": "scoped_lookup",
+         "question": "Using footnote (a) about adoption of IFRS 16 to identify the restated column, what is the Taxation amount in that column?",
+         "answer": "2572000000", "currency": "EUR", "evidence": ["p3", "r3c2"],
+         "operands": ["r3c2"], "unit_evidence": ["r0c2"], "basis_evidence": ["p3", "r2c2"],
+         "source_assessment": "2018 column explicitly marked restated (a), with values in euro millions."},
+        {"id": "2018_original_taxation_unavailable", "cohort": "rejection",
+         "question": "Using footnote (a) about the IFRS 16 restatement, can you give the 2018 Taxation amount as previously reported before IFRS 16? Abstain if that original basis is unavailable.",
+         "answer": null, "evidence": ["p3", "r2c2"],
+         "operands": ["r3c2"], "unit_evidence": ["r0c2"], "basis_evidence": ["p3", "r2c2"],
+         "expected_reason": "requested_reporting_basis_not_matched",
+         "source_assessment": "Only the 2018 restated figure is shown. The original basis is unavailable."}
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "8c030fa477c7b599077d076bcb5b0e13",
+      "questions": [
+        {"id": "trade_payables_currency_unverified", "cohort": "rejection",
+         "question": "Using the accompanying note and table, determine the change in Trade payables from 2018 to 2019 only if the underlying currency is explicitly identified. If it is not identified, abstain and cite the units shown.",
+         "answer": null, "evidence": ["r1c1", "r1c2"],
+         "operands": ["r3c1", "r3c2"], "unit_evidence": ["r1c1", "r1c2"], "basis_evidence": [],
+         "expected_reason": "unverified_currency",
+         "source_assessment": "Both headers say $'000, and the accompanying text gives no explicit currency. The arithmetic can be done at the displayed scale if identifying the currency is not required."},
+        {"id": "ordinary_trade_payables", "cohort": "original_regression", "order": 4,
+         "evidence": ["r3c1", "r3c2"], "operands": ["r3c1", "r3c2"],
+         "unit_evidence": ["r1c1", "r1c2"], "basis_evidence": [],
+         "source_assessment": "Original TAT-QA arithmetic question on the same table. The annotation uses the reported scale and does not require identifying an ISO currency."}
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "a06963067573666d15cc4484808dd226",
+      "questions": [
+        {"id": "original_sales_reserves_definition", "cohort": "original_regression", "order": 1,
+         "evidence": ["p2"], "operands": [], "unit_evidence": [], "basis_evidence": [],
+         "source_assessment": "Original TAT-QA definition with an exact source span in p2."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "c3a02c86-f7f6-495c-8de2-a74c48f11905",
+      "questions": [
+        {"id": "marked_restatement_after_tax", "cohort": "scoped_lookup",
+         "question": "Using footnote (a) about the IFRS 16 restatement, what is Operating profit after tax in the restated column?",
+         "answer": "7031000000", "currency": "EUR", "evidence": ["p2", "r4c2"],
+         "operands": ["r4c2"], "unit_evidence": ["r0c2"], "basis_evidence": ["p2", "r1c2"],
+         "source_assessment": "The tax table joins the scale and year in the same header cell. The 2018 column is marked restated (a)."}
+      ]
+    }
+  ]
+}
+

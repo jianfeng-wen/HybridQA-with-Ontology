@@ -1,0 +1,15 @@
+{
+  "schema": "outputs/function_pipeline_v4_contract_pilot/schema_final.json",
+  "schema_owl": "outputs/function_pipeline_v4_contract_pilot/schema_final.owl",
+  "fibo_index": "outputs/fibo_index_complete.json",
+  "existing_vectors": "outputs/hybrid_vectors",
+  "model_cache": "data/models",
+  "output": "outputs/alignment_workbench_v1",
+  "env_file": ".env",
+  "anchors": "configs/alignment_approved_anchors.json",
+  "top_k": 10,
+  "rank_constant": 60,
+  "channel_window": 50,
+  "max_tokens": 3000,
+  "bidirectional_dense": false
+}

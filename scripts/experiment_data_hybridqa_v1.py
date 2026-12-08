@@ -1,0 +1,44 @@
+"""Fixed football35/15 data, official HybridQA metrics and separate model roles."""
+import json
+from pathlib import Path
+from dotenv import dotenv_values
+from fibo_hybridqa.hybridqa_data import sha,score,official_metric_functions
+
+ROOT=Path(__file__).resolve().parents[1]
+EXPERIMENT=ROOT/'outputs/hybridqa_football_35_15_v1'
+PREPARED=EXPERIMENT/'prepared'
+METRIC=Path('D:/研究生/知识图谱/数据集/HybridQA/HybridQA/evaluate_script.py')
+
+def read(path):return json.loads(Path(path).read_text(encoding='utf-8'))
+def lines(path):return [json.loads(line) for line in Path(path).read_text(encoding='utf-8').splitlines() if line.strip()]
+
+def load_inputs(split='train'):
+    manifest=read(PREPARED/'selection_manifest.json');spec=manifest['splits'][split];folder=PREPARED/split
+    for name,expected in spec['file_hashes'].items():
+        if sha(folder/name)!=expected:raise ValueError('Prepared data changed: '+name)
+    if sha(METRIC)!=manifest['raw_inputs_sha256'][str(METRIC.resolve())]:raise ValueError('Official metric changed')
+    sources={s['context_id']:s for s in lines(folder/'sources.jsonl')};questions=lines(folder/'questions.jsonl')
+    gold={g['id']:g['reference'] for g in lines(folder/'gold.jsonl')}
+    if len(questions)!=spec['questions'] or set(gold)!={q['id'] for q in questions}:raise ValueError('Questions/gold mismatch')
+    if set(sources)!={q['context_id'] for q in questions}:raise ValueError('Question/context mismatch')
+    return sources,questions,gold,official_metric_functions(METRIC)
+
+def role_environment(role):
+    env=dict(dotenv_values(ROOT/('.env.judge' if role=='judge' else '.env')))
+    env['LLM_MAX_TOKENS']='6000' if role=='judge' else '16000'
+    if not env.get('OPENAI_API_KEY'):raise ValueError('Missing '+role+' credentials')
+    return env
+
+def model_roles():
+    return {role:{'model':role_environment(role)['OPENAI_MODEL'],
+        'base_url':role_environment(role).get('OPENAI_BASE_URL'),
+        'max_output_tokens':role_environment(role)['LLM_MAX_TOKENS'],
+        'thinking':role_environment(role).get('LLM_THINKING','provider_default')} for role in ('main','judge')}
+
+def answer_contract():
+    return {'benchmark':'HybridQA official normalized text EM / token-overlap F1; NO TAT-QA scale-aware scoring.',
+        'numeric':'Executor numeric values use base units and ratios as fractions. Format source-backed spans with declared helpers if a textual reported form is required; never copy a reference into program constants.',
+        'text':'Return the source-grounded name/date/place/other requested span. Preserve a reported string attribute when punctuation, units or lexical form matter, alongside a numeric property only when justified.',
+        'repair':'Wrong extraction, wrong entity link, formula and required output formatting are real failures.',
+        'evidence':'Only facts from the CURRENT table and its linked passages; same wiki URI is an identity clue, not proof that all mentions are identical.',
+        'test':'No test reference in build or Agent. S and F are frozen.'}

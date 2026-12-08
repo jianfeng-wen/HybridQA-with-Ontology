@@ -1,0 +1,78 @@
+"""OaK execution-only function catalog validation. No reference answers or scores."""
+from copy import deepcopy
+from . import sequential_schema_v4 as s
+from .function_calls_v6 import call_from_question
+from .oak_runtime_v6 import run_function
+from .requirements_v2 import validate_portability
+
+
+def check_proposal(previous,proposal,schema,material,graph=None):
+    library,tests=s.patch_functions(previous,proposal,schema,material)
+    ids={f['id'] for f in library}
+    if any(t['function_id'] not in ids for t in tests):raise ValueError('Test references unknown function')
+    tested={t['function_id'] for t in tests}
+    missing={f['id'] for f in proposal['upsert']}-tested
+    if missing:raise ValueError('Every added/modified function needs a Gt execution test: '+repr(sorted(missing)))
+    # Helper inputs may come from other tool outputs, so query slots are optional.
+    if graph is not None:validate_portability(proposal,graph)
+    return proposal
+
+
+def exercise(client,question,schema,graph,library,tests,cache):
+    index={f['id']:f for f in library};records=[]
+    for test in tests:
+        record=deepcopy(test)
+        try:
+            fn=index[test['function_id']]
+            record['definition_sha256']=s.digest(fn)
+            if test['arguments'] is None:
+                result,binding=call_from_question(client,question,fn,schema,graph,cache)
+                record['parameter_extraction']=binding
+            else:result=run_function(fn,test['arguments'],schema,graph)
+            record.update(status='passed',result=result,acceptance_basis='execution_only')
+        except (ValueError,KeyError,TypeError,IndexError,ArithmeticError,SyntaxError) as exc:
+            record.update(status='failed',error=str(exc)[:2000],
+                          function_trace=getattr(exc,'partial_trace',[]),acceptance_basis='execution_only')
+        # answers_question is legacy descriptive metadata, never an admission gate.
+        records.append(record)
+    return records
+
+
+def accepted_execution_tests(functions,tests):
+    """Only record probes for the exact executed version retained in F."""
+    index={f['id']:f for f in functions}
+    for test in tests:
+        fn=index.get(test['function_id'])
+        if test.get('status')!='passed' or fn is None:continue
+        if test.get('definition_sha256')!=s.digest(fn):continue
+        yield fn,test
+
+
+def compatible_catalog(library,schema,material):
+    valid=[];rejected=[]
+    for fn in library:
+        try:
+            s.patch_functions([],{'upsert':[fn],'remove_ids':[],'tests':[],'rationale':'Check retained tool contract'},schema,material)
+            valid.append(fn)
+        except (ValueError,KeyError,TypeError) as exc:rejected.append({'function_id':fn['id'],'reason':str(exc)[:1200]})
+    return valid,rejected
+
+
+def select_catalog(previous,proposal,library,records,schema=None,material=None):
+    """Keep prior validated tools; never replace one with a failing candidate."""
+    previous={f['id']:f for f in previous if f['id'] not in proposal['remove_ids']}
+    proposed={f['id']:f for f in library};upserts={f['id'] for f in proposal['upsert']}
+    pending=[];accepted=[]
+    for fid in upserts:
+        tests=[r for r in records if r['function_id']==fid]
+        if tests and all(t['status']=='passed' for t in tests):
+            previous[fid]=proposed[fid];accepted.append(fid)
+        else:pending.append(fid)
+    # Library order is deterministic across checkpoints.
+    catalog=sorted(previous.values(),key=lambda f:f['id'])
+    rejected=[]
+    if schema is not None:catalog,rejected=compatible_catalog(catalog,schema,material)
+    return catalog,{'acceptance_basis':'execution_only','validated_function_ids':[f['id'] for f in catalog],
+                    'accepted_upsert_ids':sorted(accepted),'pending_upsert_ids':sorted(pending),
+                    'removed_ids':proposal['remove_ids'],'uses_gold':False,'uses_em_f1':False,
+                    'requires_answer_ready':False,'incompatible_retained_functions':rejected}

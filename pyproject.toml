@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fibo-hybridqa"
+version = "0.1.0"
+description = "FIBO-guided table and text ontology construction"
+requires-python = ">=3.11"
+dependencies = ["rdflib>=7,<8", "owlready2>=0.47,<0.50", "pyshacl>=0.30,<0.32", "pydantic>=2,<3", "PyYAML>=6,<7", "httpx>=0.27,<1", "openai>=1,<3", "tiktoken>=0.8,<1", "python-dotenv>=1,<2", "numpy>=1.26,<3", "scipy>=1.12,<2", "pandas>=2.2,<3", "rapidfuzz>=3,<4", "pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"fibo_hybridqa._vendor.oak" = ["*.json", "*.md"]
+
+[project.optional-dependencies]
+retrieval = ["fastembed>=0.5,<1"]
+workbench = ["jupyterlab>=4,<5", "ipykernel>=6,<8"]

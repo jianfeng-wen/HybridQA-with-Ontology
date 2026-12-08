@@ -1,0 +1,14 @@
+project: fibo-hybridqa
+seed: 42
+paths:
+  tatqa: 'D:/研究生/知识图谱/数据集/TAT-QA/dataset_raw'
+  fibo: 'D:/研究生/知识图谱/数据集/FIBO'
+  fibo_entry: AboutFIBOProd-TBoxOnly.rdf
+  output: outputs
+  ontology_index: fibo_index_complete.json
+ontology:
+  namespace: 'https://example.org/fibo-hybridqa/'
+construction:
+  max_rounds: 5
+  context_limit: 50
+  scope: context

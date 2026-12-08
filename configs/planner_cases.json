@@ -1,0 +1,11 @@
+[
+  {"question_id":"train:472e6515-b67f-401c-b7b7-2a3bf499a9d7","operation":"lookup","cells":["r2c2"]},
+  {"question_id":"train:b21b7d73-a581-4e3f-8847-58280b20d59a","operation":null,"cells":[]},
+  {"question_id":"train:71f35ae8-fd4a-4251-bf08-d4f9d22815aa","operation":null,"cells":[],"expected_failure_codes":["insufficient_information","unsupported_operation"]},
+  {"question_id":"train:0aa035e4-f009-4067-9904-b7d249900f1f","operation":null,"cells":[],"expected_failure_codes":["insufficient_information","unsupported_operation"]},
+  {"question_id":"train:e247fa90-8c58-4582-8a69-fcc098340c41","operation":null,"cells":[]},
+  {"question_id":"train:1e0575a4-28dc-4e64-acdf-46cf9242fd67","operation":"difference","cells":["r3c1","r3c2"]},
+  {"question_id":"train:98233a9f-6710-4f3c-bb69-057f83d7932d","operation":"difference","cells":["r1c2","r1c1"]},
+  {"question_id":"train:7cb6c6fb-52fa-465e-bd3a-ca97f686fdaa","operation":"growth_rate","cells":["r1c2","r1c1"]}
+]
+

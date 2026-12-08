@@ -1,0 +1,24 @@
+{
+  "parent_release": "outputs/restatement_header_final/release.json",
+  "base_snapshot": "outputs/restatement_header_regression",
+  "base_config": "configs/narrative_holdout.json",
+  "development_case": "like_for_like_other_costs",
+  "outside": {
+    "split": "train",
+    "uid": "a2d6e405-cb4f-4134-93fa-08ce8e849142",
+    "questions": [
+      {
+        "id":"total_capital_restatement",
+        "question":"Using the IFRS 16 restatement note for Total capital, what is the restated Total capital for 2018?",
+        "answer":"360800000",
+        "evidence":["r4c2","p3"]
+      },
+      {
+        "id":"total_equity_outside_scope",
+        "question":"Using the Total capital note, what is the 2018 Total equity on that restatement basis? Abstain if the note does not establish the basis for Total equity.",
+        "answer":null,
+        "evidence":["r3c0","p3"]
+      }
+    ]
+  }
+}

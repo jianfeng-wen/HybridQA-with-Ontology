@@ -1,0 +1,24 @@
+{
+  "parent_release": "outputs/narrative_comparability_verified/release.json",
+  "previous_holdout": "outputs/narrative_holdout_run",
+  "previous_config": "configs/narrative_holdout.json",
+  "development_case": "year_after_restatement_marker",
+  "outside_layout": {
+    "split": "dev",
+    "uid": "9989ca79-5332-47be-a08e-85f2648cdde7",
+    "header": "r0c2",
+    "paragraph": "p6"
+  },
+  "outside_lookup": {
+    "split": "train",
+    "uid": "4d1d4b71-8f31-49b5-aad1-731f42783898",
+    "questions": [
+      {
+        "id": "outside_operating_profit",
+        "question": "Using footnote (a) about IFRS 16, what is Operating profit in the restated 2018 column?",
+        "answer": "12639000000",
+        "evidence": ["p2", "r2c2", "r3c2"]
+      }
+    ]
+  }
+}

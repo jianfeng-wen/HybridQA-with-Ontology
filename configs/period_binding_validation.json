@@ -1,0 +1,115 @@
+{
+  "tables": [
+    {
+      "tag": "fiscal_footnotes",
+      "uid": "a70e7b04b9667116a9dd83ba84596055",
+      "checks": [
+        [
+          "r5c1",
+          "2019"
+        ],
+        [
+          "r5c2",
+          "2018"
+        ],
+        [
+          "r5c3",
+          "2017"
+        ],
+        [
+          "r5c4",
+          "2016"
+        ],
+        [
+          "r5c5",
+          "2015"
+        ]
+      ],
+      "cases": [
+        {
+          "id": "footnote_max",
+          "question": "Which year had the highest net income?",
+          "answer": "2018",
+          "cells": [
+            "r0c2"
+          ],
+          "period": true
+        }
+      ]
+    },
+    {
+      "tag": "three_layer",
+      "uid": "22be2fdb6d29626851b25f7a53fada57",
+      "checks": [
+        [
+          "r6c1",
+          "2019"
+        ],
+        [
+          "r6c2",
+          "2018"
+        ]
+      ],
+      "cases": [
+        {
+          "id": "layered_max",
+          "question": "Which year had the greater royalty revenues?",
+          "answer": "2018",
+          "cells": [
+            "r2c2"
+          ],
+          "period": true
+        },
+        {
+          "id": "layered_lookup",
+          "question": "What were royalty revenues in 2018?",
+          "answer": 410,
+          "scale": "thousand",
+          "cells": [
+            "r6c2"
+          ],
+          "period": false
+        }
+      ]
+    },
+    {
+      "tag": "parallel_change",
+      "uid": "f377d3e49270744c5c7e960acdcef404",
+      "checks": [
+        [
+          "r5c1",
+          "2019"
+        ],
+        [
+          "r5c2",
+          "2018"
+        ]
+      ],
+      "protected": [
+        "r3c3",
+        "r5c3"
+      ],
+      "cases": [
+        {
+          "id": "parallel_max",
+          "question": "Which year had the higher gross profit?",
+          "answer": "2018",
+          "cells": [
+            "r1c2"
+          ],
+          "period": true
+        },
+        {
+          "id": "parallel_lookup",
+          "question": "What was the cost of net revenue in 2019?",
+          "answer": 149495,
+          "scale": "thousand",
+          "cells": [
+            "r3c1"
+          ],
+          "period": false
+        }
+      ]
+    }
+  ]
+}

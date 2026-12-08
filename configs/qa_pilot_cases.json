@@ -1,0 +1,313 @@
+[
+  {
+    "id": "cheese_difference",
+    "group": "development",
+    "graph": "outputs/interpreted_graphs/development/78256e14c29fa388/observations.json",
+    "query": {
+      "operation": "difference",
+      "selectors": [
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2019",
+          "category": "Cheese"
+        },
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2018",
+          "category": "Cheese"
+        }
+      ],
+      "relation": null
+    },
+    "question": "奶酪2019年销售额较2018年的有符号差额是多少？",
+    "expected": {
+      "kind": "numeric",
+      "value": "-27000"
+    }
+  },
+  {
+    "id": "two_product_sum",
+    "group": "development",
+    "graph": "outputs/interpreted_graphs/development/78256e14c29fa388/observations.json",
+    "query": {
+      "operation": "sum",
+      "selectors": [
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2019",
+          "category": "Cheese"
+        },
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2019",
+          "category": "Cream and other"
+        }
+      ],
+      "relation": null
+    },
+    "question": "2019年奶酪和奶油及其他两类的销售额合计？",
+    "expected": {
+      "kind": "numeric",
+      "value": "15687000"
+    }
+  },
+  {
+    "id": "frozen_footnote",
+    "group": "development",
+    "graph": "outputs/interpreted_graphs/development/78256e14c29fa388/observations.json",
+    "query": {
+      "operation": "text",
+      "selectors": [
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2019",
+          "category": "Frozen Kefir (a)"
+        }
+      ],
+      "relation": "footnote"
+    },
+    "question": "冻结开菲尔2019年销售额包含什么？",
+    "expected": {
+      "kind": "text",
+      "value": "(a) Includes Lifeway Kefir Shop sales"
+    }
+  },
+  {
+    "id": "subtotal_rejected",
+    "group": "control",
+    "graph": "outputs/interpreted_graphs/development/78256e14c29fa388/observations.json",
+    "query": {
+      "operation": "sum",
+      "selectors": [
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2019",
+          "category": "Cheese"
+        },
+        {
+          "metric": "Net sales",
+          "period": "Year ended December 31, 2019",
+          "category": "Net Sales (total)"
+        }
+      ],
+      "relation": null
+    },
+    "question": "尝试将奶酪销售额加到已经包含该项的总额上。",
+    "expected": {
+      "failure_code": "sum_requires_explicit_detail_categories"
+    }
+  },
+  {
+    "id": "ambiguous_period",
+    "group": "control",
+    "graph": "outputs/interpreted_graphs/development/78256e14c29fa388/observations.json",
+    "query": {
+      "operation": "lookup",
+      "selectors": [
+        {
+          "metric": "Net sales",
+          "category": "Cheese"
+        }
+      ],
+      "relation": null
+    },
+    "question": "查询奶酪销售额，期间未指定。",
+    "expected": {
+      "failure_code": "ambiguous_observation"
+    }
+  },
+  {
+    "id": "range_unavailable",
+    "group": "control",
+    "graph": "outputs/interpreted_graphs/evaluation/0322c6d96c5ab733/observations.json",
+    "query": {
+      "operation": "lookup",
+      "selectors": [
+        {
+          "metric": "Discount rate (actuarial benefit obligation)",
+          "period": "2019",
+          "category": "Other"
+        }
+      ],
+      "relation": null
+    },
+    "question": "获取2019年其他福利义务折现率的区间。",
+    "expected": {
+      "failure_code": "no_matching_observation"
+    },
+    "probe_cell": "r2c2"
+  },
+  {
+    "id": "capital_scale_unavailable",
+    "group": "control",
+    "graph": "outputs/interpreted_graphs/evaluation/c2399674e6dd7871/observations.json",
+    "query": {
+      "operation": "lookup",
+      "selectors": [
+        {
+          "metric": "STATED CAPITAL",
+          "period": "Outstanding, January 1 (2019 opening)"
+        }
+      ],
+      "relation": null
+    },
+    "question": "获取2019年期初股本金额的标准化值。",
+    "expected": {
+      "failure_code": "no_matching_observation"
+    },
+    "probe_cell": "r2c3"
+  },
+  {
+    "id": "internet_2019",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c90dc399efee90d/observations.json",
+    "query": {
+      "operation": "lookup",
+      "selectors": [
+        {
+          "metric": "Net additions (losses)",
+          "period": "Years ended August 31, 2019",
+          "category": "Internet service customers"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:ef3a55f8-f528-4b2f-bda7-3cd64af867b3"
+  },
+  {
+    "id": "video_loss_2019",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c90dc399efee90d/observations.json",
+    "query": {
+      "operation": "lookup",
+      "selectors": [
+        {
+          "metric": "Net additions (losses)",
+          "period": "Years ended August 31, 2019",
+          "category": "Video service customers"
+        }
+      ],
+      "relation": null,
+      "presentation": "magnitude"
+    },
+    "question_id": "train:2dfe3479-605d-4b6e-ba8f-2640977e24a4"
+  },
+  {
+    "id": "primary_service_difference",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c90dc399efee90d/observations.json",
+    "query": {
+      "operation": "difference",
+      "selectors": [
+        {
+          "metric": "Net additions (losses)",
+          "period": "Years ended August 31, 2019",
+          "category": "Primary service units"
+        },
+        {
+          "metric": "Net additions (losses)",
+          "period": "Years ended August 31, 2018",
+          "category": "Primary service units"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:24e5d679-e4f1-47b4-a0ca-77550ef8c4be"
+  },
+  {
+    "id": "risk_free_point_change",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/96cecf06ea6b1aac/observations.json",
+    "query": {
+      "operation": "difference",
+      "selectors": [
+        {
+          "metric": "Risk-free interest rate",
+          "period": "Year ended March 31, 2019"
+        },
+        {
+          "metric": "Risk-free interest rate",
+          "period": "Year ended March 31, 2018"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:4512f332-f703-4af4-ac40-594f459f6d8d"
+  },
+  {
+    "id": "net_income_lookup",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c23e2748a27e0cf/observations.json",
+    "query": {
+      "operation": "lookup",
+      "selectors": [
+        {
+          "metric": "Net income (loss)",
+          "period": "Year Ended February 28, 2019"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:ca296636-064f-4bb6-9363-aadb51392f5f"
+  },
+  {
+    "id": "net_income_growth",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c23e2748a27e0cf/observations.json",
+    "query": {
+      "operation": "growth_rate",
+      "selectors": [
+        {
+          "metric": "Net income (loss)",
+          "period": "Year Ended February 28, 2019"
+        },
+        {
+          "metric": "Net income (loss)",
+          "period": "Year Ended February 28, 2018"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:ae97568d-fcde-469c-a9a9-118d339cccb5"
+  },
+  {
+    "id": "share_count_growth",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c23e2748a27e0cf/observations.json",
+    "query": {
+      "operation": "growth_rate",
+      "selectors": [
+        {
+          "metric": "Basic weighted average number of common shares outstanding",
+          "period": "Year Ended February 28, 2019"
+        },
+        {
+          "metric": "Basic weighted average number of common shares outstanding",
+          "period": "Year Ended February 28, 2018"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:35096122-545b-4be2-8ea2-ebafd94c687f"
+  },
+  {
+    "id": "earnings_per_share_change",
+    "group": "tatqa",
+    "graph": "outputs/qa_pilot/graphs/4c23e2748a27e0cf/observations.json",
+    "query": {
+      "operation": "difference",
+      "selectors": [
+        {
+          "metric": "Basic earnings (loss) per share",
+          "period": "Year Ended February 28, 2019"
+        },
+        {
+          "metric": "Basic earnings (loss) per share",
+          "period": "Year Ended February 28, 2018"
+        }
+      ],
+      "relation": null
+    },
+    "question_id": "train:bb2de5ba-6926-4ca3-ae67-5fe2264b1b59"
+  }
+]

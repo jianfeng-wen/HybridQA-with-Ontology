@@ -1,0 +1,4 @@
+{
+  "mappings": [],
+  "note": "Zamazal CAT需要已核对的简单类对应作为锚点。每项含source_id、target_iri、relation:equivalent、approved:true。暂不填写未经确认的等价关系。"
+}

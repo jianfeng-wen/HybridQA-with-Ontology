@@ -1,0 +1,6 @@
+[
+  {"id":"intangible_cost_members","table":"assets","question":"At 30 June 2019, find individual cost observations for identifiable non-monetary assets lacking physical substance; omit the total.","cells":["r3c1","r3c2","r3c3"],"top_k":3},
+  {"id":"intangible_book_members","table":"assets","question":"At 30 June 2019, find the netbook amount of each identifiable asset lacking physical substance, excluding the overall total.","cells":["r5c1","r5c2","r5c3"],"top_k":3},
+  {"id":"product_groups","table":"sales","question":"Find 2019 net sales of individual commercially distributed goods covered by a reviewed upper category, excluding the total.","cells":["r2c1","r3c1","r4c1"],"top_k":3}
+]
+

@@ -1,0 +1,66 @@
+{
+  "tables": [
+    {
+      "tag": "ppe_footnote",
+      "uid": "42e150a81c12286dac3083899a6488b1",
+      "checks": [
+        [
+          "r2c1",
+          "2019"
+        ],
+        [
+          "r2c2",
+          "2018"
+        ],
+        [
+          "r9c1",
+          "2019"
+        ],
+        [
+          "r9c2",
+          "2018"
+        ]
+      ],
+      "cases": [
+        {
+          "id": "ppe_footnote_max",
+          "question": "Which year had the higher net property and equipment?",
+          "answer": "2019",
+          "cells": [
+            "r1c1"
+          ],
+          "period": true
+        }
+      ]
+    },
+    {
+      "tag": "tax_change",
+      "uid": "eedaff83a4efeb4d5ea9cfcc7664b56e",
+      "checks": [
+        [
+          "r4c1",
+          "2019"
+        ],
+        [
+          "r4c2",
+          "2018"
+        ]
+      ],
+      "protected": [
+        "r4c3",
+        "r4c4"
+      ],
+      "cases": [
+        {
+          "id": "tax_change_max",
+          "question": "Which year had the higher provision for income taxes?",
+          "answer": "2018",
+          "cells": [
+            "r1c2"
+          ],
+          "period": true
+        }
+      ]
+    }
+  ]
+}

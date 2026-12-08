@@ -1,0 +1,7 @@
+[
+  {"id":"geographic_sales","context":"dev:5127ef77-7d11-4b1c-93f8-1818f39070a8","question":"List 2018 net sales for each region: APAC, EMEA, Americas, and JPKO. Exclude total and percentage rows.","cells":["r2c1","r3c1","r4c1","r5c1"],"expected":[["APAC","479987000"],["EMEA","277898000"],["Americas","259105000"],["JPKO","183191000"]]},
+  {"id":"remaining_charges","context":"dev:fe20d447-868a-42f1-8073-843cb3a1e3e8","question":"List remaining expected charges by category, for Transportation Solutions, Industrial Solutions and Communications Solutions. Exclude the total.","cells":["r2c3","r3c3","r4c3"],"expected":[["Transportation Solutions","16000000"],["Industrial Solutions","14000000"],["Communications Solutions","5000000"]]},
+  {"id":"ppe_components","context":"dev:ff281ea5-25cf-4e1d-b7f5-f0dc51a40f25","question":"List the 2019 amounts for Land, Buildings and Building Improvements, and Machinery and Equipment.","cells":["r1c1","r2c1","r3c1"],"expected":[["Land","3700000"],["Buildings and Building Improvements","81200000"],["Machinery and Equipment","390700000"]]},
+  {"id":"ppe_other_layout","context":"dev:ed9804d6-e583-47eb-a945-82fc6343541e","question":"List the 2019 property and equipment amounts for Computer equipment and software and Furniture and equipment.","cells":["r2c2","r3c2"],"expected":null}
+]
+

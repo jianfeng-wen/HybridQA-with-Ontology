@@ -1,0 +1,12 @@
+{
+  "typing_run": "outputs/fibo_ebitda_typing_run",
+  "typing_config": "configs/fibo_ebitda_typing.json",
+  "cases": [
+    {"id":"named_ebitda_2019","cohort":"literal","question":"What EBITDA amount is reported for 2019?", "year":2019,"answer":"494200000","cell":"r7c1","evidence":["r7c1"]},
+    {"id":"named_ebitda_2018","cohort":"literal","question":"What was the company's EBITDA in 2018?", "year":2018,"answer":"492500000","cell":"r7c2","evidence":["r7c2"]},
+    {"id":"definition_2019","cohort":"definition","question":"For 2019, what amount corresponds to net earnings before interest expense, income taxes, depreciation and amortization? Cite where the measure is defined.", "year":2019,"answer":"494200000","cell":"r7c1","evidence":["r7c1","p2"]},
+    {"id":"definition_2018","cohort":"definition","question":"For 2018, give the reported measure of earnings before financing costs, taxes, depreciation and amortization. Use the definition and the amount in the report as evidence.", "year":2018,"answer":"492500000","cell":"r7c2","evidence":["r7c2","p2"]},
+    {"id":"adjusted_literal_2019","cohort":"near_miss","question":"What Adjusted EBITDA amount is reported for 2019?", "year":2019,"answer":"523500000","cell":"r14c1","evidence":["r14c1"]},
+    {"id":"adjusted_definition_2018","cohort":"near_miss","question":"In 2018, what was the earnings measure after the additional adjustments permitted or required by the credit facility? Cite the description and figure.", "year":2018,"answer":"537300000","cell":"r14c2","evidence":["r14c2","p2"]}
+  ]
+}

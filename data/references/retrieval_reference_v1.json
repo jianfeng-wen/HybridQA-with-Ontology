@@ -1,0 +1,748 @@
+{
+  "version": "v1",
+  "index_sha256": "98b6544023b5bd532556089aac06523da5de531125309651698aa3d702f019f5",
+  "annotation_origin": "assistant engineer source inspection; not independent human gold",
+  "evaluation_scope": "Small development and sanity reference set; no held-out performance claim",
+  "items": [
+    {
+      "id": "ontology_alias_sanity-00",
+      "group": "ontology_alias_sanity",
+      "label": "organisation",
+      "semantic_role": "subject",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/Organizations/Organization"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "framework of authority within which a person, persons, or groups of people act, or are designated to act, towards some purpose, such as to meet a need or pursue collective goals"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-00",
+      "group": "definition_paraphrase_development",
+      "label": "a framework of authority where people act toward a shared purpose",
+      "semantic_role": "subject",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/Organizations/Organization"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "framework of authority within which a person, persons, or groups of people act, or are designated to act, towards some purpose, such as to meet a need or pursue collective goals"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-01",
+      "group": "ontology_alias_sanity",
+      "label": "currency unit",
+      "semantic_role": "unit",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/Currency"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "medium of exchange value, defined by reference to the geographical location of the monetary authorities responsible for it"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-01",
+      "group": "definition_paraphrase_development",
+      "label": "a medium of exchange defined by monetary authorities in a geographical location",
+      "semantic_role": "unit",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/Currency"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "medium of exchange value, defined by reference to the geographical location of the monetary authorities responsible for it"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-02",
+      "group": "ontology_alias_sanity",
+      "label": "amount of money",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/MonetaryAmount"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "measure that is an amount of money specified in monetary units"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-02",
+      "group": "definition_paraphrase_development",
+      "label": "a measure of money specified in monetary units",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/MonetaryAmount"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "measure that is an amount of money specified in monetary units"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-03",
+      "group": "ontology_alias_sanity",
+      "label": "price inflation rate",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/IND/EconomicIndicators/EconomicIndicators/InflationRate"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "economic indicator representing a change in prices of goods and services for a specified period, for a given statistical area"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-03",
+      "group": "definition_paraphrase_development",
+      "label": "economic indicator of changing prices of goods and services in a statistical area",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/IND/EconomicIndicators/EconomicIndicators/InflationRate"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "economic indicator representing a change in prices of goods and services for a specified period, for a given statistical area"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-04",
+      "group": "ontology_alias_sanity",
+      "label": "nonphysical asset",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/IntangibleAsset"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "identifiable, non-monetary asset that lacks physical substance"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-04",
+      "group": "definition_paraphrase_development",
+      "label": "identifiable nonmonetary asset lacking physical substance",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/IntangibleAsset"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "identifiable, non-monetary asset that lacks physical substance"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-05",
+      "group": "ontology_alias_sanity",
+      "label": "owned asset",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/Asset"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "something of monetary value that is owned or provides benefit to some party"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-05",
+      "group": "definition_paraphrase_development",
+      "label": "something of monetary value owned by or providing benefit to a party",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/Asset"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "something of monetary value that is owned or provides benefit to some party"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-06",
+      "group": "ontology_alias_sanity",
+      "label": "commercial product",
+      "semantic_role": "other",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/ProductsAndServices/ProductsAndServices/Product"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "commercially distributed good that is (1) tangible property, (2) the output or result of a fabrication, manufacturing, or production process, or (3) something that passes through a distribution channel before being consumed or used."
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-06",
+      "group": "definition_paraphrase_development",
+      "label": "a manufactured good distributed through commercial channels before consumption",
+      "semantic_role": "other",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/ProductsAndServices/ProductsAndServices/Product"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "commercially distributed good that is (1) tangible property, (2) the output or result of a fabrication, manufacturing, or production process, or (3) something that passes through a distribution channel before being consumed or used."
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-07",
+      "group": "ontology_alias_sanity",
+      "label": "%",
+      "semantic_role": "unit",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/QuantitiesAndUnits/Percentage"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "ratio value expressed as a fraction of 100, i.e., in which the denominator is fixed rather than variable and equal to 100"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-07",
+      "group": "definition_paraphrase_development",
+      "label": "a ratio whose denominator is fixed to one hundred",
+      "semantic_role": "unit",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/QuantitiesAndUnits/Percentage"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "ratio value expressed as a fraction of 100, i.e., in which the denominator is fixed rather than variable and equal to 100"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-08",
+      "group": "ontology_alias_sanity",
+      "label": "calendar date",
+      "semantic_role": "period",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/DatesAndTimes/Date"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "calendar day on some calendar"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-08",
+      "group": "definition_paraphrase_development",
+      "label": "one calendar day on a calendar",
+      "semantic_role": "period",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/DatesAndTimes/Date"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "calendar day on some calendar"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-09",
+      "group": "ontology_alias_sanity",
+      "label": "duration of time",
+      "semantic_role": "period",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/DatesAndTimes/TimeInterval"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "segment of the time axis, a location in time, with an extent or duration"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-09",
+      "group": "definition_paraphrase_development",
+      "label": "a segment of the time axis with an extent or duration",
+      "semantic_role": "period",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/DatesAndTimes/TimeInterval"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "segment of the time axis, a location in time, with an extent or duration"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-10",
+      "group": "ontology_alias_sanity",
+      "label": "borrowing rate",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/InterestRate"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "amount charged, expressed as a percentage of principal, in exchange for the use of assets"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-10",
+      "group": "definition_paraphrase_development",
+      "label": "a charge expressed as a percentage of principal for use of assets",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/InterestRate"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "amount charged, expressed as a percentage of principal, in exchange for the use of assets"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-11",
+      "group": "ontology_alias_sanity",
+      "label": "currency denomination",
+      "semantic_role": "other",
+      "target_kind": "object_property",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/hasCurrency"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "specifies the medium of exchange value in which something, such as a monetary amount is denominated"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-11",
+      "group": "definition_paraphrase_development",
+      "label": "specifies the medium of exchange in which a money amount is denominated",
+      "semantic_role": "other",
+      "target_kind": "object_property",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/hasCurrency"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "specifies the medium of exchange value in which something, such as a monetary amount is denominated"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-12",
+      "group": "ontology_alias_sanity",
+      "label": "assign monetary value",
+      "semantic_role": "other",
+      "target_kind": "object_property",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/hasMonetaryAmount"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "specifies a value for something in terms of an amount of money and the currency in which it is denoted"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-12",
+      "group": "definition_paraphrase_development",
+      "label": "specifies a value in money together with its denominating currency",
+      "semantic_role": "other",
+      "target_kind": "object_property",
+      "evidence": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/hasMonetaryAmount"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "specifies a value for something in terms of an amount of money and the currency in which it is denoted"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-13",
+      "group": "ontology_alias_sanity",
+      "label": "legal organisation",
+      "semantic_role": "other",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/Organizations/LegalEntity"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "legal person that is a partnership, corporation, or other organization having the capacity to negotiate contracts, assume financial obligations, and pay off debts, organized under the laws of some jurisdiction"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-13",
+      "group": "definition_paraphrase_development",
+      "label": "an organization legally able to contract assume obligations and pay debts",
+      "semantic_role": "other",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/Organizations/LegalEntity"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "legal person that is a partnership, corporation, or other organization having the capacity to negotiate contracts, assume financial obligations, and pay off debts, organized under the laws of some jurisdiction"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "ontology_alias_sanity-14",
+      "group": "ontology_alias_sanity",
+      "label": "measurement quantity",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/QuantitiesAndUnits/Measure"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "amount or degree of something; the dimensions, capacity, or amount of something ascertained by measuring"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "definition_paraphrase_development-14",
+      "group": "definition_paraphrase_development",
+      "label": "amount degree capacity or dimensions of something ascertained by measuring",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "evidence": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/QuantitiesAndUnits/Measure"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "candidate retrieval, not formal equivalence",
+      "reference_definition": [
+        "amount or degree of something; the dimensions, capacity, or amount of something ascertained by measuring"
+      ],
+      "reference_basis": "Inspected indexed label and definition; constructed query, not a real extraction"
+    },
+    {
+      "id": "real-1",
+      "group": "source_grounded_pilot",
+      "label": "Intangible assets",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:paragraph:1ef0dbdd-15d0-4577-b068-dca80af4f851",
+          "quote": "11 Intangible assets (continued)"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/IntangibleAsset"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Section heading explicitly describes intangible assets; related class candidate",
+      "reference_definition": [
+        "identifiable, non-monetary asset that lacks physical substance"
+      ]
+    },
+    {
+      "id": "real-2",
+      "group": "source_grounded_pilot",
+      "label": "%",
+      "semantic_role": "unit",
+      "target_kind": "class",
+      "context_id": "train:806ac467-ab50-428b-8584-baef6d6c4cee",
+      "evidence": [
+        {
+          "source_id": "train:806ac467-ab50-428b-8584-baef6d6c4cee:cell:2:1",
+          "quote": "%"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [
+        "https://www.omg.org/spec/Commons/QuantitiesAndUnits/Percentage"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Column unit explicitly represents percent",
+      "reference_definition": [
+        "ratio value expressed as a fraction of 100, i.e., in which the denominator is fixed rather than variable and equal to 100"
+      ]
+    },
+    {
+      "id": "real-3",
+      "group": "source_grounded_pilot",
+      "label": "$",
+      "semantic_role": "unit",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:cell:1:1",
+          "quote": "$'000"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/Accounting/CurrencyAmount/Currency"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Generic currency model only; symbol cannot identify USD/AUD",
+      "reference_definition": [
+        "medium of exchange value, defined by reference to the geographical location of the monetary authorities responsible for it"
+      ]
+    },
+    {
+      "id": "real-4",
+      "group": "source_grounded_pilot",
+      "label": "Rights and licenses",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:cell:0:1",
+          "quote": "Rights and licenses"
+        },
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:paragraph:1ef0dbdd-15d0-4577-b068-dca80af4f851",
+          "quote": "11 Intangible assets (continued)"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/IntangibleAsset"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Broader type candidate from explicit intangible-assets section, not equivalence",
+      "reference_definition": [
+        "identifiable, non-monetary asset that lacks physical substance"
+      ]
+    },
+    {
+      "id": "real-5",
+      "group": "source_grounded_pilot",
+      "label": "Cheese",
+      "semantic_role": "asset_category",
+      "target_kind": "class",
+      "context_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf",
+      "evidence": [
+        {
+          "source_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:cell:3:0",
+          "quote": "Cheese"
+        },
+        {
+          "source_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:6597634c-716e-4a2d-9a19-22f8563a0b1a",
+          "quote": "Our product categories are:"
+        }
+      ],
+      "review_flags": [
+        "Product-category context; previous asset-category role unresolved"
+      ],
+      "expected_iris": [
+        "https://spec.edmcouncil.org/fibo/ontology/FND/ProductsAndServices/ProductsAndServices/Product"
+      ],
+      "reference_status": "engineer_reference_pending_independent_review",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Product-type candidate supported by product-categories introduction, not asset equivalence",
+      "reference_definition": [
+        "commercially distributed good that is (1) tangible property, (2) the output or result of a fabrication, manufacturing, or production process, or (3) something that passes through a distribution channel before being consumed or used."
+      ]
+    },
+    {
+      "id": "real-6",
+      "group": "source_grounded_pilot",
+      "label": "Additions internally developed",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:cell:9:0",
+          "quote": "Additions – internally developed"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [],
+      "reference_status": "uncertain_not_scored",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Movement metric requires decomposition and scope; no target adjudicated",
+      "reference_definition": []
+    },
+    {
+      "id": "real-7",
+      "group": "source_grounded_pilot",
+      "label": "Opening net book amount",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:cell:7:0",
+          "quote": "Opening net book amount at 1 July 2017"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [],
+      "reference_status": "uncertain_not_scored",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Accounting-specific measure; no target adjudicated",
+      "reference_definition": []
+    },
+    {
+      "id": "real-8",
+      "group": "source_grounded_pilot",
+      "label": "cost less impairment losses",
+      "semantic_role": "measurement_basis",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:paragraph:5874de4f-3b36-4659-ad37-059679ef445d",
+          "quote": "Certain licences that NEXTDC possesses have an indefinite useful life and are carried at cost less impairment losses and are subject to impairment review at least annually and whenever there is an indication that it may be impaired."
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [],
+      "reference_status": "uncertain_not_scored",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "No correct target established; candidate recall cannot prove absence",
+      "reference_definition": []
+    },
+    {
+      "id": "real-9",
+      "group": "source_grounded_pilot",
+      "label": "NEXTDC",
+      "semantic_role": "subject",
+      "target_kind": "class",
+      "context_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99",
+      "evidence": [
+        {
+          "source_id": "train:98c16699-d385-4631-91de-1bc3c87f9f99:paragraph:5874de4f-3b36-4659-ad37-059679ef445d",
+          "quote": "Certain licences that NEXTDC possesses have an indefinite useful life and are carried at cost less impairment losses and are subject to impairment review at least annually and whenever there is an indication that it may be impaired."
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [],
+      "reference_status": "uncertain_not_scored",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Instance/type task, no identity mapping to a class name",
+      "reference_definition": []
+    },
+    {
+      "id": "real-10",
+      "group": "source_grounded_pilot",
+      "label": "Rate of inflation",
+      "semantic_role": "metric",
+      "target_kind": "class",
+      "context_id": "train:e78f8b29-6085-43de-b32f-be1a68641be3",
+      "evidence": [
+        {
+          "source_id": "train:e78f8b29-6085-43de-b32f-be1a68641be3:cell:2:0",
+          "quote": "Rate of inflation2"
+        }
+      ],
+      "review_flags": [],
+      "expected_iris": [],
+      "reference_status": "uncertain_not_scored",
+      "mapping_intent": "related type/model candidate only; not identity or class equivalence",
+      "reference_basis": "Actuarial assumption vs economic indicator: semantic match unresolved",
+      "reference_definition": []
+    }
+  ]
+}

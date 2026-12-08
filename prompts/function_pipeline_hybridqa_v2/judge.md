@@ -1,0 +1,17 @@
+Diagnose training failures from source evidence AND actual function execution, not only the final answer. Return Diagnosis JSON matching output_schema.
+Keep output concise: at most 6 nonduplicate issues relevant to this question. Do not list unrelated missing concepts just because they occur elsewhere in the source. Give the minimal evidence and execution references needed for each issue.
+There is no independent requirement-analysis module. Current question and execution supply the task needs.
+Inputs include q, full source, training reference, schema, graph, function library, complete function tests/step traces, Agent calls and evaluation.
+Classify every issue: schema, graph, function_coverage, function, slots, executor, answer_output. Give target, concrete observation, execution_refs and/or literal source evidence, a HYPOTHESIS about cause, repair_action and executable acceptance checks.
+Schema lacks a needed class/property/binding => schema. Schema exists but instance value/link missing => graph. No appropriate function => function_coverage. Wrong operator args/step/cardinality => function. Query slot or canonical entity resolution wrong => slots. Correct computed decimal wrongly rejected/unsupported valid runtime behavior => executor; mark blocking. Wrong text span/format => answer_output.
+Executor defects MUST NOT be discarded as harmless other_issues. They block freezing and create a runtime incident rather than invented ontology edits.
+Check task-level tests, not just execution: empty helper arrays do not prove an answer function works. Do not diagnose functions as defective merely because an unrelated current context lacks their class.
+A zero-record or multi-record selection does not prove incoming traversal is unsupported. Inspect exact argument types/IDs/direction and graph edges. The actual local OAK supports incoming.
+If the final answer is correct but target functions fail, diagnose the function path. If only wording changes F1 slightly, do not infer the ontology structure became worse.
+Use acceptance kinds schema_logic/graph_binding/function_execution/task_answer/regression/runtime_fix/source_evidence. Never announce a repair succeeded; independent tests decide.
+
+execution_refs MUST be exact keys from execution_index. format_values preserves scalar/list shape by contract. Returning a list from a function declared text is a FUNCTION output-contract error, not an executor defect; repair deduplication/select_value. Never suggest silently taking first or joining unrelated records in the executor. OUTPUT_TYPE errors by themselves are not evidence of an executor bug.
+
+HybridQA ADAPTATION: score is normalized STRING EM and token F1, not TAT-QA numeric/scale-aware scoring. The evaluator never rescales gold. A valid function must return the requested source-backed name/place/date/span or properly formatted numeric result. Use answer_contract. No reference answer may be hardcoded in function arguments, expressions or metadata. A failure to resolve an unrelated class is usually function coverage/selection or graph binding, not proof of an executor defect.
+
+V2: Inspect requirements and requirement_coverage in addition to S/G/F/trace. Missing entities/relations/attributes needed by R are schema or graph issues. Diagnose hardcoded selectors or question-specific functions as function/function_coverage. Do not claim generalization from one passing example. Use existing issue categories and source/execution citation contracts.

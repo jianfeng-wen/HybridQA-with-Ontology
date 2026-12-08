@@ -1,0 +1,81 @@
+{
+  "train": [
+    {
+      "tag": "trello",
+      "uid": "68451206-6733-41b6-84e3-5b0edc7b7c3e",
+      "cases": [
+        {
+          "id": "technology_definition",
+          "order": 1,
+          "kind": "text",
+          "paragraph": "p1",
+          "answer": "the estimated fair value of Trello’s project management and organization technology"
+        },
+        {
+          "id": "customers_definition",
+          "order": 2,
+          "kind": "text",
+          "paragraph": "p1",
+          "answer": "the fair values of the underlying relationship with Trello customers"
+        }
+      ]
+    },
+    {
+      "tag": "cashflow",
+      "uid": "32ea7c73-137e-42b6-aa80-9cd5332a84d9",
+      "cases": [
+        {
+          "id": "cashflow_definition",
+          "order": 1,
+          "kind": "text",
+          "paragraph": "p0",
+          "answer": "net cash provided by operating activities minus capital expenditures and capitalized software development costs."
+        }
+      ]
+    },
+    {
+      "tag": "pension_recast",
+      "uid": "621cf04e-de32-4390-9420-6bf26f0a12fc",
+      "cases": [
+        {
+          "id": "recast_operating_income",
+          "kind": "hybrid",
+          "question": "Using the pension cost reclassification note to identify the applicable reporting basis, by how much did operating income change from 2017 to 2018?",
+          "paragraph": "p4",
+          "operands": [
+            "r3c3",
+            "r8c3"
+          ],
+          "answer": "111000000"
+        },
+        {
+          "id": "mixed_reporting_basis",
+          "kind": "conflict",
+          "question": "Using the pension cost reclassification note, compare 2018 on the basis specified in that note with 2017 as previously reported. Can this be reported as a same-basis operating-income change from 2017 to 2018?",
+          "paragraph": "p4",
+          "operands": [
+            "r3c3",
+            "r8c1"
+          ],
+          "answer": null
+        }
+      ]
+    },
+    {
+      "tag": "ifrs_net_debt",
+      "uid": "2e69dc99-6430-4222-a6fc-e85889b18bde",
+      "cases": [
+        {
+          "id": "restated_net_debt",
+          "kind": "hybrid",
+          "question": "Using footnote (a) on adoption of IFRS 16 to identify the relevant column, what is the signed net debt balance in that column?",
+          "paragraph": "p4",
+          "operands": [
+            "r11c2"
+          ],
+          "answer": "-22634000000"
+        }
+      ]
+    }
+  ]
+}

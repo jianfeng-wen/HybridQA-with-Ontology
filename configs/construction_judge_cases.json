@@ -1,0 +1,5 @@
+[
+  {"context_id":"train:8d329303-a4e5-4acc-a6de-f46f9a43108e","question":"List the 2019 gross costs of Land, buildings and improvements; Machinery and equipment; Computer hardware and software; and Capital assets in progress. Exclude the total.","cells":["r1c1","r2c1","r3c1","r4c1"],"values":[["Land, buildings and improvements","289051000"],["Machinery and equipment","381656000"],["Computer hardware and software","136227000"],["Capital assets in progress","49599000"]]},
+  {"context_id":"train:b83b14aa-3589-4c69-9c3a-f3dd5950e9aa","question":"List the 2019 gross costs of Office equipment, Furniture and fixtures, and Leasehold improvement. Exclude the total.","cells":["r2c1","r3c1","r4c1"],"values":[["Office equipment","38373000"],["Furniture and fixtures","5017000"],["Leasehold improvement","23534000"]]}
+]
+

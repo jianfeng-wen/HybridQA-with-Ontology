@@ -1,0 +1,238 @@
+{
+  "tables": [
+    {
+      "tag": "debt",
+      "uid": "fd8986104138ada3f444bc670a38f947",
+      "cases": [
+        {
+          "id": "debt_1",
+          "group": "rewrite",
+          "question": "How much was scheduled for years one through three on the senior debt securities maturing in 2021 and 2023?",
+          "gold_cells": [
+            "r7c3"
+          ]
+        },
+        {
+          "id": "debt_2",
+          "group": "rewrite",
+          "question": "What was due in less than one year on the arrangement that lets the company use property in exchange for rent?",
+          "gold_cells": [
+            "r2c2"
+          ]
+        },
+        {
+          "id": "debt_3",
+          "group": "scope",
+          "question": "In the one-to-three-year window, how much more was due on the 2017 senior convertible debt than on the 2017 junior convertible debt?",
+          "gold_cells": [
+            "r8c3",
+            "r10c3"
+          ]
+        },
+        {
+          "id": "debt_4",
+          "group": "literal",
+          "question": "What are the total Revolving Credit Facility payments?",
+          "gold_cells": [
+            "r6c1"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "profit",
+      "uid": "5ce1713d9128f3759369b6274e111c33",
+      "cases": [
+        {
+          "id": "profit_1",
+          "group": "rewrite",
+          "question": "How much did the company earn from continuing operations in 2019 after excluding the specified items from operating results?",
+          "gold_cells": [
+            "r17c1"
+          ]
+        },
+        {
+          "id": "profit_2",
+          "group": "rewrite",
+          "question": "How much did the company deduct in 2018 for spreading the cost of intangible assets over time in the operating expense reconciliation?",
+          "gold_cells": [
+            "r11c2"
+          ]
+        },
+        {
+          "id": "profit_3",
+          "group": "scope",
+          "question": "What were reported operating expenses from continuing operations in 2019 before the specified exclusions?",
+          "gold_cells": [
+            "r9c1"
+          ]
+        },
+        {
+          "id": "profit_4",
+          "group": "literal",
+          "question": "What was Non-GAAP gross margin in 2018?",
+          "gold_cells": [
+            "r8c2"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "dividend",
+      "uid": "a38d13377f754ca4beb5ed5cc9b5c1ec",
+      "cases": [
+        {
+          "id": "dividend_1",
+          "group": "rewrite",
+          "question": "How much cash did the company declare it would pay to stockholders per share in 2017?",
+          "gold_cells": [
+            "r12c3"
+          ]
+        },
+        {
+          "id": "dividend_2",
+          "group": "rewrite",
+          "question": "What was the difference between regular and dilution-adjusted profit per share in 2019?",
+          "gold_cells": [
+            "r6c1",
+            "r7c1"
+          ]
+        },
+        {
+          "id": "dividend_3",
+          "group": "scope",
+          "question": "How much did operating profit exceed the bottom-line profit in 2019?",
+          "gold_cells": [
+            "r4c1",
+            "r5c1"
+          ]
+        },
+        {
+          "id": "dividend_4",
+          "group": "literal",
+          "question": "What were total assets in 2018?",
+          "gold_cells": [
+            "r9c2"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "acquisition",
+      "uid": "1bcc157b8f0fb5225f4f574489e4c8a1",
+      "cases": [
+        {
+          "id": "acquisition_1",
+          "group": "rewrite",
+          "question": "What was the final total estimated market value of everything given in exchange for Golden Ridge?",
+          "gold_cells": [
+            "r6c3"
+          ]
+        },
+        {
+          "id": "acquisition_2",
+          "group": "rewrite",
+          "question": "What final amount was recorded for the outstanding sums customers owed the acquired business?",
+          "gold_cells": [
+            "r8c3"
+          ]
+        },
+        {
+          "id": "acquisition_3",
+          "group": "scope",
+          "question": "What was the change recorded in the purchase consideration adjustment column, rather than the final consideration?",
+          "gold_cells": [
+            "r6c2"
+          ]
+        },
+        {
+          "id": "acquisition_4",
+          "group": "literal",
+          "question": "What was the final goodwill as of December 31, 2019?",
+          "gold_cells": [
+            "r17c3"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "ebitda",
+      "uid": "06f4135ecdf57596ac473ab26bbe4b21",
+      "cases": [
+        {
+          "id": "ebitda_1",
+          "group": "rewrite",
+          "question": "By how much did earnings before interest, income taxes, depreciation and amortization change from 2018 to 2019, before the additional reconciliation adjustments?",
+          "gold_cells": [
+            "r7c1",
+            "r7c2"
+          ]
+        },
+        {
+          "id": "ebitda_2",
+          "group": "rewrite",
+          "question": "What was 2017 earnings before interest, taxes, depreciation and amortization after applying the reconciliation adjustments?",
+          "gold_cells": [
+            "r14c3"
+          ]
+        },
+        {
+          "id": "ebitda_3",
+          "group": "scope",
+          "question": "By how much did Adjusted EBITDA exceed EBITDA in 2019?",
+          "gold_cells": [
+            "r7c1",
+            "r14c1"
+          ]
+        },
+        {
+          "id": "ebitda_4",
+          "group": "literal",
+          "question": "What was net income (loss) in 2018?",
+          "gold_cells": [
+            "r2c2"
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "intangible",
+      "uid": "7b7a7da25f8e700f45fe0bee80fab798",
+      "cases": [
+        {
+          "id": "intangible_1",
+          "group": "rewrite",
+          "question": "How much of the cost of acquired nonphysical assets was allocated to operating expenses in the fiscal year ending July 27, 2019?",
+          "gold_cells": [
+            "r4c1"
+          ]
+        },
+        {
+          "id": "intangible_2",
+          "group": "rewrite",
+          "question": "What part of the cost of acquired nonphysical assets was recognized in cost of sales in fiscal 2018?",
+          "gold_cells": [
+            "r2c2"
+          ]
+        },
+        {
+          "id": "intangible_3",
+          "group": "scope",
+          "question": "For fiscal 2017, how much did the total exceed the amount in operating expenses specifically labeled amortization of purchased intangible assets?",
+          "gold_cells": [
+            "r6c3",
+            "r4c3"
+          ]
+        },
+        {
+          "id": "intangible_4",
+          "group": "literal",
+          "question": "What were restructuring and other charges in fiscal 2017?",
+          "gold_cells": [
+            "r5c3"
+          ]
+        }
+      ]
+    }
+  ]
+}

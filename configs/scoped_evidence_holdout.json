@@ -1,0 +1,29 @@
+{
+  "tables": [
+    {
+      "split": "test_gold",
+      "uid": "ea8b291b240fab467592f64e1d073957",
+      "case": {
+        "id": "holdout_table_definition",
+        "order": 3,
+        "kind": "text",
+        "paragraph": "p2",
+        "answer": "geographic distribution of pretax income from continuing operations"
+      }
+    },
+    {
+      "split": "train",
+      "uid": "4fa0f9f0-4665-4faa-89e8-7d0f208331d1",
+      "case": {
+        "id": "heldback_ifrs_assets",
+        "kind": "hybrid",
+        "question": "Using footnote (a) on adoption of IFRS 16 to identify the relevant column, what is the total assets balance in that column?",
+        "paragraph": "p1",
+        "operands": [
+          "r6c2"
+        ],
+        "answer": "61111000000"
+      }
+    }
+  ]
+}

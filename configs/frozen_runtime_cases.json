@@ -1,0 +1,14 @@
+[
+ {"id":"geographic_share","table":"geographic","question":"What proportion of the 2019 total sales came from Mexico and Germany combined?","route":"registered_function","operation":"share","cells":["r2c1","r3c1","r5c1"],"fraction":["168857000","530061000"]},
+ {"id":"markets_share","table":"markets","question":"What fraction of total 2018 net sales came from Medical and Energy together?","route":"registered_function","operation":"share","cells":["r3c2","r4c2","r8c2"],"fraction":["321800000","2157700000"]},
+ {"id":"markets_growth","table":"markets","question":"What was the year-over-year growth rate in Medical net sales from 2018 to 2019?","route":"native_operator","operation":"growth_rate","cells":["r3c1","r3c2"],"fraction":["29700000","175300000"]},
+ {"id":"geographic_difference","table":"geographic","question":"What was the signed change in sales from 2018 to 2019 in Germany?","route":"native_operator","operation":"difference","cells":["r3c1","r3c2"],"value":"-89189000"},
+ {"id":"market_sum","table":"markets","question":"What were the combined 2019 net sales in Medical and Energy?","route":"native_operator","operation":"sum","cells":["r3c1","r4c1"],"value":"386700000"},
+ {"id":"geographic_lookup","table":"geographic","question":"What were sales in Mexico in 2018?","route":"native_operator","operation":"lookup","cells":["r2c2"],"value":"12186000"},
+ {"id":"vessel_footnote","table":"vessel","question":"According to its footnote, what kinds of expenses were included in 2019 general and administrative expenses?","route":"native_operator","operation":"text","cells":["r7c1"],"paragraph":"p2","text":"direct general and administrative expenses and indirect general and administrative expenses"},
+ {"id":"unverified_share","table":"geographic","question":"What share of total sales in 2017 came from Mexico?","route":"registered_function","operation":"share","cells":["r2c3","r5c3"],"failure":"unverified_membership"},
+ {"id":"unknown_scale","table":"unknown","question":"What was the 2019 cost of Computer equipment and software in standard currency units?","route":"native_operator","operation":"lookup","cells":["r2c2"],"failure":"normalization_scale_unknown"},
+ {"id":"maturity_share","table":"maturity","question":"What proportion of total long-term debt payments is due in 1–3 years and 3–5 years combined?","route":"native_operator","operation":"share","cells":["r2c3","r2c4","r2c1"],"fraction":["5034600000","10556600000"]},
+ {"id":"known_fibo","table":"cheese","question":"What was the signed change in Cheese net sales from 2018 to 2019?","route":"native_operator","operation":"difference","cells":["r3c1","r3c3"],"value":"-27000","fibo_applied":true}
+]
+

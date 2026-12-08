@@ -1,0 +1,39 @@
+{
+  "sales": {
+    "graph": "outputs/interpreted_graphs/development/78256e14c29fa388/observations.json",
+    "interpretation": "outputs/table_interpretation/development/78256e14c29fa388/interpretation.json",
+    "graph_sha256": "b75980c36ac307e15b24fc16e7fcc349bc90121ce1ee8d1051fc459a10440506",
+    "source_sha256": "c2a6dc21adf4d6c182d396f250aeff7c002ae3229c470f146692425ab3365df0",
+    "columns": [
+      1,
+      3
+    ],
+    "detail_rows": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "whole_row": 8
+  },
+  "stock": {
+    "graph": "outputs/fibo_qa_validation/graphs/2bc885401b7f7cde/observations.json",
+    "interpretation": "outputs/fibo_qa_validation/interpretation/2bc885401b7f7cde/interpretation.json",
+    "graph_sha256": "33c8e5d597af7462246363d61cd710bceccfdd6eaae75bdfd9d2b6f804b198c4",
+    "source_sha256": "b99c4d04cc8c13d9d268bd80fe4eb4ee21af6bba11b1cd747e50c9f048ce97f5",
+    "columns": [
+      1,
+      2
+    ],
+    "detail_rows": [
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "whole_row": 8
+  }
+}

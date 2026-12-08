@@ -1,0 +1,22 @@
+{
+  "tables": [
+    {
+      "tag": "bell_wireless",
+      "uid": "becd30d40294d901789bd1e35c057cc7",
+      "cases": [
+        {
+          "id": "bell_below_50",
+          "question": "How many detail items had a percentage change below 50%?",
+          "operator": "lt",
+          "threshold_percent": "50"
+        },
+        {
+          "id": "bell_at_most_50",
+          "question": "How many detail items had a percentage change of at most 50%?",
+          "operator": "le",
+          "threshold_percent": "50"
+        }
+      ]
+    }
+  ]
+}

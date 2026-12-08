@@ -1,0 +1,28 @@
+{
+  "gross_category": {
+    "folder": "66fad71ce06d5ad0",
+    "source_sha256": "4e934e1f1a1e5ffbcc06c6f9b5cc7cacd38eebf2ffb9e2199c90ae02667887ec",
+    "interpretation_sha256": "4d63e6357ff561815be3ea55e9f3d313d4049c2db2c921248517f63b2407e1de",
+    "detail_rows": [1, 2, 3],
+    "year_columns": [1, 2],
+    "gross_total_row": 4,
+    "metric_label": "Property, plant and equipment at cost",
+    "policy_evidence": {"source":"p1","quote":"Property, plant and equipment is stated at cost."}
+  },
+  "reported_only": {
+    "folder": "8c5874a227a89361",
+    "source_sha256": "097df4b8f73a3dc59b41117d28a55f39eea68f087194cd59628a79ea0a880cd5",
+    "interpretation_sha256": "9b104b2340e9850f0b1b3f5a10a09392df6c61bab3196ed150eaae74fbb1db66",
+    "unit_id":"d_unit_usd",
+    "expected_old_scale":1000000,
+    "monetary_label":"Dollar symbol, multiplier and currency unspecified",
+    "review_note":"All available table cells and five paragraphs were checked. The dollar symbol is visible but the table has no thousands or millions heading, and the text discloses other amounts without a table-wide scale.",
+    "labels": {
+      "d_cat_computer":{"label":"Computer equipment and software","source":"r2c0"},
+      "d_cat_furniture":{"label":"Furniture and equipment","source":"r3c0"},
+      "d_period_2019":{"label":"December 31, 2019","sources":["r0c2","r1c2"]},
+      "d_period_2018":{"label":"December 31, 2018","sources":["r0c2","r1c3"]}
+    }
+  }
+}
+

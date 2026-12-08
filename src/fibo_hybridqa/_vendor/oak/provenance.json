@@ -1,0 +1,12 @@
+{
+  "source": "User-owned local independent OaK reproduction; not the paper authors official code",
+  "copied_on": "2026-12-08",
+  "files": {
+    "__init__.py": "389c9a26dcea1b01dbef0aa3151813e805917f018904e57ab52872d9b008b64d",
+    "operators.py": "9b8057af09ff9bb65914cfe4471f0de658a920ebddb93b77a0c739d22abad0e2",
+    "core.py": "2f44401959acf2c4aa1e3f8356abf1ad275ee3383918314ba64d5b97326623b7",
+    "slots.py": "184e0c0362ce6ec9d3eb903e1ea9c59fc2d8b0e4e8de0b9d735dd30bb17b7117",
+    "expressions.py": "e74de929800d605554529f3e7bd932e580fed87f74222a94862c7312262378a8"
+  },
+  "runtime_policy": "Import only fibo_hybridqa._vendor.oak. Never use sibling Oak directory, OAK_PROJECT_ROOT, or top-level oak."
+}

@@ -1,0 +1,44 @@
+{
+  "task": "Answer annual-report questions about reclassified and restated financial observations, preserving the reporting basis and its evidence.",
+  "seed_release": "outputs/scoped_evidence_pilot/release.json",
+  "namespace": "https://example.org/fibo-hybridqa/schema-repair#",
+  "train": [
+    {
+      "split": "train",
+      "uid": "621cf04e-de32-4390-9420-6bf26f0a12fc",
+      "questions": [
+        {
+          "id": "same_basis_change",
+          "question": "Using the pension cost reclassification note to identify the applicable reporting basis, by how much did operating income change from 2017 to 2018?",
+          "answer": "111000000",
+          "evidence": ["p4", "r3c3", "r8c3"]
+        },
+        {
+          "id": "mixed_basis_change",
+          "question": "Using the pension cost reclassification note, compare 2018 on the basis specified in that note with 2017 as previously reported. Can this be reported as a same-basis operating-income change from 2017 to 2018?",
+          "answer": null,
+          "evidence": ["p4"]
+        }
+      ]
+    }
+  ],
+  "inference": [
+    {
+      "split": "train",
+      "uid": "4fa0f9f0-4665-4faa-89e8-7d0f208331d1",
+      "questions": [
+        {
+          "id": "restated_total_assets",
+          "question": "Using footnote (a) on adoption of IFRS 16 to identify the relevant column, what is the total assets balance in that column?",
+          "answer": "61111000000",
+          "evidence": ["p1", "r6c2"]
+        }
+      ]
+    }
+  ],
+  "training_replay": {
+    "same_basis_change": {"operation": "difference", "cells": ["r3c3", "r8c3"]},
+    "mixed_basis_change": {"operation": "difference", "cells": ["r3c3", "r8c1"]},
+    "remove_paragraph_for_control": "p4"
+  }
+}

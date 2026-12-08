@@ -1,0 +1,168 @@
+{
+  "context_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf",
+  "source_sha256": "c2a6dc21adf4d6c182d396f250aeff7c002ae3229c470f146692425ab3365df0",
+  "review_sha256": "850cb0d95819cd1c75f6208ab66497fe3cdf2dd78dbc3667a34fe8a4f153f9c0",
+  "engineering_patches": [
+    {
+      "concept_id": "concept:edab2f2a6442795f46f4",
+      "reason": "Difference 只能描述差额；百分比变动需要基期、差额和分母。",
+      "before": {
+        "status": "reference",
+        "purpose": "concept_reference",
+        "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/Utilities/Analytics/Difference",
+        "covered": "百分比变动（% Variation），即两个期间数值之间的相对差异，以百分比表示。"
+      },
+      "after": {
+        "status": "uncertain",
+        "purpose": null,
+        "iri": null,
+        "covered": ""
+      }
+    },
+    {
+      "concept_id": "concept:c7c28b538b4f9691d158",
+      "reason": "Income 与分部销售收入的口径需要核对；先保留本地收入指标。",
+      "before": {
+        "status": "reference",
+        "purpose": "concept_reference",
+        "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/Income",
+        "covered": "ADG（汽车与分立器件集团）的营业收入，即该报告分部在期间内取得的收入。"
+      },
+      "after": {
+        "status": "uncertain",
+        "purpose": null,
+        "iri": null,
+        "covered": ""
+      }
+    },
+    {
+      "concept_id": "concept:6e0d4e943ba51bfbef41",
+      "reason": "原文没有明说“不计提摊销”，不可直接写作财报事实。",
+      "before": {
+        "qualifiers": [
+          "仅限NEXTDC持有的某些许可",
+          "不确定使用寿命",
+          "不计提摊销",
+          "至少每年减值测试"
+        ]
+      },
+      "after": {
+        "qualifiers": [
+          "仅限NEXTDC持有的某些许可",
+          "不确定使用寿命",
+          "至少每年减值测试"
+        ]
+      }
+    },
+    {
+      "concept_id": "concept:0f5954d61f0f573e53cf",
+      "reason": "原文没有明说“不计提摊销”，不可直接写作财报事实。",
+      "before": {
+        "qualifiers": [
+          "成本减减值损失",
+          "不确定使用寿命许可",
+          "不计提摊销"
+        ]
+      },
+      "after": {
+        "qualifiers": [
+          "成本减减值损失",
+          "不确定使用寿命许可"
+        ]
+      }
+    },
+    {
+      "concept_id": "concept:afe13014bf18aef33d78",
+      "reason": "美国境内的销售描述不足以确定公司国籍或币种。",
+      "before": {
+        "qualifiers": [
+          "货币符号为 $",
+          "具体币种未在表内明示（上下文为美国公司）",
+          "金额以千为单位列示"
+        ]
+      },
+      "after": {
+        "qualifiers": [
+          "货币符号为 $",
+          "具体币种未在表内明示",
+          "金额以千为单位列示"
+        ]
+      }
+    }
+  ],
+  "columns": [
+    {
+      "column": 1,
+      "year_column": 2,
+      "year": 2019,
+      "kind": "money"
+    },
+    {
+      "column": 2,
+      "year_column": 2,
+      "year": 2019,
+      "kind": "percent"
+    },
+    {
+      "column": 3,
+      "year_column": 4,
+      "year": 2018,
+      "kind": "money"
+    },
+    {
+      "column": 4,
+      "year_column": 4,
+      "year": 2018,
+      "kind": "percent"
+    }
+  ],
+  "rows": [
+    {
+      "row": 2,
+      "label": "Drinkable Kefir other than ProBugs",
+      "description_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:a4d3952f-4390-4ab2-b6f3-460d14653c10",
+      "applicability": "broader_description",
+      "scope": "excluding ProBugs"
+    },
+    {
+      "row": 3,
+      "label": "Cheese",
+      "description_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:d623137a-e787-4204-952a-af9d4ed3a2db",
+      "applicability": "row_description",
+      "scope": ""
+    },
+    {
+      "row": 4,
+      "label": "Cream and other",
+      "description_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:2fec11a0-66f7-4927-b9c2-8090d7694285",
+      "applicability": "row_description",
+      "scope": ""
+    },
+    {
+      "row": 5,
+      "label": "ProBugs Kefir",
+      "description_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:082528f8-e187-48aa-b7b9-8e0fa77899fb",
+      "applicability": "row_description",
+      "scope": ""
+    },
+    {
+      "row": 6,
+      "label": "Other dairy",
+      "description_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:f6e4a899-1c8d-45ab-b42b-c869f43f0b21",
+      "applicability": "row_description",
+      "scope": ""
+    },
+    {
+      "row": 7,
+      "label": "Frozen Kefir (a)",
+      "description_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:2bea93c7-0a63-4134-b886-0e94850bb645",
+      "applicability": "row_description",
+      "scope": "includes Lifeway Kefir Shop sales"
+    }
+  ],
+  "total_row": 8,
+  "metric_evidence_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:b34f5f62-04d9-464c-a3e4-6774cf82434a",
+  "subject_evidence_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:616fb222-13b2-4ef9-82b8-7d8c7c19053a",
+  "footnote_id": "train:991d23d7-f32d-4954-8e1d-87ad22470fcf:paragraph:9b4f9b4b-1bdd-408a-a01c-873f012d75a1",
+  "namespace": "https://example.org/fibo-hybridqa/"
+}

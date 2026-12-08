@@ -1,0 +1,136 @@
+"""ReAct over validated F: helper calls, observed-result bindings, grounded finish."""
+from copy import deepcopy
+from decimal import Decimal,InvalidOperation
+from pathlib import Path
+from typing import Literal
+from pydantic import Field
+from . import sequential_schema_v4 as s
+from .frozen_function_agent import extract_arguments
+from .schema_function_agent_v5 import schema_view,function_spec
+from .operator_contracts import ContractError
+from .oak_runtime_v6 import run_function
+
+
+class Action(s.Strict):
+    action:Literal['call_function','finish','abstain']
+    function_id:str|None=None
+    arguments:dict=Field(default_factory=dict)
+    result_id:str|None=None
+    support_result_ids:list[str]=Field(default_factory=list)
+    answer:s.Answer|None=None
+    reason:str|None=None
+
+
+def bind_arguments(client,question,function,schema,graph,cache,bindings,results):
+    specs={p['name']:p for p in function['parameters']}
+    if set(bindings)-set(specs):raise ContractError('ARGUMENT','Unknown function parameter')
+    args={};sources=[];suggestions={}
+    for name,ref in bindings.items():
+        if not isinstance(ref,dict) or '$result' not in ref:
+            if not specs[name].get('slot'):
+                raise ContractError('ARGUMENT_SOURCE','Non-query helper inputs require an observed $result reference')
+            suggestions[name]=deepcopy(ref)
+            continue
+        if set(ref)-{'$result','path'}:
+            raise ContractError('ARGUMENT_SOURCE','Unknown prior-result binding fields')
+        rid=ref['$result']
+        if rid not in results:raise ContractError('RESULT_REFERENCE','Unknown prior result '+str(rid))
+        path=ref.get('path',[]);value=results[rid]['value']
+        if not isinstance(path,list):raise ContractError('RESULT_PATH','path must be a list relative to result.value')
+        for key in path:
+            if isinstance(value,list):
+                if type(key) is not int or not 0<=key<len(value):raise ContractError('RESULT_PATH','List path requires an in-range integer')
+            elif isinstance(value,dict):
+                if not isinstance(key,str) or key not in value:raise ContractError('RESULT_PATH','Unknown object field')
+            else:raise ContractError('RESULT_PATH','Cannot descend into scalar')
+            value=value[key]
+        if not results[rid]['fact_ids']:raise ContractError('NO_EVIDENCE','Prior result has no source provenance')
+        p=specs[name]
+        if p['kind'] in ('entity','entity_ids'):
+            values=value if p['kind']=='entity_ids' else [value]
+            entities={e['id']:e for e in graph['entities']}
+            target=p.get('class_id') or (p.get('resolver') or {}).get('class_id')
+            if not isinstance(values,list) or any(not isinstance(v,str) or v not in entities for v in values):
+                raise ContractError('ARGUMENT_TYPE','Expected actual graph entity IDs')
+            if target and any(not s.subclass(entities[v]['class_id'],target,schema) for v in values):
+                raise ContractError('ARGUMENT_TYPE','Observed entity has incompatible Schema type')
+        args[name]=deepcopy(value);sources.append({'parameter':name,'source_result_id':rid,'path':path})
+    rest=deepcopy(function);rest['parameters']=[p for p in function['parameters'] if p['name'] not in args]
+    extracted,slots=extract_arguments(client,question,rest,schema,graph,cache)
+    for name,value in suggestions.items():
+        if name not in extracted or value!=extracted[name]:
+            raise ContractError('ARGUMENT_SOURCE','Suggested query argument disagrees with evidence-validated extraction: '+name)
+    args.update(extracted)
+    return args,{'arguments':args,'query_extraction':slots,'result_bindings':sources,
+                 'verified_query_suggestions':suggestions}
+
+
+def leaves(value):
+    if isinstance(value,dict):return [x for v in value.values() for x in leaves(v)]
+    if isinstance(value,list):return [x for v in value for x in leaves(v)]
+    return [value]
+
+
+def grounded_answer(answer,observations):
+    candidates=[v for r in observations for v in leaves(r['value']) if v is not None]
+    def supported(value):
+        if answer['kind']=='numeric':
+            try:
+                number=Decimal(str(value))
+                return number.is_finite() and any(str(v)==str(value) or _numeric_equal(v,number) for v in candidates)
+            except InvalidOperation:return False
+        return any(str(value)==str(v) or (isinstance(value,str) and value.strip() and isinstance(v,str) and value in v) for v in candidates)
+    values=answer['value'] if isinstance(answer['value'],list) else [answer['value']]
+    if not values or not all(supported(v) for v in values):
+        raise ContractError('ANSWER_EVIDENCE','Final answer must select observed values/spans; use F for computations')
+    return answer
+
+
+def _numeric_equal(value,number):
+    try:return Decimal(str(value)).is_finite() and Decimal(str(value))==number
+    except InvalidOperation:return False
+
+
+def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None):
+    library={f['id']:f for f in functions or []};events=[];results={};attempts={}
+    frozen_schema=s.digest(schema);frozen_functions=s.digest(functions or [])
+    for turn in range(max_turns):
+        payload={'question':question,'schema':schema_view(schema),'schema_sha256':frozen_schema,
+            'function_library_sha256':frozen_functions,'functions':[function_spec(f) for f in library.values()],
+            'results':results,'recent_steps':events[-5:],'remaining_turns':max_turns-turn}
+        try:response,key=s.invoke(client,prompt,payload,Action,lambda v:v,Path(cache)/'agent')
+        except ValueError as exc:
+            return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'agent_protocol_error','error':str(exc)}
+        action=Action.model_validate(response)
+        event={'turn':turn+1,'action':response,'request_key':key,'schema_sha256':frozen_schema,
+               'function_library_sha256':frozen_functions};events.append(event)
+        try:
+            if action.action=='call_function':
+                if action.function_id not in library:raise ContractError('FUNCTION_UNAVAILABLE',str(action.function_id))
+                fn=library[action.function_id]
+                args,binding=bind_arguments(client,question,fn,schema,graph,cache,action.arguments,results)
+                signature=s.digest([fn['id'],args]);attempts[signature]=attempts.get(signature,0)+1
+                if attempts[signature]>2:raise ContractError('NO_PROGRESS','Repeated identical function and arguments; choose another action')
+                result=run_function(fn,args,schema,graph)
+                prior={b['source_result_id'] for b in binding['result_bindings']}
+                result['fact_ids']=sorted(set(result['fact_ids'])|{fid for rid in prior for fid in results[rid]['fact_ids']})
+                rid='result'+str(turn+1);results[rid]=result
+                event['observation']={'result_id':rid,**result,'parameter_extraction':binding}
+            elif action.action=='finish':
+                ids=list(dict.fromkeys(([action.result_id] if action.result_id else [])+action.support_result_ids))
+                if not ids or any(rid not in results for rid in ids):raise ContractError('RESULT_REFERENCE','Finish needs observed result IDs')
+                observations=[results[rid] for rid in ids]
+                support=sorted({fid for r in observations for fid in r['fact_ids']})
+                if not support:raise ContractError('NO_EVIDENCE','Finish has no grounded source evidence')
+                if action.answer is not None:answer=grounded_answer(action.answer.model_dump(),observations)
+                elif len(ids)==1:answer=s.Answer.model_validate({'kind':observations[0]['kind'],'value':observations[0]['value']}).model_dump()
+                else:raise ContractError('ANSWER','Specify an observed answer when finishing from multiple results')
+                return {'events':events,'answer':answer,'abstained':False,'support':support,
+                    'support_result_ids':ids,'answer_functions':sorted({r['function_id'] for r in observations})}
+            else:return {'events':events,'answer':None,'abstained':True,'support':[],'reason':action.reason or 'insufficient_evidence'}
+        except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
+            event['observation']={'error':str(exc)[:1800],'error_type':getattr(exc,'code',type(exc).__name__),
+                                  'function_trace':getattr(exc,'partial_trace',[])}
+        finally:
+            if s.digest(schema)!=frozen_schema or s.digest(functions or [])!=frozen_functions:raise RuntimeError('Frozen kernel mutation')
+    return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'function_turn_budget'}

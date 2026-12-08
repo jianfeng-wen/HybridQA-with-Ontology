@@ -1,0 +1,22 @@
+{
+  "release": "outputs/narrative_comparability_verified/release.json",
+  "context": {"split": "test_gold", "uid": "06f4135ecdf57596ac473ab26bbe4b21"},
+  "ontology_module": "D:/研究生/知识图谱/数据集/FIBO/FND/OwnershipAndControl/Ownership.rdf",
+  "mapping": {
+    "id": "source_defined_base_ebitda",
+    "source_label": "EBITDA",
+    "target_class": "https://spec.edmcouncil.org/fibo/ontology/FND/OwnershipAndControl/Ownership/EarningsBeforeInterestTaxesDepreciationAmortization",
+    "relation": "rdf:type",
+    "applies_to": "report_metric_expression",
+    "required_definition": "plain_ebitda_exclusion_components",
+    "excluded_labels": ["Adjusted EBITDA", "Adjustments to EBITDA:"]
+  },
+  "query": {
+    "year": 2019,
+    "expected_cell": "r7c1",
+    "expected_amount": "494200000",
+    "near_miss_label": "Adjusted EBITDA",
+    "near_miss_cell": "r14c1",
+    "near_miss_amount": "523500000"
+  }
+}

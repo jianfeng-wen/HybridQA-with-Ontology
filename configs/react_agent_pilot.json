@@ -1,0 +1,60 @@
+{
+  "cases": [
+    {
+      "id": "net_income_year",
+      "cohort": "standard",
+      "table": "financial_summary",
+      "source_case": "period_binding"
+    },
+    {
+      "id": "fiscal_year_end",
+      "cohort": "standard",
+      "table": "support",
+      "original_id": "test_gold:05f99016137c9a0f7063131262d9ae90"
+    },
+    {
+      "id": "lease_change",
+      "cohort": "standard",
+      "table": "gaslog",
+      "original_id": "test_gold:aa8e3cd966e80cafcad30cee512dcad6"
+    },
+    {
+      "id": "loss_lookup",
+      "cohort": "standard",
+      "table": "gaslog",
+      "original_id": "test_gold:b27914539477a88ffbe1f6c6e9a7c00b"
+    },
+    {
+      "id": "support_ratio",
+      "cohort": "standard",
+      "table": "support",
+      "original_id": "test_gold:3837bdeb9b8b7674826b642d331ecf9f"
+    },
+    {
+      "id": "operating_income_mean",
+      "cohort": "standard",
+      "table": "cubic",
+      "original_id": "test_gold:0372329c6901d9328da3b462417969ef"
+    },
+    {
+      "id": "net_income_retrieval_stress",
+      "cohort": "stress",
+      "table": "financial_summary",
+      "source_case": "period_binding",
+      "initial_limit": 2
+    },
+    {
+      "id": "operating_income_retrieval_stress",
+      "cohort": "stress",
+      "table": "cubic",
+      "original_id": "test_gold:0372329c6901d9328da3b462417969ef",
+      "initial_limit": 1
+    },
+    {
+      "id": "unsupported_threshold",
+      "cohort": "unsupported",
+      "table": "cubic",
+      "original_id": "test_gold:b4eea9ff6cbab8ca09b4e3ad98c064e1"
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "definitions": {
+    "test_gold": 3,
+    "dev": 4,
+    "train": 1
+  },
+  "financial": [
+    {
+      "tag": "taxation",
+      "uid": "dc4fb8ca-0f30-4e88-a88b-1d86d1187187",
+      "layout": "marked_restated",
+      "paragraph": "p3",
+      "hybrid": {
+        "question": "Using footnote (a) about adoption of IFRS 16 to identify the relevant column, what amount of Taxation is reported in that column?",
+        "operand": "r3c2",
+        "answer": "2572000000"
+      },
+      "challenge": {
+        "question": "Using footnote (a) about adoption of IFRS 16, what is the 2018 Taxation amount as previously reported? If this basis is not shown, say so.",
+        "reason": "unavailable_original_basis"
+      }
+    },
+    {
+      "tag": "underlying_profit",
+      "uid": "616f3e4e-7eac-46c2-8d26-b6a26fa849ca",
+      "layout": "marked_restated",
+      "paragraph": "p3",
+      "hybrid": {
+        "question": "Using footnote (a) on IFRS 16 to select the relevant column, what is Underlying profit attributable to shareholders’ equity in that column?",
+        "operand": "r3c2",
+        "answer": "6345000000"
+      },
+      "challenge": {
+        "question": "Using footnote (a) on IFRS 16, can the 2019 amount as previously reported and 2018 underlying profit in the note's column be used to report a same-basis change?",
+        "reason": "mixed_basis"
+      }
+    },
+    {
+      "tag": "after_tax_profit",
+      "uid": "c3a02c86-f7f6-495c-8de2-a74c48f11905",
+      "layout": "marked_restated",
+      "paragraph": "p2",
+      "hybrid": {
+        "question": "Using footnote (a) to identify the applicable column, what is the Operating profit after tax in that column?",
+        "operand": "r4c2",
+        "answer": "7031000000"
+      },
+      "challenge": {
+        "question": "Using footnote (a) on IFRS 16, what is Operating profit after tax for 2017? If that year is unavailable, say so.",
+        "reason": "missing_period"
+      }
+    },
+    {
+      "tag": "annual_profit",
+      "uid": "fc144d9b-523b-4801-8bb9-34dff6729622",
+      "layout": "inline_numbered_restatement",
+      "paragraph": "p2",
+      "hybrid": {
+        "question": "Using footnote 1 on the fully retrospective IFRS 16 method, what is Profit for the year in the column to which the restatement applies?",
+        "operand": "r2c3",
+        "answer": "171100000"
+      },
+      "challenge": {
+        "question": "Using footnote 1 on IFRS 16, what amount of Profit for the year was shown for 2018 as previously reported? If unavailable, say so.",
+        "reason": "unavailable_original_basis"
+      }
+    },
+    {
+      "tag": "trade_receivables",
+      "uid": "cbb5bfc1-1d26-44ca-b8f0-147a0e831c81",
+      "layout": "narrative_restatement",
+      "paragraph": "p1",
+      "hybrid": {
+        "question": "Using the note about the IFRS 16 restatement, what is Net trade receivables in the column affected by the note?",
+        "operand": "r4c2",
+        "answer": "25400000"
+      },
+      "challenge": {
+        "question": "Using the note about the IFRS 16 restatement, what was Net trade receivables in 2017? If this year is not in the report excerpt, say so.",
+        "reason": "missing_period"
+      }
+    },
+    {
+      "tag": "depreciation",
+      "uid": "6fd09172-6ea8-4983-81eb-284e6046aa6d",
+      "layout": "narrative_restatement",
+      "paragraph": "p2",
+      "hybrid": {
+        "question": "Using the IFRS 16 note to find the applicable column, what is the signed Depreciation of property, plant and equipment in that column?",
+        "operand": "r4c3",
+        "answer": "-4900000"
+      },
+      "challenge": {
+        "question": "Using the IFRS 16 note, what is the 2018 depreciation amount as previously reported before IFRS 16? If that value is unavailable, say so.",
+        "reason": "unavailable_original_basis"
+      }
+    },
+    {
+      "tag": "asc605_sales",
+      "uid": "ea31be53-7c88-4b50-b91a-591dc05c912c",
+      "layout": "standards_counterfactual",
+      "paragraph": "p3",
+      "hybrid": {
+        "question": "Using the note about the modified retrospective adoption of ASC 606, which net sales amount is shown for the comparison basis that still uses the prior revenue standard?",
+        "operand": "r2c3",
+        "answer": "1024500000"
+      },
+      "challenge": {
+        "question": "Using the note on ASC 606, can net sales as reported and net sales under ASC 605 in the same year be described as a same-basis change across periods?",
+        "reason": "mixed_basis"
+      }
+    },
+    {
+      "tag": "asc606_inventory",
+      "uid": "f5149a9c-a8e3-47b4-a59e-45cdaba031ac",
+      "layout": "standards_counterfactual",
+      "paragraph": "p1",
+      "hybrid": {
+        "question": "Using the note on the new revenue standard, what inventory balance does the report show on the basis without adopting that standard?",
+        "operand": "r4c2",
+        "answer": "724200000"
+      },
+      "challenge": {
+        "question": "Using the note on the new revenue standard, can the inventory balances as reported and without adoption be used as observations from two years under the same basis?",
+        "reason": "mixed_basis"
+      }
+    }
+  ]
+}

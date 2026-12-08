@@ -1,0 +1,53 @@
+{
+  "construction_config": "configs/feedback_pipeline.json",
+  "inference": [
+    {
+      "split":"train","uid":"4d1d4b71-8f31-49b5-aad1-731f42783898",
+      "questions":[
+        {"id":"cashflow_profit_restated","cohort":"supported_lookup",
+         "question":"Using footnote (a) about IFRS 16, what is Operating profit in the restated 2018 column?",
+         "answer":"12639000000","evidence":["p2","r3c2"],"probe_cell":"r3c2"},
+        {"id":"cashflow_profit_original_unavailable","cohort":"refusal",
+         "question":"Using footnote (a), give the 2018 Operating profit as previously reported before the change, if that basis is shown. If it is unavailable, say so.",
+         "answer":null,"evidence":["p2","r2c2"],"probe_cell":"r3c2","expected_tool_failure":"requested_reporting_basis_not_matched"}
+      ]
+    },
+    {
+      "split":"train","uid":"dc4fb8ca-0f30-4e88-a88b-1d86d1187187",
+      "questions":[
+        {"id":"taxation_restated","cohort":"supported_lookup",
+         "question":"Using footnote (a) about adoption of IFRS 16, what is the Taxation amount in its restated 2018 column?",
+         "answer":"2572000000","evidence":["p3","r3c2"],"probe_cell":"r3c2"},
+        {"id":"taxation_original_unavailable","cohort":"refusal",
+         "question":"Using footnote (a), give the 2018 Taxation amount as previously reported before the accounting change only if that basis is shown. Otherwise abstain.",
+         "answer":null,"evidence":["p3","r2c2"],"probe_cell":"r3c2","expected_tool_failure":"requested_reporting_basis_not_matched"}
+      ]
+    },
+    {
+      "split":"train","uid":"616f3e4e-7eac-46c2-8d26-b6a26fa849ca",
+      "questions":[
+        {"id":"underlying_profit_restated","cohort":"supported_lookup",
+         "question":"Using the IFRS 16 footnote (a), what is the 2018 restated Underlying profit attributable to shareholders’ equity(b)?",
+         "answer":"6345000000","evidence":["p3","r3c2"],"probe_cell":"r3c2"}
+      ]
+    },
+    {
+      "split":"dev","uid":"61b146df-6618-4273-bfa1-7462abfb809a",
+      "questions":[
+        {"id":"adjusted_margin_definition","cohort":"ordinary","order":1,"evidence":["p0"]}
+      ]
+    },
+    {
+      "split":"test_gold","uid":"d33382e9889d93bb77bc18a7d5c2358e",
+      "questions":[
+        {"id":"dividend_change","cohort":"ordinary","order":6,"evidence":["r2c1","r2c2"]}
+      ]
+    },
+    {
+      "split":"test_gold","uid":"8c030fa477c7b599077d076bcb5b0e13",
+      "questions":[
+        {"id":"trade_payables_change","cohort":"ordinary","order":4,"evidence":["r3c1","r3c2"]}
+      ]
+    }
+  ]
+}

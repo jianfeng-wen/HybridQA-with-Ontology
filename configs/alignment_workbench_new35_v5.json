@@ -1,0 +1,15 @@
+{
+  "schema": "outputs/new_35_15_qwen_judge_v5/frozen/schema.json",
+  "schema_owl": "outputs/new_35_15_qwen_judge_v5/frozen/schema.owl",
+  "fibo_index": "outputs/fibo_index_complete.json",
+  "existing_vectors": "outputs/hybrid_vectors",
+  "model_cache": "data/models",
+  "output": "outputs/alignment_new35_v5",
+  "env_file": ".env",
+  "anchors": "configs/alignment_new35_v5_anchors.json",
+  "top_k": 10,
+  "rank_constant": 60,
+  "channel_window": 50,
+  "max_tokens": 3000,
+  "bidirectional_dense": false
+}

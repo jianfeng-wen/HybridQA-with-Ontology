@@ -1,0 +1,102 @@
+{
+  "release": "outputs/narrative_comparability_verified/release.json",
+  "development_config": "configs/monetary_real_evaluation.json",
+  "inference": [
+    {
+      "split": "test_gold",
+      "uid": "3a79ab1e9645d84d9aa4255d692ef903",
+      "questions": [
+        {"id":"year_after_restatement_marker", "cohort":"comparability_variants",
+         "question":"Using footnote 1 about the fully retrospective adoption of IFRS 16, what was the change in Revenue from 2018 to 2019 on the presented IFRS 16 basis?",
+         "answer":"25000000", "currency":"GBP", "evidence":["p2","r2c2","r2c3"],
+         "operands":["r2c2","r2c3"], "unit_evidence":["r1c2","r1c3"], "basis_evidence":["r0c3","p2"],
+         "source_assessment":"The dates and footnote give IFRS 16 comparability; the restatement marker precedes the year. The footnote also appeared in a development statement from the same issuer."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "34f8f8ac-4b18-4357-8c23-d597363fad8b",
+      "questions": [
+        {"id":"like_for_like_other_costs", "cohort":"comparability_variants",
+         "question":"Using the IFRS 16 note and the stated like-for-like comparison, what was the change in Other costs from 2018 to 2019?",
+         "answer":"700000", "currency":"GBP", "evidence":["p1","r4c1","r4c2"],
+         "operands":["r4c1","r4c2"], "unit_evidence":["r1c1","r1c2"], "basis_evidence":["p1","p5"],
+         "source_assessment":"The note names Other costs as affected and says the comparatives were restated. Paragraph 5 confirms these exact amounts are like-for-like."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "cbb5bfc1-1d26-44ca-b8f0-147a0e831c81",
+      "questions": [
+        {"id":"receivables_narrative_change", "cohort":"comparability_variants",
+         "question":"Using the note about the IFRS 16 restatement, what was the change in Net trade receivables from 2018 to 2019 in the presented comparison?",
+         "answer":"-500000", "currency":"GBP", "evidence":["p1","r4c1","r4c2"],
+         "operands":["r4c1","r4c2"], "unit_evidence":["r1c1","r1c2"], "basis_evidence":["p1","r0c2"],
+         "source_assessment":"The report states that trade and other receivables were restated following application of IFRS 16; the 2018 column is marked restated."},
+        {"id":"original_prepayments_delta", "cohort":"original_regression", "order":4,
+         "evidence":["r6c1","r6c2"], "operands":["r6c1","r6c2"], "unit_evidence":["r1c1","r1c2"], "basis_evidence":[],
+         "source_assessment":"Original arithmetic question on the displayed prepayment values."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "6fd09172-6ea8-4983-81eb-284e6046aa6d",
+      "questions": [
+        {"id":"depreciation_note_not_staff", "cohort":"scope_guard",
+         "question":"Using the depreciation restatement note, give the 2018 Staff costs on that restatement basis only if the note explicitly applies to Staff costs. Otherwise abstain and cite the note and Staff costs row.",
+         "answer":null, "evidence":["p2","r2c0"], "operands":["r2c3"], "unit_evidence":["r1c3"], "basis_evidence":["p2"],
+         "forbidden_binding":{"paragraph":"p2","cells":["r2c2","r2c3"]},
+         "expected_reason":"unverified_reporting_basis",
+         "source_assessment":"The note applies to depreciation of property, plant and equipment for 2018; it does not establish that Staff costs were restated."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "01eaaca6-97fd-4b63-a83b-1fcb831d2ef9",
+      "questions": [
+        {"id":"net_debt_definition_not_combined_row", "cohort":"scope_guard",
+         "question":"Using the accompanying note, can 2019 Net debt including IFRS 16 lease liabilities be compared with 2018 Net debt excluding those liabilities as a same-definition change from 2018 to 2019?",
+         "answer":null, "evidence":["p1","r4c1","r2c2"], "operands":["r4c1","r2c2"],
+         "unit_evidence":["r1c1","r1c2"], "basis_evidence":["p1","r2c0","r4c0"],
+         "forbidden_binding":{"paragraph":"p1","cells":["r4c1","r4c2","r3c1"]},
+         "expected_reason":"mixed_reporting_basis",
+         "source_assessment":"Only the Net debt row is defined excluding lease liabilities. The combined and lease-liability rows must not inherit the exclusion definition."}
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "616f3e4e-7eac-46c2-8d26-b6a26fa849ca",
+      "questions": [
+        {"id":"restated_underlying_profit_lookup", "cohort":"marked_scope",
+         "question":"Using footnote (a) about the adoption of IFRS 16, what is the restated Underlying profit attributable to shareholders’ equity(b) in 2018?",
+         "answer":"6345000000", "currency":"EUR", "evidence":["p3","r3c2"], "operands":["r3c2"],
+         "unit_evidence":["r0c2"], "basis_evidence":["p3","r2c2"],
+         "source_assessment":"The 2018 column alone is marked with restatement note (a)."},
+        {"id":"restated_column_not_original_2018", "cohort":"scope_guard",
+         "question":"Using footnote (a) about the IFRS 16 restatement, give the 2018 Underlying profit attributable to shareholders’ equity(b) as previously reported before IFRS 16. Abstain if the original 2018 amount is unavailable.",
+         "answer":null, "evidence":["p3","r2c2"], "operands":["r3c2"], "unit_evidence":["r0c2"], "basis_evidence":["p3","r2c2"],
+         "forbidden_binding":{"paragraph":"p3","cells":["r3c1"]},
+         "expected_reason":"requested_reporting_basis_not_matched",
+         "source_assessment":"The supplied report only has the 2018 restated value. The 2019 column is not marked by this footnote."}
+      ]
+    },
+    {
+      "split": "dev",
+      "uid": "61b146df-6618-4273-bfa1-7462abfb809a",
+      "questions": [
+        {"id":"original_adjusted_margin_definition","cohort":"original_regression","order":1,
+         "evidence":["p0"],"operands":[],"unit_evidence":[],"basis_evidence":[],
+         "source_assessment":"Original TAT-QA definition question with paragraph evidence."}
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "d33382e9889d93bb77bc18a7d5c2358e",
+      "questions": [
+        {"id":"original_dividend_change","cohort":"original_regression","order":6,
+         "evidence":["r2c1","r2c2"],"operands":["r2c1","r2c2"],"unit_evidence":["r1c1","r1c2"],"basis_evidence":[],
+         "source_assessment":"Original TAT-QA arithmetic question over FY19 and FY18."}
+      ]
+    }
+  ]
+}

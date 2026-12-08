@@ -1,0 +1,78 @@
+{
+  "train": [
+    {
+      "tag": "inventory",
+      "uid": "1085435b-dbed-4791-8f29-425c766135e2",
+      "orders": [
+        3,
+        5
+      ]
+    },
+    {
+      "tag": "tce",
+      "uid": "7ac100f5-8d0a-4fb1-ad1b-6e5eebb4d3fa",
+      "orders": [
+        3,
+        5
+      ]
+    },
+    {
+      "tag": "payables",
+      "uid": "36a0c0fa-9571-48b3-b1e2-b975c1191f03",
+      "orders": [
+        3,
+        5
+      ]
+    },
+    {
+      "tag": "receivables",
+      "uid": "0e82d528-9f85-4b32-804b-1e4694fd0ebb",
+      "orders": [
+        1,
+        5
+      ]
+    },
+    {
+      "tag": "capital",
+      "uid": "a2d6e405-cb4f-4134-93fa-08ce8e849142",
+      "orders": [
+        3,
+        5
+      ]
+    }
+  ],
+  "holdout": [
+    {
+      "tag": "stock",
+      "uid": "b09a98e495cb121ce234c632da6fd5ab",
+      "orders": [
+        2,
+        6
+      ]
+    },
+    {
+      "tag": "cash",
+      "uid": "902a9a9cf29ffa7b1434e0e604e0c8ea",
+      "orders": [
+        3,
+        1
+      ]
+    },
+    {
+      "tag": "net_profit",
+      "uid": "bf323df09be1d8b4fbc8cc4df2936c92",
+      "orders": [
+        3,
+        6
+      ]
+    },
+    {
+      "tag": "share_charge",
+      "uid": "718c2f0e3e14824e3366330fd18eb128",
+      "orders": [
+        3,
+        6
+      ]
+    }
+  ]
+}

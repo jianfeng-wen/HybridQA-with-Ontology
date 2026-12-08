@@ -1,0 +1,24 @@
+{
+  "top_k": 4,
+  "tables": {
+    "capital": "dev:ceb7f8c7-91ee-4244-ba35-93c4e30271bb",
+    "inventory": "dev:6d9e104c-a89c-4d15-bacf-47c19d8d6445",
+    "assets": "dev:56506759-74a2-4c23-bb16-263af3227c1c",
+    "segments": "dev:cf49db0f-608a-4ef4-a248-d73c6030df4b"
+  },
+  "cases": [
+    {"id":"intangible_fair_values","group":"higher_level","table":"assets","question":"Find the individual acquisition fair values of the identifiable non-monetary assets lacking physical substance, excluding the catch-all Other category and the total. List every named category and its value.","cells":["r1c2","r2c2","r3c2"],"kind":"list","answer":[["Purchased technology","232000000"],["Customer relationships and customer lists","215000000"],["Trademarks and tradenames","25000000"]]},
+    {"id":"intangible_life","group":"higher_level","table":"assets","question":"For the identifiable non-monetary asset represented by brand names and trademarks, what is the estimated useful life in years?","cells":["r3c1"],"kind":"numeric","answer":"5"},
+    {"id":"segment_total","group":"higher_level","table":"segments","question":"What was the 2019 combined amount of assets assigned to separately reporting lines of business, excluding corporate assets not assigned to a line?","cells":["r5c1"],"kind":"numeric","answer":"4760700000"},
+    {"id":"finished_goods","group":"higher_level","table":"inventory","question":"What was the 2019 inventory value for the commercially distributed good described as ready-to-serve chicken, rather than live birds?","cells":["r6c1"],"kind":"numeric","answer":"20032000"},
+    {"id":"technology_value","group":"literal","table":"assets","question":"What is the fair value amount for Purchased technology?","cells":["r1c2"],"kind":"numeric","answer":"232000000"},
+    {"id":"feed_2018","group":"literal","table":"inventory","question":"What was the 2018 inventory balance of Feed, eggs and other?","cells":["r4c2"],"kind":"numeric","answer":"37965000"},
+    {"id":"food_assets","group":"literal","table":"segments","question":"How much of the 2019 assets was allocated to Food Care?","cells":["r3c1"],"kind":"numeric","answer":"1997800000"},
+    {"id":"cash_2019","group":"literal","table":"capital","question":"What was Cash and cash equivalents in 2019?","cells":["r3c1"],"kind":"numeric","answer":"9472000"},
+    {"id":"working_capital","group":"near_miss","table":"capital","question":"What was the exact 2019 Total Working Capital shown in the table?","cells":["r11c1"],"kind":"numeric","answer":"12338000"},
+    {"id":"live_not_prepared","group":"near_miss","table":"inventory","question":"How much did Live poultry-broilers and breeders account for in 2019 inventory, rather than the Prepared chicken line?","cells":["r3c1"],"kind":"numeric","answer":"179870000"},
+    {"id":"segments_vs_consolidated","group":"near_miss","table":"segments","question":"What is the 2018 total for all assets including those not allocated to the reportable segments?","cells":["r13c2"],"kind":"numeric","answer":"5050200000"},
+    {"id":"allocation_note","group":"near_miss","table":"segments","question":"Why did the report revise the assets allocated to the segments as of December 31, 2018?","cells":["r5c2"],"paragraphs":["p2"],"kind":"text","answer":"to correct an error in the previous allocation of property and equipment"}
+  ]
+}
+

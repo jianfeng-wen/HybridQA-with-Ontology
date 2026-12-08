@@ -1,0 +1,156 @@
+"""Source-complete unit catalog and local-error isolation for graph extraction."""
+from copy import deepcopy
+from collections import defaultdict
+from decimal import Decimal
+from pathlib import Path
+import re
+from pydantic import Field
+from . import sequential_schema_v4 as s
+from .source_units_hybridqa_v5 import number,unit_inputs
+from .physical_units_v6 import (QuantityUnit,DataFact,InstanceGraph,physical_mentions,
+                               validate_physical,quarantine_graph,FORMS)
+from .graph_identity_v6 import normalize_graph_ids,canonicalize_fact_ids
+
+
+class SourceUnit(QuantityUnit):
+    id:str
+
+
+class UnitBinding(s.Strict):
+    cell_aliases:list[str]
+    unit_id:str
+
+
+class SourceUnits(s.Strict):
+    units:list[SourceUnit]
+    bindings:list[UnitBinding]
+    issues:list[str]=Field(default_factory=list)
+
+
+class CompactFact(DataFact):
+    unit_ref:str|None=None
+
+
+class CompactGraph(InstanceGraph):
+    data_facts:list[CompactFact]
+
+
+def validate_context(value,source):
+    material=s.source_material(source);value=deepcopy(value);units={};audit=[]
+    fake={'data_properties':[{'id':'value','datatype':'decimal','numeric_role':'unspecified'}]}
+    for u in value['units']:
+        u=deepcopy(u);uid=u['id']
+        if uid in units:
+            if units[uid]!=u:
+                units[uid]={'id':uid,'kind':'unknown','unit':'unknown','multiplier':'1','evidence':[]}
+            audit.append({'code':'duplicate_unit_id','unit_id':uid});continue
+        try:
+            if u['kind']=='physical':
+                matches=[name for name,pattern in FORMS.items() if re.fullmatch(pattern,u['unit'],re.I)]
+                if len(matches)==1:u['unit']=matches[0]
+                validate_physical(u,material)
+            else:s.validate_quantities({'data_facts':[{'id':uid,'predicate':'value','unit':{k:v for k,v in u.items() if k!='id'}}]},fake,material)
+        except (ValueError,ArithmeticError) as exc:
+            audit.append({'code':'invalid_unit','unit_id':uid,'reason':str(exc)})
+            u.update(kind='unknown',unit='unknown',multiplier='1',evidence=[])
+        units[uid]=u
+    def ensure(base,kind,unit,evidence):
+        for uid,u in units.items():
+            if u['kind']==kind and u['unit']==unit and Decimal(u['multiplier'])==1:return uid
+        uid=base
+        while uid in units:uid+='_'  # stable reserved-name collision handling
+        units[uid]={'id':uid,'kind':kind,'unit':unit,'multiplier':'1','evidence':evidence}
+        return uid
+    scalar=ensure('primitive_scalar','scalar','scalar',[])
+    unknown=ensure('unverified_unit','unknown','unknown',[])
+    mentions=physical_mentions(material)
+    for name in sorted({m['unit'] for m in mentions}):
+        evidence=[]
+        for m in mentions:
+            if m['unit']==name and m['evidence'] not in evidence:evidence.append(m['evidence'])
+        ensure('physical_'+name,'physical',name,evidence[:3])
+    cells=unit_inputs(source);aliases={c['alias'] for c in cells};by_id={c['id']:c['alias'] for c in cells};proposed=defaultdict(set)
+    for binding in value['bindings']:
+        for raw in binding['cell_aliases']:
+            alias=raw if raw in aliases else by_id.get(raw)
+            if alias is None:
+                audit.append({'code':'discarded_non_numeric_alias','alias':raw});continue
+            uid=binding['unit_id']
+            if uid not in units:audit.append({'code':'unknown_binding_unit','alias':alias,'unit_id':uid});uid=unknown
+            proposed[alias].add(uid)
+    bindings=[]
+    for cell in cells:
+        choices=proposed[cell['alias']]
+        uid=next(iter(choices)) if len(choices)==1 else unknown
+        if len(choices)!=1:audit.append({'code':'missing_or_conflicting_binding','alias':cell['alias']})
+        bindings.append({'cell_aliases':[cell['alias']],'unit_id':uid})
+    return {'units':list(units.values()),'bindings':bindings,'issues':value['issues'],
+            'catalog_repairs':audit,'physical_mentions':mentions,'scalar_unit_id':scalar,'unknown_unit_id':unknown}
+
+
+def expand_graph(value,source,schema,context):
+    graph,identity=normalize_graph_ids(value,schema,source['context_id'])
+    units={u['id']:{k:v for k,v in u.items() if k!='id'} for u in context['units']}
+    cells={c['alias']:c for c in unit_inputs(source)}
+    by_source={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
+    numeric={c['id']:number(c['raw_text']) for c in cells.values()}
+    props={p['id']:p for p in schema['data_properties']};audit=[];rejected=[];facts=[]
+    for fact in graph['data_facts']:
+        f=deepcopy(fact);ref=f.pop('unit_ref',None);p=props.get(f['predicate'])
+        if not p or p['datatype'] not in ('integer','decimal'):
+            f['unit']=None;facts.append(f);continue
+        parsed=number(f['value'])
+        if parsed is None:rejected.append({'kind':'data_facts','item':f,'reason':'Invalid reported numeric literal'});continue
+        cited={numeric[e['source_id']] for e in f['evidence'] if e['source_id'] in numeric}
+        if cited and parsed not in cited:
+            rejected.append({'kind':'data_facts','item':f,'reason':'Numeric value differs from cited reported cell magnitude'});continue
+        matched={by_source[e['source_id']] for e in f['evidence'] if e['source_id'] in numeric and numeric[e['source_id']]==parsed}
+        physical=[m for m in physical_mentions({e['source_id']:e['quote'] for e in f['evidence']}) if Decimal(m['number'])==parsed]
+        physical_names={m['unit'] for m in physical}
+        chosen=ref if ref in units else None
+        if len(matched)==1:chosen=next(iter(matched))
+        if len(physical_names)==1:
+            name=next(iter(physical_names));chosen=next((uid for uid,u in units.items() if u['kind']=='physical' and u['unit']==name),None)
+        if chosen is None and ref:
+            aliases=[uid for uid,u in units.items() if u['unit'].casefold()==str(ref).casefold()]
+            if len(aliases)==1:chosen=aliases[0]
+        if p.get('numeric_role') in ('identifier','scalar') and not physical_names:
+            chosen=context['scalar_unit_id']
+        if chosen is None:chosen=context['unknown_unit_id']
+        if units[chosen]['kind']=='physical' and physical_names!={units[chosen]['unit']}:
+            chosen=context['unknown_unit_id']
+        if p.get('numeric_role')=='quantity' and units[chosen]['kind']=='scalar':chosen=context['unknown_unit_id']
+        if chosen!=ref or units[chosen]['kind']=='unknown':
+            audit.append({'code':'unit_reference_repaired' if units[chosen]['kind']!='unknown' else 'unit_unverified',
+                'fact_id':f['id'],'model_unit_ref':ref,'resolved_unit_ref':chosen,'unit':units[chosen]['unit']})
+        f['value']=format(parsed,'f');f['unit']=deepcopy(units[chosen]);facts.append(f)
+    graph['data_facts']=facts
+    clean=quarantine_graph(graph,schema,s.source_material(source))
+    final_ids=canonicalize_fact_ids(clean,source['context_id'])
+    for row in identity['id_map']:
+        if row['kind']!='entity':row['generated_id']=final_ids.get(row['generated_id'],row['generated_id'])
+    for row in audit:row['fact_id']=final_ids.get(row['fact_id'],row['fact_id'])
+    clean['quarantined'].extend(identity['quarantined_references']+rejected)
+    clean['identity_normalization']=identity;clean['unit_resolution_issues']=audit
+    return clean
+
+
+def build_graph(client,prompt,source,schema,cache,repair_feedback=None):
+    root=Path(__file__).resolve().parents[2]
+    unit_prompt=(root/'prompts/function_pipeline_hybridqa_v6/units.md').read_text(encoding='utf-8')
+    context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source)},
+        SourceUnits,lambda v:validate_context(v,source),cache)
+    cells={c['alias']:c for c in unit_inputs(source)}
+    bindings={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
+    from .graph_bindings_v4 import binding_issues
+    feedback=list(repair_feedback or []);graph=None;keys=[]
+    for _ in range(2):
+        graph,key=s.invoke(client,prompt,{'source':source,'schema':schema,'source_units':context['units'],
+            'source_cell_unit_bindings':bindings,'structural_feedback':feedback,'previous_graph':graph},CompactGraph,
+            lambda v:expand_graph(v,source,schema,context),cache)
+        keys.append(key);issues=binding_issues(schema,graph)
+        feedback=issues+[{'code':'quarantined_fact','item':x['item'],'reason':x['reason']} for x in graph['quarantined']]
+        feedback.extend(x for x in graph['unit_resolution_issues'] if x['code']=='unit_unverified')
+        if not feedback:break
+    graph['binding_issues']=issues;graph['build_feedback']=feedback;graph['build_request_keys']=keys
+    return graph,key,{'request_key':unit_key,**context}

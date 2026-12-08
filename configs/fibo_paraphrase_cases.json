@@ -1,0 +1,87 @@
+{
+  "pairs": [
+    {
+      "id": "cubic_ebitda",
+      "table": "cubic",
+      "original_id": "test_gold:382db12a3a49ded71cc3f7e3924f8636",
+      "paraphrase": "How much did Cubic Transportation Systems' adjusted earnings before interest, taxes, depreciation and amortization change from 2018 to 2019?",
+      "gold_cells": [
+        "r4c1",
+        "r4c2"
+      ],
+      "mapped_dimension": "d_metric_adjusted_ebitda"
+    },
+    {
+      "id": "shareholder_distributions",
+      "table": "remuneration",
+      "original_id": "test_gold:52feae4a2a95764370ca69097e651763",
+      "paraphrase": "By how much did the amount of earnings paid out to shareholders rise in 2019 compared with 2018?",
+      "gold_cells": [
+        "r2c1",
+        "r2c2"
+      ],
+      "mapped_dimension": "d_metric_dividends"
+    },
+    {
+      "id": "rsa_grant_value",
+      "table": "grants",
+      "literal": "What was the grant-date fair value per RSA granted in 2019?",
+      "paraphrase": "What was the estimated price per RSA at the 2019 grant date?",
+      "gold_cells": [
+        "r2c2"
+      ],
+      "mapped_dimension": "d_metric_gdfv"
+    },
+    {
+      "id": "metrocentre_bond",
+      "table": "metrocentre",
+      "literal": "What was the carrying amount of the 4.125% bonds due 2023 in the 2019 balance sheet?",
+      "paraphrase": "What amount was on the 2019 balance sheet for the 4.125% debt securities maturing in 2023?",
+      "gold_cells": [
+        "r6c1"
+      ],
+      "mapped_dimension": "d_metric_bond"
+    },
+    {
+      "id": "metrocentre_compound",
+      "table": "metrocentre",
+      "literal": "What was the 2019 carrying amount of borrowings classified as a compound financial instrument?",
+      "paraphrase": "How much was owed in 2019 under the compound borrowing contract?",
+      "gold_cells": [
+        "r7c1"
+      ],
+      "mapped_dimension": "d_metric_compound"
+    },
+    {
+      "id": "rsa_count_control",
+      "table": "grants",
+      "original_id": "test_gold:cae49496d2fc55436a2bb9d00df5dcec",
+      "paraphrase": "How many restricted stock awards did the company grant in 2019?",
+      "gold_cells": [
+        "r2c1"
+      ],
+      "mapped_dimension": null
+    },
+    {
+      "id": "cubic_income_control",
+      "table": "cubic",
+      "original_id": "test_gold:0372329c6901d9328da3b462417969ef",
+      "paraphrase": "Across fiscal 2018 and 2019, what was the average profit from operations?",
+      "gold_cells": [
+        "r3c1",
+        "r3c2"
+      ],
+      "mapped_dimension": null
+    },
+    {
+      "id": "metrocentre_liability_control",
+      "table": "metrocentre",
+      "original_id": "test_gold:073ce40dfdf7e471a4368e67865cf3e3",
+      "paraphrase": "By how much did Metrocentre's liabilities exceed its assets in 2019?",
+      "gold_cells": [
+        "r9c1"
+      ],
+      "mapped_dimension": null
+    }
+  ]
+}

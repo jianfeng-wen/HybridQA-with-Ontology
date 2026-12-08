@@ -1,0 +1,38 @@
+{
+  "geographic": {
+    "graph": "outputs/frozen_runtime/fresh/graphs/7774a52775388ba4/observations.json",
+    "interpretation": "outputs/frozen_runtime/fresh/interpretation/7774a52775388ba4/interpretation.json",
+    "graph_sha256": "776d20ae3b0126d2108fc0eb8d89de169b1b21357a807fe8533af825a2420f1e",
+    "source_sha256": "31fac29c5eb6a2c30b77174803c83ea0d47c3e2d82ce884ebc1ff5c9ff02a2a8",
+    "columns": [
+      1,
+      2
+    ],
+    "detail_rows": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "whole_row": 5
+  },
+  "markets": {
+    "graph": "outputs/frozen_runtime/fresh/graphs/0d004e7641e1cf2f/observations.json",
+    "interpretation": "outputs/frozen_runtime/fresh/interpretation/0d004e7641e1cf2f/interpretation.json",
+    "graph_sha256": "ad3dc3d2ab51731f3473bd9a6073204522ef8fe2da179de2f4654803e48e43bc",
+    "source_sha256": "a11278b023957d0f152b640ae8cd29f233d4c3582f228ee2142020c712bea282",
+    "columns": [
+      1,
+      2
+    ],
+    "detail_rows": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "whole_row": 8
+  }
+}

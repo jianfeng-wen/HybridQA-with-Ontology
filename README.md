@@ -1,0 +1,71 @@
+# HybridQA with Ontology
+
+从表格和关联文本中学习 Schema、构建实例图谱、组合基础算子生成函数库，并让 Agent 结合 Schema 和函数调用完成问答。
+
+当前主流程是 **HybridQA v6**；项目还保留 TAT-QA、FIBO 检索和早期对照实验代码。Oak 算子独立复现的实际依赖已复制到本项目，不需要下载、安装或保留旁边的 Oak 项目。
+
+## 当前流程
+
+需求分析 R → Schema 起草 S → OWL/HermiT 校验 → 按 S 构建当前上下文图 G → 组合并测试函数 F → Agent(S,G,F) → 评分 → Judge 诊断 → S/F 联合修复。训练结束冻结 S/F；测试每题只对自己的上下文构图。
+
+支持类继承、等价类、等价属性、互逆关系、子属性以及部分数量/量词约束。公理推导保留来源；Schema 逻辑一致不等于抽取完整或问答正确。详见 [公理与字段说明](docs/named_axioms_v6_zh.md)。
+
+## 目录
+
+| 目录 | 内容 |
+|---|---|
+| `src/fibo_hybridqa/` | Schema、构图、执行器、模型客户端和检索模块 |
+| `src/fibo_hybridqa/_vendor/oak/` | 项目内算子、参数抽取及辅助实现，含来源哈希 |
+| `prompts/function_pipeline_hybridqa_v6/` | 当前八个主要提示词 |
+| `scripts/` | 数据准备、训练、冻结评测、审核和报告入口；版本号保留实验演进 |
+| `tests/` | 无模型单元测试，以及依赖本地数据/历史产物的集成测试 |
+| `docs/` | 实现说明、字段解释和历史汇报 |
+| `configs/` | 配置；默认数据路径需要按机器修改 |
+| `data/`, `outputs/` | 本地数据、产物和缓存，默认不上传 |
+
+## 环境与密钥
+
+```powershell
+conda env create -f environment.yml
+conda activate fibo-hybridqa
+python -m pip install --no-deps -e .
+Copy-Item .env.example .env
+Copy-Item .env.judge.example .env.judge
+```
+
+在两个本地文件填写自己的 API Key。`.env` 是主模型，`.env.judge` 是诊断模型。当前配置示例使用 OpenCode Go；不要提交真实配置。离线测试无需填写密钥。Java 17 供 HermiT 使用；`requirements-lock.txt` 和 `conda-explicit.txt` 保留原 Windows 环境快照。
+
+## 先做独立检查
+
+以下检查不需要 Oak 仓库、数据集、历史 outputs 或付费模型 API：
+
+```powershell
+python -m pytest tests/test_bundled_operators.py tests/test_named_axioms_v6.py -q
+```
+
+其他部分测试依赖历史实验文件，不包含在最小检查范围中。请勿把缺少本地数据导致的错误误认为需要安装 Oak。
+
+## 数据与运行
+
+原始 HybridQA、WikiTables-WithLinks、TAT-QA、FIBO 不包含在仓库中，保持只读。当前研究脚本保留本机数据路径和历史输出位置；换机器需按下列文件调整，尚不是单一通用配置驱动的完整发行包：
+
+- HybridQA 准备：`scripts/prepare_hybridqa_football_v1.py` 的 `RAW`；原始数据放在其指定目录。
+- 足球样本采用35训练/15测试，准备结果位于 `outputs/hybridqa_football_35_15_v1/prepared/`；不截断原始表格，仅按表格规模筛选。`scripts/experiment_data_hybridqa_v1.py` 读取这个划分和官方评分文件。
+- TAT-QA/FIBO 默认路径：`configs/default.yaml`；早期实验脚本也可能含各自的历史路径。
+
+在数据已准备好、API 配置完成后，可以在新目录做训练：
+
+```powershell
+python scripts/run_hybridqa_function_v6.py --stage train --indices 1 2 3 4 5 --output outputs/my_pilot/train
+# 完整35题：省略 --indices，仍指定新的 --output。
+```
+
+独立冻结及评测入口是 `scripts/freeze_hybridqa_v6.py`、`scripts/run_hybridqa_frozen_v6.py`。执行前先看其 `--help`，并保持训练、冻结回放和测试使用同一代码/提示词版本。不要覆盖历史产物或直接拿旧成绩代表当前版本。历史结果未随本仓库自动上传。
+
+## 复核与版本管理
+
+远程仓库：https://github.com/jianfeng-wen/HybridQA-with-Ontology
+
+重大修改完成后运行相关检查，检查暂存清单，再提交并推送；提交信息写清算法/框架改动。密钥、数据、缓存、私人备份和本地规划日志均忽略。上传范围与内置算子说明见 [仓库维护说明](docs/repository_maintenance_zh.md)。
+
+详细历史实现记录见 [历史 README](docs/implementation_history.md)；其中旧阶段的“尚未实现”描述和本机绝对路径是历史记录，以本 README 和当前 v6 说明为准。

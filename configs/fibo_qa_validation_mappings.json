@@ -1,0 +1,13 @@
+[
+  {"table":"assets","label":"Purchased technology","term":"Ownership/IntangibleAsset","anchors":["r1c0","p0"],"purpose":"broader_category","reason":"Acquired intangible asset component listed under the table's explicit classification."},
+  {"table":"assets","label":"Customer relationships and customer lists","term":"Ownership/IntangibleAsset","anchors":["r2c0","p0"],"purpose":"broader_category","reason":"Acquired identifiable intangible asset category in the source table."},
+  {"table":"assets","label":"Trademarks and tradenames","term":"Ownership/IntangibleAsset","anchors":["r3c0","p0"],"purpose":"broader_category","reason":"Named category within the source's acquired intangible asset components."},
+  {"table":"inventory","label":"Processed poultry","term":"ProductsAndServices/Product","anchors":["r5c0","p3"],"purpose":"broader_category","reason":"Processed product listed in finished-goods inventories; this reference describes the goods, not the inventory amount."},
+  {"table":"inventory","label":"Prepared chicken","term":"ProductsAndServices/Product","anchors":["r6c0","p4"],"purpose":"broader_category","reason":"The paragraph explicitly describes finished products processed at the company's facility."},
+  {"table":"segments","label":"Food Care","term":"FormalBusinessOrganizations/Division","anchors":["r3c0","p1","p2"],"purpose":"organization_type","reason":"Source explicitly identifies a distinct reportable segment; Division is a possible type reference."},
+  {"table":"segments","label":"Product Care","term":"FormalBusinessOrganizations/Division","anchors":["r4c0","p1","p2"],"purpose":"organization_type","reason":"Source explicitly identifies a distinct reportable segment; Division is a possible type reference."},
+  {"table":"assets","label":"Total definite-lived intangible assets","term":null,"anchors":["r5c0","p0"],"purpose":null,"reason":"The row is an aggregate; do not attach a reference for an individual intangible category."},
+  {"table":"segments","label":"Total segments","term":null,"anchors":["r5c0","p1"],"purpose":null,"reason":"Aggregate, not a single Division."},
+  {"table":"capital","label":"Cash and cash equivalents","term":null,"anchors":["r3c0","p1"],"purpose":null,"reason":"The source reports a composite accounting balance; CashInstrument is too narrow."}
+]
+

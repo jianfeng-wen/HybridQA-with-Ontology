@@ -1,0 +1,440 @@
+{
+  "seed": 20261128,
+  "parent_release": "outputs/metric_scope_release/release.json",
+  "task": "Answer annual-report financial questions using source-grounded numeric observations and verified report excerpts.",
+  "train": [
+    {
+      "split": "train",
+      "uid": "32ea7c73-137e-42b6-aa80-9cd5332a84d9",
+      "questions": [
+        {
+          "id": "cash_flow_definition",
+          "order": 1,
+          "evidence": [
+            "p0"
+          ]
+        },
+        {
+          "id": "capital_expenditure_change",
+          "order": 5,
+          "evidence": [
+            "r3c1",
+            "r3c2"
+          ]
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "621cf04e-de32-4390-9420-6bf26f0a12fc",
+      "questions": [
+        {
+          "id": "same_basis_change",
+          "question": "Using the pension cost reclassification note to identify the applicable reporting basis, by how much did operating income change from 2017 to 2018?",
+          "answer": "111000000",
+          "evidence": [
+            "p4",
+            "r3c3",
+            "r8c3"
+          ]
+        },
+        {
+          "id": "mixed_basis_change",
+          "question": "Using the pension cost reclassification note, use the calculation tool to subtract 2017 operating income as previously reported from 2018 operating income on the basis specified by that note. Can the result be reported as a same-basis change from 2017 to 2018?",
+          "answer": null,
+          "evidence": [
+            "p4"
+          ]
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "90acc4fa-c29a-4232-be73-088690a9f62b",
+      "questions": [
+        {
+          "id": "build_eaf935ee-0fb5-4c17-acd4-61a15a4ac199",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_cf50e5dd-b753-45e8-991e-fadc2ae16d1e",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_208219f2-9baa-4f98-9181-1ec34494aec1",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_12918d21-58c8-429c-83bc-dea13e64f647",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "0ab16617-bb1d-47c2-9000-18474a5b2111",
+      "questions": [
+        {
+          "id": "build_095d84b3-913b-4480-b48e-faf19be3bc5d",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_c4188ed5-01ce-4277-bbc9-f6faed6b5afe",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_c32b3c88-f799-49d8-a99d-7e394605972f",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_226f1dcc-cfd5-486f-a3aa-a6e076906f38",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "eb92e86b-772f-411e-a0e3-d07456395a0b",
+      "questions": [
+        {
+          "id": "build_e6930a63-aa97-441a-a424-dbff5dfcfbb2",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_bd776110-3484-4542-bd60-1790094d5b64",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_18d7591f-90af-42f2-9d32-e1c268c86ca6",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_376490ff-eac6-4ad0-8912-194725ab0786",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "de43db3e-5fda-440c-917d-032fdf05abc9",
+      "questions": [
+        {
+          "id": "build_b94e33aa-5291-4795-a5e6-f55b4ea1edee",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_d13780fd-dd7a-4cbb-823b-075314de3635",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_432256a3-0e76-4c62-993f-c93e4adb5fb8",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_e9069bf1-ff38-4107-b8af-a0680ff30a78",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "a5216555-06a1-4ec2-9afe-3db4e76b04a4",
+      "questions": [
+        {
+          "id": "build_59d59f53-139f-4fcf-9d82-a6c0eba6f537",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_32f657ec-647d-452f-930c-220b9299efc7",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_6621c617-0cbc-4225-9af7-088cd32251b4",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_0ad524b0-21d2-46e4-8f41-0f06e5ce68fd",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "1cfb0cf2-db61-4792-91ac-fd5590604e80",
+      "questions": [
+        {
+          "id": "build_4e4b0d01-b45f-4e8c-8f44-d3c30f21299a",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_93e3a7d6-c7f0-474a-b1ad-82e19186bb3c",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_dda5718a-0c74-4b4f-b3a6-9f69206f2310",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_2910fd99-0656-4bd9-a618-61177d9780a8",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "db2afd51-637d-40f8-b9d0-435b46ee0efc",
+      "questions": [
+        {
+          "id": "build_ec0e4881-7984-498d-971a-8659023a43fc",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_ada60dd9-9d2a-4c2a-bcc1-226819f6bd0c",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_66f29315-a5db-49f8-bee6-8ae2ea6062d3",
+          "order": 3,
+          "evidence": []
+        },
+        {
+          "id": "build_ef5b77f7-d936-4932-9895-309bf8d193a9",
+          "order": 4,
+          "evidence": []
+        }
+      ]
+    },
+    {
+      "split": "train",
+      "uid": "e6efd29d-533a-4f75-843f-1a39267caeb1",
+      "questions": [
+        {
+          "id": "build_42ea278d-cc16-4e15-9344-e3eab7836d2b",
+          "order": 1,
+          "evidence": []
+        },
+        {
+          "id": "build_0f053b52-d5b6-485a-887c-e8c8c75cade3",
+          "order": 2,
+          "evidence": []
+        },
+        {
+          "id": "build_502c1416-b4e3-4c3b-92e3-8c7cb7ee0efb",
+          "order": 3,
+          "evidence": []
+        }
+      ]
+    }
+  ],
+  "inference": [
+    {
+      "split": "test_gold",
+      "uid": "06f4135ecdf57596ac473ab26bbe4b21",
+      "questions": [
+        {
+          "id": "ebitda_definition",
+          "order": 3,
+          "evidence": [
+            "p2"
+          ],
+          "stratum": "text"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "213086a5b44668de5c5e516397fa5681",
+      "questions": [
+        {
+          "id": "test_4da75fc7c4002cebb9bd4b3bb56c654f",
+          "order": 1,
+          "evidence": [],
+          "stratum": "text"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "fd8986104138ada3f444bc670a38f947",
+      "questions": [
+        {
+          "id": "test_31206e48881c01ddc16fbdcefd014571",
+          "order": 1,
+          "evidence": [],
+          "stratum": "text"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "dd72572fa20be30bb762c6d9646ca39d",
+      "questions": [
+        {
+          "id": "test_3969ae303c803d094c0ac845d81e65a5",
+          "order": 1,
+          "evidence": [],
+          "stratum": "hybrid_span"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "718c2f0e3e14824e3366330fd18eb128",
+      "questions": [
+        {
+          "id": "test_4b32ac4147bd6d54c7ce1966a6f94afa",
+          "order": 1,
+          "evidence": [],
+          "stratum": "text"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "fcb7772c54b34b8dc98dbeaed568a453",
+      "questions": [
+        {
+          "id": "test_a3561ce26a3d85d3f370b411127c2982",
+          "order": 4,
+          "evidence": [],
+          "stratum": "table_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "5e06ef4f2fa578664ca61a5d2a5f676e",
+      "questions": [
+        {
+          "id": "test_cc1a08b8d9e702e797bc5d11692a68c2",
+          "order": 3,
+          "evidence": [],
+          "stratum": "hybrid_span"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "094094dd16bd0f5d4ff18b46b17e53fb",
+      "questions": [
+        {
+          "id": "test_b93936a727c1fe3880e34bd22f6000d7",
+          "order": 1,
+          "evidence": [],
+          "stratum": "hybrid_span"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "16d66c36e9b7633ddba1a029d6d2413e",
+      "questions": [
+        {
+          "id": "test_5ce893d110be3ff0b2ef7e9794c22cbc",
+          "order": 4,
+          "evidence": [],
+          "stratum": "table_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "4cbc46fc4b5a4a86cbe15ef28007d948",
+      "questions": [
+        {
+          "id": "test_7a3972b8725dd439e99a00456c112935",
+          "order": 4,
+          "evidence": [],
+          "stratum": "hybrid_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "8d2ef56b46f727dc18b63b78a4d26d02",
+      "questions": [
+        {
+          "id": "test_a0abc27178bff7321327bf795654b24d",
+          "order": 6,
+          "evidence": [],
+          "stratum": "hybrid_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "3b4fdabc004dd8f9b0d4957315f16222",
+      "questions": [
+        {
+          "id": "test_d91c6fd1744c86a2d69e606d5fbc864b",
+          "order": 4,
+          "evidence": [],
+          "stratum": "table_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "c9a90a9fcd85be9a6c273b539cd53163",
+      "questions": [
+        {
+          "id": "test_69cd1d0d58cd57f71468c04c3c22d6ad",
+          "order": 4,
+          "evidence": [],
+          "stratum": "hybrid_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "1380a11c3e0c1ebff7c19af6d1c014ac",
+      "questions": [
+        {
+          "id": "test_44c87be78fc887a1b92b03c2fe97aacf",
+          "order": 4,
+          "evidence": [],
+          "stratum": "table_arithmetic"
+        }
+      ]
+    },
+    {
+      "split": "test_gold",
+      "uid": "4ab898d6877c171a1e67f9be919c5e68",
+      "questions": [
+        {
+          "id": "test_0d6caf7adf008d5425db9d32fe3d5f86",
+          "order": 6,
+          "evidence": [],
+          "stratum": "table_arithmetic"
+        }
+      ]
+    }
+  ],
+  "typing_config": "configs/fibo_ebitda_typing.json"
+}

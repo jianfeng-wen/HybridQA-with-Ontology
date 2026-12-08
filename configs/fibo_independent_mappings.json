@@ -1,0 +1,107 @@
+[
+  {
+    "table": "debt",
+    "anchor": "r2c0",
+    "term": "Lease",
+    "purpose": "underlying_contract",
+    "reason": "The line lists obligations from operating leases."
+  },
+  {
+    "table": "debt",
+    "anchor": "r5c0",
+    "term": "Loan",
+    "purpose": "underlying_instrument",
+    "reason": "The maturity note identifies the term loan facility."
+  },
+  {
+    "table": "debt",
+    "anchor": "r6c0",
+    "term": "CreditFacility",
+    "purpose": "underlying_contract",
+    "reason": "Revolving borrowing is a specific credit facility."
+  },
+  {
+    "table": "debt",
+    "anchor": "r7c0",
+    "term": "DebtInstrument",
+    "purpose": "broader_instrument",
+    "reason": "Senior notes are issuer debt instruments. The table measures scheduled cash payments."
+  },
+  {
+    "table": "debt",
+    "anchor": "r8c0",
+    "term": "DebtInstrument",
+    "purpose": "broader_instrument",
+    "reason": "Senior convertible debt is identified separately in the table and note."
+  },
+  {
+    "table": "debt",
+    "anchor": "r9c0",
+    "term": "DebtInstrument",
+    "purpose": "broader_instrument",
+    "reason": "Senior convertible debt is identified separately in the table and note."
+  },
+  {
+    "table": "debt",
+    "anchor": "r10c0",
+    "term": "DebtInstrument",
+    "purpose": "broader_instrument",
+    "reason": "Junior convertible debt is identified separately in the table and note."
+  },
+  {
+    "table": "profit",
+    "anchor": "r11c0",
+    "term": "IntangibleAsset",
+    "purpose": "underlying_asset",
+    "reason": "Intangible assets are the assets whose cost is being allocated."
+  },
+  {
+    "table": "profit",
+    "anchor": "r8c0",
+    "term": null,
+    "purpose": null,
+    "reason": "The retrieved loan-pricing Margin denotes an interest-rate spread, whereas this row is a gross profit ratio."
+  },
+  {
+    "table": "dividend",
+    "anchor": "r12c0",
+    "term": "Dividend",
+    "purpose": "underlying_distribution",
+    "reason": "The line reports cash dividends declared per share."
+  },
+  {
+    "table": "acquisition",
+    "anchor": "r6c0",
+    "term": "FairValue",
+    "purpose": "measurement_basis",
+    "reason": "The source explicitly labels the total consideration using fair value."
+  },
+  {
+    "table": "acquisition",
+    "anchor": "r8c0",
+    "term": null,
+    "purpose": null,
+    "reason": "A financial account, a party or a data provider is too broad or refers to the wrong entity."
+  },
+  {
+    "table": "ebitda",
+    "anchor": "r7c0",
+    "term": "EarningsBeforeInterestTaxesDepreciationAmortization",
+    "purpose": "same_measure",
+    "reason": "The source explicitly defines EBITDA as earnings before interest, taxes, depreciation and amortization."
+  },
+  {
+    "table": "ebitda",
+    "anchor": "r14c0",
+    "term": "EarningsBeforeInterestTaxesDepreciationAmortization",
+    "purpose": "base_measure",
+    "reason": "Adjusted EBITDA uses EBITDA as its starting measure and has additional source-defined adjustments."
+  },
+  {
+    "table": "intangible",
+    "anchor": "r4c0",
+    "term": "IntangibleAsset",
+    "purpose": "underlying_asset",
+    "reason": "The report explicitly identifies purchased intangible assets whose cost is being amortized."
+  }
+]

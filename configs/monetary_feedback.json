@@ -1,0 +1,28 @@
+{
+  "parent_release": "outputs/feedback_pipeline_closed_loop/release.json",
+  "previous_run": "outputs/feedback_pipeline_closed_loop",
+  "sample_config": "configs/feedback_pipeline.json",
+  "unit_controls": [
+    {
+      "id": "same_currency_mixed_scale",
+      "headers": ["USD millions", "USD thousands"],
+      "multipliers": [1000000, 1000],
+      "amounts": ["2", "500"],
+      "expected_value": "1500000"
+    },
+    {
+      "id": "different_currencies",
+      "headers": ["USD thousands", "EUR thousands"],
+      "multipliers": [1000, 1000],
+      "amounts": ["600", "500"],
+      "expected_rejection": "different_currencies"
+    },
+    {
+      "id": "unknown_currency",
+      "headers": ["$ thousands", "$ thousands"],
+      "multipliers": [1000, 1000],
+      "amounts": ["600", "500"],
+      "expected_rejection": "unverified_currency"
+    }
+  ]
+}
