@@ -37,6 +37,10 @@ class RoundAudit:
     def after(self,n):
         self.verify();folder=self.training/'questions'/f'{n:03d}'
         origins={};prior=Schema().model_dump();prior_f=[]
+        baseline=self.training.parent/'initial_state.json'
+        if baseline.exists():
+            state=read(baseline)
+            prior=state['schema'];prior_f=state['functions'];origins=state['origins'].copy()
         for j in range(1,n):
             f=self.training/'questions'/f'{j:03d}'
             if not (f/'result.json').exists():continue

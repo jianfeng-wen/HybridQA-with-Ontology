@@ -140,11 +140,14 @@ def schema_logic(schema,folder):
     return report['status']=='passed'
 
 
-def train(output,indices,allow_engineering_update=False,round_observer=None):
+def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None):
     sources,questions,gold,metric=load_inputs();ps=prompts()
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'execution_only','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
-        'exposed_agent_actions':['call_function','finish','abstain'],'initial_schema':'empty','initial_functions':'empty',
+        'exposed_agent_actions':['call_function','finish','abstain'],
+        'initial_schema':'verified_checkpoint' if initial_state else 'empty',
+        'initial_functions':'verified_checkpoint' if initial_state else 'empty',
+        'initial_state_sha256':s.digest(initial_state) if initial_state else None,
         'agent_inputs':['question','schema','function_specs','history'],
         'source_policy':'Draft explicit header+3rows+linked text; Build full current table+linked text without question/gold',
         'prompt_hashes':{n:s.digest(v) for n,v in ps.items()},'max_joint_repairs':1,
@@ -165,6 +168,10 @@ def train(output,indices,allow_engineering_update=False,round_observer=None):
     env=role_environment('main');client=ModelClient(env)
     judge_client=ModelClient(role_environment('judge'))
     schema=policy.Schema().model_dump();functions=[];material={};probes=[];results=[];diagnoses=[]
+    if initial_state:
+        schema=deepcopy(initial_state['schema']);functions=deepcopy(initial_state['functions'])
+        material=deepcopy(initial_state['material']);probes=deepcopy(initial_state['probes'])
+        diagnoses=deepcopy(initial_state['diagnoses'])
     try:
         for n in indices:
             q=questions[n-1];source=sources[q['context_id']];material.update(s.source_material(source))

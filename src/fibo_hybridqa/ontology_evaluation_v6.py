@@ -53,6 +53,21 @@ def repair_targets(schema, functions, candidates):
 
 def validate_review(value, material, execution, schema, functions, candidates=()):
     value = OntologyDiagnosis.model_validate(value).model_dump()
+    for issue in value['issues']:
+        for evidence in issue['evidence']:
+            source_id, quote = evidence['source_id'], evidence['quote']
+            if source_id not in material:
+                destination = ('Use execution_refs=["'+source_id+'"] and remove this item from evidence.'
+                               if source_id in execution else
+                               'Use an exact key from evidence_reference_policy.source_ids for evidence, '
+                               'or a key from execution_index in execution_refs.')
+                raise ValueError('Issue '+issue['id']+': source_id='+source_id+
+                                 ' is not an original source ID. '+destination+
+                                 ' Do not quote serialized graph records as original text.')
+            if not quote.strip() or quote not in material[source_id]:
+                raise ValueError('Issue '+issue['id']+': quote is not a verbatim substring of source_id='
+                                 +source_id+'. Copy the original wording exactly, without adding labels, '
+                                 'normalizing dates or inventing punctuation. For graph/execution values use execution_refs.')
     validate_diagnosis(value, material, execution)
     targets = {'entity_type': {v['id'] for v in schema['classes']},
                'relation_type': {v['id'] for k in ('object_properties', 'data_properties') for v in schema[k]},
@@ -91,6 +106,10 @@ def review(client, prompt, source, question, reference, schema, record, requirem
     semantic_audit = audit(record.get('function_candidates', record['functions']), record['tests'])
     value_audit = graph_value_observations(record['graph'])
     execution = execution_index(record, schema)
+    execution['question'] = {'text': question, 'kind': 'query_not_source_corpus'}
+    for kind in ('entities', 'object_facts', 'data_facts'):
+        for item in record['graph'][kind]:
+            execution['graph:'+kind+':'+item['id']] = item
     execution.update(graph_issues={'issues': record['graph'].get('issues', []),
                                   'build_feedback': record['graph'].get('build_feedback', []),
                                   'quarantined': record['graph'].get('quarantined', [])},
@@ -115,6 +134,11 @@ def review(client, prompt, source, question, reference, schema, record, requirem
                'graph_value_observations': value_audit,
                'repair_target_inventory': repair_targets(schema, record['functions'], record.get('function_candidates', [])),
                'new_target_policy': 'An absent artifact can only be added, with a concrete definition. Existing artifacts can be modified or deleted.',
+               'evidence_reference_policy': {
+                   'source_ids': sorted(material),
+                   'source_quotes': 'Only verbatim substrings of the ORIGINAL table cell or passage under that source ID.',
+                   'execution_refs': 'Use exact execution_index keys for graph facts, question, catalog and traces. Never place those keys in evidence.source_id.',
+                   'example': {'execution_refs': ['question', 'catalog_validation'], 'evidence': []}},
                'operator_contracts': catalog(), 'execution_index': execution}
     s.save(folder / 'function_semantic_audit.json', semantic_audit)
     s.save(folder / 'graph_value_observations.json', value_audit)
