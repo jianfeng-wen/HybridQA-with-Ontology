@@ -128,6 +128,31 @@ def validate_review(value, material, execution, schema, functions, candidates=()
     return value
 
 
+def apply_evidence_obligations(diagnosis, evidence_review):
+    """Keep model judgment distinct from deterministic pending-review obligations."""
+    from copy import deepcopy
+    effective=deepcopy(diagnosis)
+    if not evidence_review:return effective, []
+    reasons=[]
+    if evidence_review.get('pending_source_identity_review'):
+        reasons.append(('pending_source_identity', 'Multiple answer candidates involve identical linked prose under different anchor names. Source identity has not been verified. This is a pending review, not proof that a fact is false.', 'graph'))
+    if diagnosis.get('task_assessment',{}).get('verdict')=='ambiguous' and not any(i['blocking'] for i in diagnosis['issues']):
+        reasons.append(('unresolved_task_ambiguity', 'The model task assessment remains ambiguous; this cannot be reported as a clean task review.', 'answer_output'))
+    added=[]
+    for code, observation, category in reasons:
+        issue={'id':'runtime_evidence_'+code, 'category':category, 'target_id':None,
+            'observation':observation, 'execution_refs':['candidate_evidence'], 'evidence':[],
+            'root_cause_hypothesis':'Verification of source identity or full task constraints remains incomplete; no candidate is automatically rejected.',
+            'repair_action':'Inspect the original source clauses and participant identities. Preserve supported alternatives; do not use rank one, invented singleton constraints, or gold to force a choice.',
+            'acceptance':[{'kind':'source_evidence','description':'Resolve the source identity/task constraint with exact source support, or preserve the unresolved state at the repair budget.'}],
+            'blocking':True}
+        # Reserve deterministic IDs; retain any model issue without overwriting it.
+        used={i['id'] for i in effective['issues']}
+        while issue['id'] in used:issue['id']+='_runtime'
+        effective['issues'].append(issue);added.append(issue)
+    return effective, added
+
+
 def review(client, prompt, source, question, reference, schema, record, requirements,
            coverage, material, cache, folder):
     semantic_audit = audit(record.get('function_candidates', record['functions']), record['tests'])
@@ -154,6 +179,10 @@ def review(client, prompt, source, question, reference, schema, record, requirem
         execution['function:' + fn['id']] = fn
     for row in semantic_audit:
         execution['semantic_audit:' + row['function_id']] = row
+    if record.get('candidate_evidence'):
+        execution['candidate_evidence'] = record['candidate_evidence']
+        for index, item in enumerate(record['candidate_evidence'].get('candidates', [])):
+            execution['candidate:'+str(index)] = item
     from .review_packet_v6 import packet
     payload = packet(schema, record['graph'], record['functions'], record, question, semantic_audit,
                      value_audit, material, catalog(), repair_targets(schema, record['functions'], record.get('function_candidates', [])))
@@ -168,8 +197,9 @@ def review(client, prompt, source, question, reference, schema, record, requirem
                 from jsonpointer import resolve_pointer,JsonPointerException
                 try:indexed[ref]=resolve_pointer(payload,ref)
                 except (JsonPointerException,KeyError,IndexError,TypeError,ValueError):pass
-        return validate_review(value,material,indexed,schema,record['functions'],
+        checked=validate_review(value,material,indexed,schema,record['functions'],
                                record.get('function_candidates',[]),obligations)
+        return checked
     from pydantic import create_model,Field
     from typing import Literal
     from .judge_v4 import Issue
@@ -187,7 +217,11 @@ def review(client, prompt, source, question, reference, schema, record, requirem
             'error_type': type(exc).__name__, 'request_key': exc.request_key,
             'response_cache_path': exc.cache_path, 'scores_are_partial': True})
         raise
+    s.save(folder / 'judge_model_diagnosis.json', diagnosis)
+    diagnosis, deterministic_issues=apply_evidence_obligations(diagnosis,record.get('candidate_evidence'))
+    s.save(folder / 'deterministic_evidence_obligations.json',deterministic_issues)
     s.save(folder / 'ontology_evaluation.json', {'version': 'oak-step4-v1', 'judge_request_key': key,
+           'deterministic_evidence_issue_ids':[item['id'] for item in deterministic_issues],
            'evaluation': record['metrics'], 'task_assessment': diagnosis['task_assessment'],
            'repair_suggestions': partition(diagnosis),
            'blocking_issue_ids': [v['id'] for v in diagnosis['issues'] if v['blocking']]})

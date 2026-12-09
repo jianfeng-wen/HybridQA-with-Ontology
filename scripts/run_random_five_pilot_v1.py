@@ -52,19 +52,24 @@ def failure_receipt(output, exc):
     return row
 
 
-def prepare(output, seed, repair_budget=1):
+def prepare(output, seed, repair_budget=1, count=5, exclude=(), evidence_config=None):
     output.mkdir(parents=True, exist_ok=True)
     _, questions, _, _ = load_inputs('train')
     # Preserve sequence order for the existing definition-lineage auditor.
-    indices = sorted(random.Random(seed).sample(list(range(1, len(questions) + 1)), 5))
+    eligible = [n for n in range(1, len(questions) + 1) if n not in exclude]
+    if not 1 <= count <= len(eligible):
+        raise ValueError('Question count must fit the eligible training pool')
+    indices = sorted(random.Random(seed).sample(eligible, count))
     files = protocol()
     for name in ('run_random_five_pilot_v1.py', 'run_prompt_cleanup_pilot_v1.py',
                  'resume_week2_supervisor_v1.py', 'run_week2_with_transport_diagnostics.py'):
         path = ROOT / 'scripts' / name
         files[str(path.relative_to(ROOT))] = sha(path)
     raw = read(PREPARED / 'selection_manifest.json')['raw_inputs_sha256']
-    manifest = {'scope': 'five random training questions, sequential shared S/F; not five batch rounds',
+    manifest = {'scope': f'{count} random training questions, sequential shared S/F; not batch-round training',
                 'seed': seed, 'indices': indices, 'execution_order': 'ascending training sequence after random selection', 'initial_S_F': 'empty',
+                'excluded_indices': sorted(set(exclude)), 'sample_count': count,
+                'candidate_evidence': evidence_config or {'enabled': False},
                 'questions': [{'sequence': n, 'id': questions[n-1]['id'],
                                'question': questions[n-1]['question']} for n in indices],
                 'model_roles': model_roles(), 'max_joint_repairs_per_question': repair_budget,
@@ -95,8 +100,13 @@ def report(output, manifest):
                        'f1': sum(r[stage]['f1'] for r in rows) / len(rows)}
                for stage in ('initial', 'final')}
     save(output / 'pilot_results.json', {'indices': manifest['indices'], 'metrics': metrics,
+                                        'candidate_evidence_statuses': {str(r['sequence']): {
+                                            'audit':r.get('candidate_evidence_status','disabled'),
+                                            'decision':r.get('candidate_evidence_decision'),
+                                            'ranking':r.get('candidate_ranking_status'),
+                                            'task_assessment':r.get('task_assessment_verdict')} for r in rows},
                                         'results': rows})
-    lines = ['# 随机五题试跑', '',
+    lines = [f"# 随机{len(manifest['indices'])}题试跑", '',
              f"随机种子：{manifest['seed']}；按抽样顺序 {manifest['indices']} 从空S/F逐题训练。",
              '这是训练题上的在线成绩，不代表未见测试题的泛化成绩。', '',
              '| 训练题号 | 修复前EM | 采纳后EM | 采纳后F1 | 复审停止原因 |',
@@ -104,12 +114,13 @@ def report(output, manifest):
     for n, row in zip(manifest['indices'], rows):
         lines.append(f"| {n} | {row['initial']['em']} | {row['final']['em']} | "
                      f"{row['final']['f1']} | {row.get('review_stop_reason')} |")
+    lines += ['', '候选证据接入状态（disabled/not_applicable/completed等）及排序是否实际执行，见pilot_results.json的candidate_evidence_statuses；审核通过不等于官方答对。']
     (output / 'report_zh.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
-def run(output, seed, repair_budget=1):
+def run(output, seed, repair_budget=1, count=5, exclude=(), evidence_config=None):
     import msvcrt
-    manifest = prepare(output, seed, repair_budget)
+    manifest = prepare(output, seed, repair_budget, count, exclude, evidence_config)
     with (output / 'pilot.lock').open('a+b') as lock:
         lock.seek(0)
         if not lock.read(1):
@@ -120,7 +131,7 @@ def run(output, seed, repair_budget=1):
         state = {'pid': os.getpid(), 'indices': manifest['indices'],
                  'started_at': datetime.now().astimezone().isoformat()}
         for attempt in range(1, 4):
-            prepare(output, seed, repair_budget)
+            prepare(output, seed, repair_budget, count, exclude, evidence_config)
             state.update(status='running', stage='train', attempt=attempt)
             state.pop('error_type', None)
             state.pop('error', None)
@@ -129,8 +140,8 @@ def run(output, seed, repair_budget=1):
             save(output / 'run_state.json', state)
             try:
                 driver.train(output / 'train', manifest['indices'],
-                             round_observer=RoundAudit(output / 'train'),max_joint_repairs=repair_budget)
-                prepare(output, seed, repair_budget)
+                             round_observer=RoundAudit(output / 'train'),max_joint_repairs=repair_budget,evidence_config=evidence_config)
+                prepare(output, seed, repair_budget, count, exclude, evidence_config)
                 RoundAudit(output / 'train').verify()
                 report(output, manifest)
                 state.update(status='completed', stage='report', ended_at=datetime.now().astimezone().isoformat())
@@ -154,6 +165,14 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--seed', type=int, default=20261209)
     parser.add_argument('--repair-budget',type=int,choices=range(1,6),default=1)
+    parser.add_argument('--count', type=int, default=5)
+    parser.add_argument('--exclude', type=int, nargs='*', default=[])
+    parser.add_argument('--candidate-evidence', action='store_true')
+    parser.add_argument('--reranker-cache', type=Path, default=ROOT/'work/q33_evidence_trial/model_cache')
     parser.add_argument('--prepare-only', action='store_true')
     args = parser.parse_args()
-    prepare(args.output, args.seed, args.repair_budget) if args.prepare_only else run(args.output, args.seed, args.repair_budget)
+    evidence_config = None
+    if args.candidate_evidence:
+        from fibo_hybridqa.candidate_review_v6 import configuration
+        evidence_config = configuration(args.reranker_cache)
+    prepare(args.output, args.seed, args.repair_budget, args.count, args.exclude, evidence_config) if args.prepare_only else run(args.output, args.seed, args.repair_budget, args.count, args.exclude, evidence_config)

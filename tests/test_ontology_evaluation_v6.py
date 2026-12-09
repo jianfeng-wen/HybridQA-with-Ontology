@@ -172,6 +172,8 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
     monkeypatch.setattr(driver, 'export_schema', lambda *_: None)
     monkeypatch.setattr(driver, 'export_graph', lambda *_: None)
     events, draft_feedback, compose_feedback = [], [], []
+    evidence_config={'enabled':True,'version':'controller-test'} if mode=='multi' else None
+    evidence_observation={'enabled':True,'status':'not_applicable'} if evidence_config else None
     def invoke(client, prompt, payload, model, validator, cache):
         if model is driver.Draft:
             draft_feedback.append(payload['previous_feedback'])
@@ -179,16 +181,19 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
                                      'data_properties_upsert': schema['data_properties'],
                                      'rationale': 'Business types'}, 'coverage': []}, 'draft'
         assert model is driver.RequirementRepair
+        assert payload.get('candidate_evidence')==evidence_observation
         events.append('repair')
         return {'schema_patch': {'rationale': 'Keep'}, 'function_patch': {'upsert': [], 'remove_ids': [], 'tests': [], 'rationale': 'Keep'},
                 'graph_feedback': [], 'requirement_coverage': []}, 'repair'
     monkeypatch.setattr(s, 'invoke', invoke)
     def evaluate(*args, **kwargs):
+        assert kwargs.get('evidence_config')==evidence_config
         events.append('eval')
         if kwargs.get('fixed_proposal') is None:
             compose_feedback.append(kwargs.get('feedback'))
         return {'schema': deepcopy(schema), 'graph': deepcopy(graph), 'functions': [], 'tests': [],
-                'trace': {'events': []}, 'metrics': {'em': 0., 'f1': 0., 'answer': None, 'abstained': True}}
+                'trace': {'events': []}, 'candidate_evidence':evidence_observation,
+                'metrics': {'em': 0., 'f1': 0., 'answer': None, 'abstained': True}}
     monkeypatch.setattr(driver, 'evaluate', evaluate)
     def judge(*args):
         assert args[6]['metrics']['em'] == 0.  # Eval result already exists at Judge.
@@ -199,7 +204,7 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
             d['task_assessment']['verdict'] = 'supported'
         return d
     monkeypatch.setattr(driver, 'review_ontology', judge)
-    driver.train(tmp_path / 'train', [1, 2], max_joint_repairs=3 if mode=='multi' else 1)
+    driver.train(tmp_path / 'train', [1, 2], max_joint_repairs=3 if mode=='multi' else 1,evidence_config=evidence_config)
     assert events == (['eval', 'judge'] if mode == 'clean' else ['eval', 'judge']+['repair','eval','judge']*(3 if mode=='multi' else 1)) * 2
     assert draft_feedback == [None, []]
     if mode in ('budget','multi'):

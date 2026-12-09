@@ -17,6 +17,11 @@ def packet(schema, graph, functions, record, question, semantic_audit, value_aud
         'graph_issues': '/graph/issues', 'constraint_issues': '/graph/constraint_issues',
         'function_semantic_audit': '/trajectory/function_semantic_audit',
         'graph_value_observations': '/trajectory/graph_value_observations'}
+    if record.get('candidate_evidence'):
+        trajectory['candidate_evidence'] = record['candidate_evidence']
+        refs['candidate_evidence'] = '/trajectory/candidate_evidence'
+        for index, _ in enumerate(record['candidate_evidence'].get('candidates', [])):
+            refs['candidate:'+str(index)] = '/trajectory/candidate_evidence/candidates/'+str(index)
     if 'issues' not in graph:refs.pop('graph_issues')
     if 'constraint_issues' not in graph:refs.pop('constraint_issues')
     for kind in ('entities','object_facts','data_facts'):
@@ -49,4 +54,5 @@ def packet(schema, graph, functions, record, question, semantic_audit, value_aud
         'evaluation': record['metrics'], 'review_contract': {'execution_refs': refs,
         'original_source_ids': sorted(cited), 'repair_targets': targets, 'operator_contracts': contracts,
         'evidence_policy': 'evidence.source_id must name an original source listed here, with a verbatim quote already evidenced in S/G/F. execution_refs must select one exact listed reference key or its listed JSON Pointer address; do not invent a longer path. Invalid paths are rejected; review_contract is metadata, not evidence. No raw corpus or reference answer is supplied.',
-        'reference_policy': 'Reference answer is not provided. Interpret official evaluation scores, do not invent a gold answer.'}}
+        'reference_policy': 'Reference answer is not provided. Interpret official evaluation scores, do not invent a gold answer.',
+        'scoring_policy': 'HybridQA F1 compares normalized token counts without word-order dependence. If F1 < 1, changing list order alone cannot fix the mismatch; do not diagnose a pure sorting fault from EM=0.'}}
