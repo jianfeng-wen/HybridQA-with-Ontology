@@ -155,6 +155,14 @@ def schema_logic(schema,folder):
     return report['status']=='passed'
 
 
+def record_repair_rejection(folder,error):
+    s.save(folder/'repair_error.json',{'type':type(error).__name__,'detail':str(error)[:2000],
+        'status':'repair_proposal_rejected','phase':'proposal_validation',
+        'request_key':error.request_key,'response_cache_path':error.cache_path,
+        'candidate_adopted':False,'recovery':'retain adopted kernel; stop unchanged task repair attempts; continue next question',
+        'review_passed':False})
+
+
 def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None):
     sources,questions,gold,metric=load_inputs();ps=prompts()
     output.mkdir(parents=True,exist_ok=True)
@@ -241,6 +249,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             s.save(folder/'retained_catalog_validation.json',{'incompatible':incompatible,'acceptance_basis':'execution_only'})
             repairable=[i for i in diagnosis['issues'] if i['blocking'] and i['category']!='executor']
             repair_failed=False
+            repair_protocol_failed=False
             if repairable:
                 try:
                     def validate(v):
@@ -275,6 +284,9 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                             adopted_functions=candidate['functions'];final=candidate
                     else:
                         repair_failed=True
+                except s.ModelResponseValidationError as exc:
+                    repair_failed=True;repair_protocol_failed=True
+                    record_repair_rejection(folder,exc)
                 except (ValueError,KeyError,TypeError) as exc:
                     repair_failed=True
                     s.save(folder/'repair_error.json',{'type':type(exc).__name__,'detail':str(exc)[:2000]})
@@ -297,6 +309,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             final_review_path='final_review' if candidate is not None or final is not initial else 'initial_review'
             # Further rounds use the actual adopted state and keep every attempt immutable.
             for repair_no in range(repairs_used+1,max_joint_repairs+1):
+                if repair_protocol_failed:break
                 actionable=[i for i in final_diagnosis['issues'] if i['blocking'] and i['category']!='executor']
                 if not actionable:break
                 repairs_used=repair_no
@@ -307,6 +320,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                     validate_portability(check_function_proposal(base_functions,v['function_patch'],sc,material),base_record['graph'])
                     require_valid_references(coverage_report(requirements,sc,v['requirement_coverage']))
                     return v
+                repair_phase='proposal_validation'
                 try:
                     patch,key=s.invoke(client,ps['repair'],{'question':q['question'],'source':source,
                         'requirements':requirements,'requirement_coverage':final_coverage,
@@ -318,6 +332,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'candidate_evidence':base_record.get('candidate_evidence'),
                         'evaluation':base_record['metrics'],'operator_contracts':catalog()},
                         RequirementRepair,validate_extra,output/'cache')
+                    repair_phase='candidate_evaluation'
                     s.save(attempt_folder/'repair_patch.json',patch)
                     sc=policy.patch_schema(base_schema,patch['schema_patch'],material,sampled_source(source))
                     s.save(attempt_folder/'schema_candidate.json',sc)
@@ -336,12 +351,16 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         final=proposed;candidate=proposed;adopted_schema=sc;adopted_functions=proposed['functions']
                         coverage=patch['requirement_coverage']
                     final_coverage=coverage_report(requirements,adopted_schema,coverage) if coverage else requirement_coverage
+                    repair_phase='review'
                     final_diagnosis=review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],
                         adopted_schema,final,requirements,final_coverage,material,output/'cache'/'judge',attempt_folder/'review')
                     final_review_path=str((attempt_folder/'review').relative_to(folder))
                     repair_failed=False
-                except s.ModelResponseValidationError:
-                    raise
+                except s.ModelResponseValidationError as exc:
+                    if repair_phase!='proposal_validation':raise
+                    repair_failed=True
+                    record_repair_rejection(attempt_folder,exc)
+                    break
                 except (ValueError,KeyError,TypeError) as exc:
                     repair_failed=True
                     s.save(attempt_folder/'repair_error.json',{'type':type(exc).__name__,'detail':str(exc)[:2000]})

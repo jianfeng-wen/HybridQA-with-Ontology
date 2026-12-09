@@ -10,8 +10,10 @@ from .operator_contracts import ContractError
 
 
 def check_proposal(previous,proposal,schema,material,graph=None):
+    # Give the model a precise collection/ID error before symbolic dummy inputs
+    # reach the lower-level operator argument validator.
+    for fn in proposal.get('upsert',[]):validate_program(s.FunctionDef.model_validate(fn).model_dump(),schema)
     library,tests=s.patch_functions(previous,proposal,schema,material)
-    for fn in proposal['upsert']:validate_program(fn,schema)
     ids={f['id'] for f in library}
     if any(t['function_id'] not in ids for t in tests):raise ValueError('Test references unknown function')
     tested={t['function_id'] for t in tests}

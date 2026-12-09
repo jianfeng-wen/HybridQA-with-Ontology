@@ -88,6 +88,23 @@ def test_resume_recovers_only_kernel_and_feedback_not_historical_scores(monkeypa
     assert state['material'] == {'cell': 'Teams'}
 
 
+def test_resume_preserves_evidence_configuration_and_repair_budget(monkeypatch,tmp_path):
+    from fibo_hybridqa import candidate_review_v6
+    parent,_=parent_fixture(tmp_path,monkeypatch)
+    old=json.loads((parent/'pilot_manifest.json').read_text())
+    config={'enabled':True,'cache_dir':'fixture-cache','version':'fixture'}
+    old.update(candidate_evidence=config,max_joint_repairs_per_question=3)
+    s.save(parent/'pilot_manifest.json',old)
+    monkeypatch.setattr(candidate_review_v6,'configuration',lambda _:deepcopy(config))
+    monkeypatch.setattr(resume,'protocol',lambda: {})
+    monkeypatch.setattr(resume,'model_roles',lambda: {})
+    manifest,state=resume.prepare(tmp_path/'continued',parent)
+    assert manifest['candidate_evidence']==config
+    assert manifest['max_joint_repairs_per_question']==3
+    assert manifest['remaining_indices']==[24,27,35]
+    assert state['completed_indices']==[18,19]
+
+
 def test_resume_refuses_broken_chain_and_gaps(monkeypatch, tmp_path):
     parent, _ = parent_fixture(tmp_path, monkeypatch)
     path = parent/'train/questions/019/result.json'; record = json.loads(path.read_text())

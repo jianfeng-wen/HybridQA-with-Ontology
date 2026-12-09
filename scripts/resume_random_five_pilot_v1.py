@@ -78,6 +78,11 @@ def prepare(output, source):
     if output == source or source in output.parents or output in source.parents:
         raise ValueError('Continuation must have a separate output directory')
     old, state, remaining, records = checkpoint(source)
+    evidence_config=old.get('candidate_evidence') or {'enabled':False}
+    if evidence_config.get('enabled'):
+        from fibo_hybridqa.candidate_review_v6 import configuration
+        if configuration(evidence_config['cache_dir'])!=evidence_config:
+            raise ValueError('Parent evidence model/configuration changed; do not silently alter continuation')
     files = protocol()
     for name in ('resume_random_five_pilot_v1.py', 'run_random_five_pilot_v1.py',
                  'run_prompt_cleanup_pilot_v1.py', 'resume_week2_supervisor_v1.py',
@@ -91,7 +96,8 @@ def prepare(output, source):
         'initial_state_sha256': s.digest(state), 'implementation_sha256': files,
         'raw_inputs_sha256': old['raw_inputs_sha256'], 'model_roles': model_roles(),
         'score_policy': 'No inherited scores included in segment EM/F1; historical results are not rerun results',
-        'transport_attempts': 3, 'max_joint_repairs_per_question': 1}
+        'transport_attempts': 3, 'max_joint_repairs_per_question': old.get('max_joint_repairs_per_question',1),
+        'candidate_evidence':evidence_config}
     output.mkdir(parents=True, exist_ok=True)
     path = output/'pilot_manifest.json'
     if path.exists() and read(path) != manifest:
@@ -137,7 +143,9 @@ def run(output, source):
             save(output/'run_state.json', state)
             try:
                 driver.train(output/'train', manifest['remaining_indices'],
-                             round_observer=RoundAudit(output/'train'), initial_state=initial)
+                             round_observer=RoundAudit(output/'train'), initial_state=initial,
+                             max_joint_repairs=manifest['max_joint_repairs_per_question'],
+                             evidence_config=manifest['candidate_evidence'] if manifest['candidate_evidence']['enabled'] else None)
                 prepare(output, source)
                 summary = read(output/'train/summary.json')
                 save(output/'pilot_results.json', {'scope': manifest['score_policy'],
@@ -146,7 +154,7 @@ def run(output, source):
                     '# 分段恢复训练\n\n历史已完成题号：'+str(manifest['inherited_indices'])+
                     '；仅本版本续跑题号：'+str(manifest['remaining_indices'])+
                     '\n\n历史成绩不计入本段指标。本段EM='+str(summary['em'])+'，F1='+str(summary['f1'])+'。\n', encoding='utf-8')
-                state.update(status='completed', stage='report')
+                state.update(status='completed', stage='report',ended_at=datetime.now().astimezone().isoformat())
                 save(output/'run_state.json', state)
                 return
             except Exception as exc:

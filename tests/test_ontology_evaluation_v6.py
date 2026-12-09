@@ -160,7 +160,7 @@ def test_recording_a_suggestion_is_not_recording_an_applied_patch():
     assert rows[0]['delta_semantics_verified'] is False
 
 
-@pytest.mark.parametrize('mode', ['budget', 'resolved', 'clean', 'multi'])
+@pytest.mark.parametrize('mode', ['budget', 'resolved', 'clean', 'multi', 'rejected_initial', 'rejected_extra', 'transport', 'truncated', 'judge_protocol_extra'])
 def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkeypatch, tmp_path, mode):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
     import run_hybridqa_function_v6 as driver
@@ -185,6 +185,7 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
     monkeypatch.setattr(driver, 'export_schema', lambda *_: None)
     monkeypatch.setattr(driver, 'export_graph', lambda *_: None)
     events, draft_feedback, compose_feedback = [], [], []
+    repair_counts={}
     evidence_config={'enabled':True,'version':'controller-test'} if mode=='multi' else None
     evidence_observation={'enabled':True,'status':'not_applicable'} if evidence_config else None
     def invoke(client, prompt, payload, model, validator, cache):
@@ -196,6 +197,12 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
         assert model is driver.RequirementRepair
         assert payload.get('candidate_evidence')==evidence_observation
         events.append('repair')
+        if mode=='transport':raise RuntimeError('Model transport failed after 6 attempts')
+        if mode=='truncated':raise s.ModelOutputTruncatedError('Output budget exhausted')
+        round_number=len(draft_feedback)
+        repair_counts[round_number]=repair_counts.get(round_number,0)+1
+        if mode=='rejected_initial' or (mode=='rejected_extra' and repair_counts[round_number]==2):
+            raise s.ModelResponseValidationError('PROGRAM_TYPE: needs ID list',str(tmp_path/'failed.json'),'failed-key')
         return {'schema_patch': {'rationale': 'Keep'}, 'function_patch': {'upsert': [], 'remove_ids': [], 'tests': [], 'rationale': 'Keep'},
                 'graph_feedback': [], 'requirement_coverage': []}, 'repair'
     monkeypatch.setattr(s, 'invoke', invoke)
@@ -211,20 +218,36 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
     def judge(*args):
         assert args[6]['metrics']['em'] == 0.  # Eval result already exists at Judge.
         events.append('judge')
+        if mode=='judge_protocol_extra' and args[-1].name=='review':
+            raise s.ModelResponseValidationError('invalid Judge references','judge-failed.json','judge-key')
         d = diagnosis()
         if mode == 'clean' or (mode == 'resolved' and args[-1].name == 'final_review'):
             d['issues'] = []; d['suggestions'] = []
             d['task_assessment']['verdict'] = 'supported'
         return d
     monkeypatch.setattr(driver, 'review_ontology', judge)
-    driver.train(tmp_path / 'train', [1, 2], max_joint_repairs=3 if mode=='multi' else 1,evidence_config=evidence_config)
-    assert events == (['eval', 'judge'] if mode == 'clean' else ['eval', 'judge']+['repair','eval','judge']*(3 if mode=='multi' else 1)) * 2
+    if mode in ('transport','truncated','judge_protocol_extra'):
+        expected_error={'transport':RuntimeError,'truncated':s.ModelOutputTruncatedError,'judge_protocol_extra':s.ModelResponseValidationError}[mode]
+        with pytest.raises(expected_error):
+            driver.train(tmp_path/'train',[1,2],max_joint_repairs=3)
+        assert not (tmp_path/'train/questions/001/result.json').exists()
+        return
+    driver.train(tmp_path / 'train', [1, 2], max_joint_repairs=3 if mode in ('multi','rejected_initial','rejected_extra') else 1,evidence_config=evidence_config)
+    expected=(['eval','judge','repair'] if mode=='rejected_initial' else
+              ['eval','judge','repair','eval','judge','repair'] if mode=='rejected_extra' else
+              ['eval', 'judge'] if mode == 'clean' else ['eval', 'judge']+['repair','eval','judge']*(3 if mode=='multi' else 1))
+    assert events == expected * 2
     assert draft_feedback == [None, []]
-    if mode in ('budget','multi'):
+    if mode in ('budget','multi','rejected_initial','rejected_extra'):
         assert compose_feedback[1][0]['target_kind'] == 'function'
     else:
         assert compose_feedback[1] == []
     import json
     result = json.loads((tmp_path/'train/questions/002/review_stop.json').read_text())
-    assert result['stop_reason'] == ('iteration_budget_exhausted' if mode in ('budget','multi') else 'no_blocking_fault')
-    assert result['review_passed'] is (mode not in ('budget','multi'))
+    assert result['stop_reason'] == ('repair_failed' if mode.startswith('rejected_') else 'iteration_budget_exhausted' if mode in ('budget','multi') else 'no_blocking_fault')
+    assert result['review_passed'] is (mode not in ('budget','multi','rejected_initial','rejected_extra'))
+    if mode.startswith('rejected_'):
+        suffix='repairs/002/' if mode=='rejected_extra' else ''
+        receipt=json.loads((tmp_path/'train/questions/002'/suffix/'repair_error.json').read_text())
+        assert receipt['status']=='repair_proposal_rejected' and not receipt['candidate_adopted']
+        assert receipt['request_key']=='failed-key'
