@@ -117,7 +117,8 @@ def validate_review(value, material, execution, schema, functions, candidates=()
                              + '. Use action=add with a concrete corrected definition to propose this artifact; '
                              'do not mark a candidate as already validated.')
         if suggestion['action'] == 'add' and exists:
-            raise ValueError('An existing kernel artifact needs modify, not add: '+suggestion['target_id'])
+            suggestion['action']='modify'
+            suggestion['validation_notes'].append('ACTION_NORMALIZED: requested add for existing '+suggestion['target_kind']+' '+suggestion['target_id']+'; effective suggestion action is modify. This normalizes a declarative repair intent only; no kernel artifact has been changed. Repair must still produce and validate a complete patch.')
         if suggestion['action'] != 'delete' and not suggestion['delta']:
             raise ValueError('Add/modify suggestions require a concrete definition delta')
     for issue in value['issues']:
@@ -218,6 +219,11 @@ def review(client, prompt, source, question, reference, schema, record, requirem
             'response_cache_path': exc.cache_path, 'scores_are_partial': True})
         raise
     s.save(folder / 'judge_model_diagnosis.json', diagnosis)
+    s.save(folder / 'suggestion_action_normalizations.json', [
+        {'target_kind':item['target_kind'],'target_id':item['target_id'],'requested_action':'add',
+         'effective_action':item['action'],'kernel_changed':False,
+         'notes':[note for note in item['validation_notes'] if note.startswith('ACTION_NORMALIZED:')]}
+        for item in diagnosis['suggestions'] if any(note.startswith('ACTION_NORMALIZED:') for note in item['validation_notes'])])
     diagnosis, deterministic_issues=apply_evidence_obligations(diagnosis,record.get('candidate_evidence'))
     s.save(folder / 'deterministic_evidence_obligations.json',deterministic_issues)
     s.save(folder / 'ontology_evaluation.json', {'version': 'oak-step4-v1', 'judge_request_key': key,

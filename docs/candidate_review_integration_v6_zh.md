@@ -47,3 +47,9 @@ python scripts/run_random_five_pilot_v1.py --output outputs/random5_v6_candidate
 ```
 
 结果文件另记candidate_evidence_status、candidate_evidence_decision、candidate_ranking_status、task_assessment_verdict，以区分未适用、实际检查/排序、审核与官方答对。
+
+## 已有审核目标的动作冲突恢复
+
+五题v1在第17题修复后复审停止：Judge对已存在的FootballClub及has_home_stadium提出add，三次协议验证均失败。当前将“对当前同类同ID已有对象提出add”的声明性建议规范为modify，保留delta和ACTION_NORMALIZED说明，并保存suggestion_action_normalizations.json；原始模型响应仍在请求缓存。这里只转换建议动作，不修改Schema/图/函数；真正Repair补丁仍须完整通过原有校验。对缺失目标的modify/delete、未知引用和无效原文引文等校验未放宽。
+
+47项相关检查通过，原失败请求在当前完整审核校验下零API复验通过。由于第17题尚无result.json、无已完成前缀，新目录outputs/random5_v6_candidate_review_seed20261211_v2_action_resume从空S/F重放已缓存阶段，再继续未完成步骤；不复制旧分数或题目结果。resume_receipt.json记录父清单、失败响应来源及历史JSON哈希。旧v1保持停止，不能覆盖或伪称已有题目已完成。

@@ -119,6 +119,19 @@ def test_budget_exhaustion_is_not_reported_as_judge_pass():
     assert stop_receipt(d, 0, 1)['stop_reason'] == 'no_blocking_fault'
 
 
+def test_add_existing_target_normalizes_only_suggestion_and_preserves_original():
+    schema, _ = fixture(); d = diagnosis()
+    d['issues'][0]['category']='schema'
+    d['suggestions'][0].update(target_kind='entity_type',target_id='Team',action='add')
+    original=deepcopy(d);before=deepcopy(schema)
+    checked=validate_review(d,{'text':'Teams'},{'agent_trace':{}},schema,[])
+    suggestion=checked['suggestions'][0]
+    assert suggestion['action']=='modify'
+    assert suggestion['delta']==original['suggestions'][0]['delta']
+    assert any(note.startswith('ACTION_NORMALIZED:') for note in suggestion['validation_notes'])
+    assert d==original and schema==before
+
+
 def test_review_receives_whole_kernel_trace_score_and_writes_partition(monkeypatch, tmp_path):
     schema, graph = fixture()
     record = {'graph': graph, 'functions': [], 'tests': [], 'trace': {'events': []},
