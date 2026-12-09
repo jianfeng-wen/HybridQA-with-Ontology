@@ -165,7 +165,7 @@ def dispatch(operator, arguments, schema, graph):
     from .operator_contracts import call
     from .matching_policy_v6 import prepare_matching
     args.pop('graph',None)
-    args = prepare_matching(operator, args, adapted)
+    args = prepare_matching(operator, args, adapted, schema)
     result = call(operator,args,adapted)
     support = set()
     entity_index = {e['id']: e for e in adapted['entities']}
@@ -406,13 +406,15 @@ def run_function(function, arguments, schema, graph, observed=None):
         elif function['output_kind'] == 'list' and not isinstance(value,list): raise ValueError('List output must be a list')
         if function.get('answer_ready',True):
             if function['output_kind']=='text' and not value:raise ValueError('Answer-ready text is empty')
-            if function['output_kind']=='list' and not value:
-                raise ValueError('EMPTY_RESULT: Answer-ready list has no matching values; inspect the first empty step and filter bindings')
             if function['output_kind']=='list' and any(isinstance(v,(dict,list)) for v in value):
                 raise ValueError('Answer-ready list must contain scalar answer values, not projected records')
-        if not proofs[sid]: raise ValueError('Output has no source-fact dependency')
+            if function['output_kind']=='list' and any(v is None or (isinstance(v,str) and not v.strip()) for v in value):
+                raise ValueError('MISSING_VALUE: Answer-ready values cannot be null/blank; repair graph coverage or refine the property')
+        empty = value == []
+        if not proofs[sid] and not empty: raise ValueError('Output has no source-fact dependency')
         return {'value': value, 'kind': function['output_kind'], 'fact_ids': sorted(proofs[sid]),
-                'function_id': function['id'], 'answer_ready': function.get('answer_ready',True), 'trace': trace}
+                'function_id': function['id'], 'answer_ready': function.get('answer_ready',True), 'trace': trace,
+                'empty': empty, 'evidence_status': 'empty_observation' if empty else 'source_backed'}
     except (ValueError,TypeError,ArithmeticError) as exc:
         code = 'EMPTY_RESULT' if str(exc).startswith('EMPTY_RESULT:') else 'OUTPUT_TYPE'
         error=FunctionExecutionError(str(exc) if code == 'EMPTY_RESULT' else 'OUTPUT_TYPE: '+str(exc))

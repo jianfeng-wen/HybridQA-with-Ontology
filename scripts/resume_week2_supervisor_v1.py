@@ -19,7 +19,7 @@ def retryable(state):
     return state.get('status') == 'stopped' and (
         state.get('error_type') in ('APIConnectionError', 'APITimeoutError', 'ConnectError', 'ReadTimeout', 'ConnectTimeout')
         or (state.get('error_type') == 'RuntimeError'
-            and error.startswith('Model transport failed after three attempts: ')))
+            and error.startswith('Model transport failed after ')))
 
 
 def read(path):

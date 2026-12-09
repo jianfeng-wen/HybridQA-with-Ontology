@@ -125,9 +125,10 @@ def test_review_receives_whole_kernel_trace_score_and_writes_partition(monkeypat
               'metrics': {'em': 0., 'f1': 0., 'answer': None, 'abstained': True}}
     def invoke(client, prompt, payload, model, validator, cache):
         assert payload['schema'] == schema and payload['graph'] == graph
-        assert payload['agent_trace'] == record['trace'] and payload['evaluation'] == record['metrics']
-        assert payload['training_reference'] == {'answer_text': 'reference'}
-        assert payload['functions'] == [] and 'function_semantic_audit' in payload
+        assert payload['trajectory']['agent_trace'] == record['trace'] and payload['evaluation'] == record['metrics']
+        assert 'training_reference' not in payload and 'source' not in payload
+        assert set(payload) == {'schema','graph','functions','trajectory','evaluation','review_contract'}
+        assert payload['functions'] == [] and 'function_semantic_audit' in payload['trajectory']
         return validator(diagnosis()), 'judge-key'
     monkeypatch.setattr(s, 'invoke', invoke)
     d = review(None, 'judge', {}, 'Question', {'answer_text': 'reference'}, schema, record,
@@ -146,7 +147,7 @@ def test_recording_a_suggestion_is_not_recording_an_applied_patch():
     assert rows[0]['delta_semantics_verified'] is False
 
 
-@pytest.mark.parametrize('mode', ['budget', 'resolved', 'clean'])
+@pytest.mark.parametrize('mode', ['budget', 'resolved', 'clean', 'multi'])
 def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkeypatch, tmp_path, mode):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
     import run_hybridqa_function_v6 as driver
@@ -198,14 +199,14 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
             d['task_assessment']['verdict'] = 'supported'
         return d
     monkeypatch.setattr(driver, 'review_ontology', judge)
-    driver.train(tmp_path / 'train', [1, 2])
-    assert events == (['eval', 'judge'] if mode == 'clean' else ['eval', 'judge', 'repair', 'eval', 'judge']) * 2
+    driver.train(tmp_path / 'train', [1, 2], max_joint_repairs=3 if mode=='multi' else 1)
+    assert events == (['eval', 'judge'] if mode == 'clean' else ['eval', 'judge']+['repair','eval','judge']*(3 if mode=='multi' else 1)) * 2
     assert draft_feedback == [None, []]
-    if mode == 'budget':
+    if mode in ('budget','multi'):
         assert compose_feedback[1][0]['target_kind'] == 'function'
     else:
         assert compose_feedback[1] == []
     import json
     result = json.loads((tmp_path/'train/questions/002/review_stop.json').read_text())
-    assert result['stop_reason'] == ('iteration_budget_exhausted' if mode == 'budget' else 'no_blocking_fault')
-    assert result['review_passed'] is (mode != 'budget')
+    assert result['stop_reason'] == ('iteration_budget_exhausted' if mode in ('budget','multi') else 'no_blocking_fault')
+    assert result['review_passed'] is (mode not in ('budget','multi'))

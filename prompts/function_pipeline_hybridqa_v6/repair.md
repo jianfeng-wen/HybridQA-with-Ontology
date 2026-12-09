@@ -28,3 +28,6 @@ select_value({items,field?,ignore_missing?}) needs one nonmissing value/row. A m
 - requirement_coverage lists EVERY need ID once: covered with valid resulting schema_ids and semantic reason, or unsupported with empty IDs and reason. realization may be schema_elements/shared_identity/literal_value/predicate_path; never add a self-relation merely to satisfy a need's kind.
 - If an operation is unsupported by current contracts, report the limitation in the existing rationale/feedback fields rather than invent syntax. No extra output fields.
 Return only JSON; actual subsequent validation and Agent evaluation decide whether the repair works.
+
+## Qualified relation integrity
+When a year, amount, role or status belongs to a relationship between participants, represent that relationship as an event/association keyed by the participants and its time/scope. Do not attach participant-specific values to one shared category/object node. For example, an organization acquiring an asset in a year needs an acquisition event, not all acquisition years on the shared asset class. Preserve every fact and its exact source evidence. Repair RELATION_QUALIFIER_COLLISION by fixing Schema and rebuilding instances, never by first-value selection or flattening.

@@ -20,3 +20,6 @@ Derive classes, properties and constraints from table header/column meanings and
 ## Coverage and final check
 List EVERY requirement ID exactly once. covered needs resulting Schema IDs and a semantic reason; unsupported needs empty schema_ids and an honest reason. realization may be schema_elements, shared_identity, literal_value or predicate_path: a requirement kind does not force a particular encoding. Cross-source identity can use one entity; it does not require a self-relation. Do not claim an unrelated attribute covers a missing business relation.
 Check references, domains/ranges, dependency repairs and evidence. Return only JSON; no instance answers, entities or facts.
+
+## Qualified relation integrity
+When a year, amount, role or status belongs to a relationship between participants, represent that relationship as an event/association keyed by the participants and its time/scope. Do not attach participant-specific values to one shared category/object node. For example, an organization acquiring an asset in a year needs an acquisition event, not all acquisition years on the shared asset class. Preserve every fact and its exact source evidence. Repair RELATION_QUALIFIER_COLLISION by fixing Schema and rebuilding instances, never by first-value selection or flattening.

@@ -52,7 +52,7 @@ def failure_receipt(output, exc):
     return row
 
 
-def prepare(output, seed):
+def prepare(output, seed, repair_budget=1):
     output.mkdir(parents=True, exist_ok=True)
     _, questions, _, _ = load_inputs('train')
     # Preserve sequence order for the existing definition-lineage auditor.
@@ -67,7 +67,7 @@ def prepare(output, seed):
                 'seed': seed, 'indices': indices, 'execution_order': 'ascending training sequence after random selection', 'initial_S_F': 'empty',
                 'questions': [{'sequence': n, 'id': questions[n-1]['id'],
                                'question': questions[n-1]['question']} for n in indices],
-                'model_roles': model_roles(), 'max_joint_repairs_per_question': 1,
+                'model_roles': model_roles(), 'max_joint_repairs_per_question': repair_budget,
                 'transport_attempts': 3, 'transport': 'SSE streaming',
                 'slot_grounding': 'complete_field_vocab_enum_max32_total4096chars',
                 'implementation_sha256': files, 'raw_inputs_sha256': raw,
@@ -107,9 +107,9 @@ def report(output, manifest):
     (output / 'report_zh.md').write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
-def run(output, seed):
+def run(output, seed, repair_budget=1):
     import msvcrt
-    manifest = prepare(output, seed)
+    manifest = prepare(output, seed, repair_budget)
     with (output / 'pilot.lock').open('a+b') as lock:
         lock.seek(0)
         if not lock.read(1):
@@ -120,19 +120,20 @@ def run(output, seed):
         state = {'pid': os.getpid(), 'indices': manifest['indices'],
                  'started_at': datetime.now().astimezone().isoformat()}
         for attempt in range(1, 4):
-            prepare(output, seed)
+            prepare(output, seed, repair_budget)
             state.update(status='running', stage='train', attempt=attempt)
             state.pop('error_type', None)
             state.pop('error', None)
             state.pop('failure_receipt', None)
+            state.pop('delay_seconds', None)
             save(output / 'run_state.json', state)
             try:
                 driver.train(output / 'train', manifest['indices'],
-                             round_observer=RoundAudit(output / 'train'))
-                prepare(output, seed)
+                             round_observer=RoundAudit(output / 'train'),max_joint_repairs=repair_budget)
+                prepare(output, seed, repair_budget)
                 RoundAudit(output / 'train').verify()
                 report(output, manifest)
-                state.update(status='completed', stage='report')
+                state.update(status='completed', stage='report', ended_at=datetime.now().astimezone().isoformat())
                 save(output / 'run_state.json', state)
                 return
             except Exception as exc:
@@ -152,6 +153,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--seed', type=int, default=20261209)
+    parser.add_argument('--repair-budget',type=int,choices=range(1,6),default=1)
     parser.add_argument('--prepare-only', action='store_true')
     args = parser.parse_args()
-    prepare(args.output, args.seed) if args.prepare_only else run(args.output, args.seed)
+    prepare(args.output, args.seed, args.repair_budget) if args.prepare_only else run(args.output, args.seed, args.repair_budget)

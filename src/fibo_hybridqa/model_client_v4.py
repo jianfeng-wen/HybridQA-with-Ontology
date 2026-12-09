@@ -108,6 +108,17 @@ def collect_anthropic(lines):
 class ModelClient(OriginalClient):
     def __init__(self,env):
         super().__init__(env)
+        proxy=env.get('LLM_HTTP_PROXY')
+        if proxy:
+            if urlsplit(proxy).scheme not in ('http','https'):
+                raise ValueError('LLM_HTTP_PROXY must be an explicit HTTP(S) proxy URL')
+            self.client.close()
+            transport=httpx.Client(proxy=proxy,timeout=90,trust_env=False)
+            if self.protocol=='anthropic':self.client=transport
+            else:
+                from openai import OpenAI
+                self.client=OpenAI(api_key=env['OPENAI_API_KEY'],base_url=self.url,
+                                   http_client=transport,max_retries=0)
         parsed=urlsplit(self.url)
         self.is_opencode_go=parsed.hostname=='opencode.ai' and parsed.path.rstrip('/').startswith(('/inference/go','/zen/go'))
         self.go_headers={}

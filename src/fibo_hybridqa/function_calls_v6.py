@@ -3,6 +3,7 @@ from .frozen_function_agent import extract_arguments as base_extract_arguments
 from .oak_runtime_v6 import run_function, dispatch
 from .slot_candidates_v6 import constrain_slots
 from .operator_contracts import ContractError
+from .grounding_v6 import ground_numeric_arguments
 
 
 def extract_arguments(client,question,function,schema,graph,cache):
@@ -11,7 +12,8 @@ def extract_arguments(client,question,function,schema,graph,cache):
     if conflicts:
         raise ContractError('SLOT_CANDIDATE_CONFLICT', 'Declared enum has no observed field values for '+', '.join(conflicts))
     args, binding = base_extract_arguments(client,question,constrained,schema,graph,cache,dispatcher=dispatch)
-    return args, {**binding, 'categorical_candidates': candidates}
+    args, normalizations = ground_numeric_arguments(function,args,binding,question,schema)
+    return args, {**binding, 'categorical_candidates': candidates, 'normalizations': normalizations}
 
 def call_from_question(client,question,function,schema,graph,cache):
     args,slots=extract_arguments(client,question,function,schema,graph,cache)

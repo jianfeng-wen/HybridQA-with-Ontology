@@ -5,10 +5,13 @@ from .function_calls_v6 import call_from_question
 from .oak_runtime_v6 import run_function
 from .requirements_v2 import validate_portability
 from .function_semantic_audit_v6 import empty_result_diagnostic
+from .program_contract_v6 import validate_program
+from .operator_contracts import ContractError
 
 
 def check_proposal(previous,proposal,schema,material,graph=None):
     library,tests=s.patch_functions(previous,proposal,schema,material)
+    for fn in proposal['upsert']:validate_program(fn,schema)
     ids={f['id'] for f in library}
     if any(t['function_id'] not in ids for t in tests):raise ValueError('Test references unknown function')
     tested={t['function_id'] for t in tests}
@@ -31,6 +34,15 @@ def exercise(client,question,schema,graph,library,tests,cache):
                 result,binding=call_from_question(client,question,fn,schema,graph,cache)
                 record['parameter_extraction']=binding
             else:result=run_function(fn,test['arguments'],schema,graph)
+            expected=test.get('expectation','executes')
+            def has_value(value):
+                if isinstance(value,(list,dict)):
+                    return any(has_value(v) for v in (value.values() if isinstance(value,dict) else value))
+                return value is not None and not (isinstance(value,str) and not value.strip())
+            empty=not has_value(result['value'])
+            record['result']=result
+            if expected=='empty' and not empty:raise ContractError('TEST_EXPECTATION','Expected an empty result')
+            if expected=='nonempty' and empty:raise ContractError('EMPTY_RESULT','Test requires a nonempty result; inspect bindings/coverage')
             record.update(status='passed',result=result,acceptance_basis='execution_only')
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError,SyntaxError) as exc:
             record.update(status='failed',error=str(exc)[:2000],
@@ -60,6 +72,7 @@ def compatible_catalog(library,schema,material):
     valid=[];rejected=[]
     for fn in library:
         try:
+            validate_program(fn,schema)
             s.patch_functions([],{'upsert':[fn],'remove_ids':[],'tests':[],'rationale':'Check retained tool contract'},schema,material)
             valid.append(fn)
         except (ValueError,KeyError,TypeError) as exc:rejected.append({'function_id':fn['id'],'reason':str(exc)[:1200]})

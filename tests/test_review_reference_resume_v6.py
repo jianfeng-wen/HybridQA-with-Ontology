@@ -45,10 +45,11 @@ def test_review_exposes_exact_graph_records_and_source_id_policy(monkeypatch, tm
     schema, graph = fixture()
     record = {'graph': graph, 'functions': [], 'tests': [], 'trace': {'events': []}, 'metrics': {}}
     def invoke(client, prompt, payload, model, validator, cache):
-        assert payload['execution_index']['graph:data_facts:d'] == graph['data_facts'][0]
-        assert payload['execution_index']['graph:entities:a'] == graph['entities'][0]
-        assert payload['execution_index']['question']['text'] == 'Which teams?'
-        assert payload['evidence_reference_policy']['source_ids'] == ['text']
+        refs=payload['review_contract']['execution_refs']
+        assert refs['graph:data_facts:d'] == '/graph/data_facts/0'
+        assert refs['graph:entities:a'] == '/graph/entities/0'
+        assert payload['trajectory']['question'] == 'Which teams?'
+        assert payload['review_contract']['original_source_ids'] == ['text']
         d = diagnosis(); d['issues'][0]['execution_refs'] = ['graph:data_facts:d']
         return validator(d), 'key'
     monkeypatch.setattr(s, 'invoke', invoke)

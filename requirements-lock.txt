@@ -60,3 +60,13 @@ urllib3==2.8.0
 wcwidth==0.9.5
 win32_setctime==1.2.1
 zipp==4.1.2
+pycountry==26.2.16
+quantulum3==0.11.1
+docopt==0.6.2
+inflect==7.6.0
+jaraco.functools==4.6.0
+more_itertools==11.2.1
+num2words==0.5.14
+typeguard==4.7.0
+tenacity==9.2.1
+jsonpointer==3.12

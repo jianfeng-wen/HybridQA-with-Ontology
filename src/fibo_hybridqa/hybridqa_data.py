@@ -109,7 +109,14 @@ def prediction_text(answer):
         number=Decimal(str(value))
         if not number.is_finite():raise ValueError('Nonfinite numeric answer')
         return format(number,'f').rstrip('0').rstrip('.') if '.' in format(number,'f') else format(number,'f')
-    if isinstance(value,list):return ' '.join(str(v) for v in value)
+    if isinstance(value,list):
+        def render(v):
+            if isinstance(v,(int,float,Decimal)) and not isinstance(v,bool):
+                number=Decimal(str(v))
+                if not number.is_finite():raise ValueError('Nonfinite list answer')
+                return format(number.normalize(),'f')
+            return str(v)
+        return ' '.join(render(v) for v in value)
     return str(value)
 
 

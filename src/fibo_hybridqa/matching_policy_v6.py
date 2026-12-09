@@ -1,6 +1,7 @@
 """Text matching at the v6 boundary; preserve all original facts and ambiguity."""
 from copy import deepcopy
 import unicodedata
+import re
 
 
 def canonical_text(value):
@@ -16,8 +17,15 @@ def catalog():
     return value
 
 
-def prepare_matching(operator, arguments, adapted):
+def prepare_matching(operator, arguments, adapted, schema=None):
     args = deepcopy(arguments)
+    from .grounding_v6 import canonical_date, country_code
+    properties = {p['id']: p for p in (schema or {}).get('data_properties', [])}
+    if operator == 'lookup_entities':
+        for field, value in args.get('property_filters', {}).items():
+            if properties.get(field, {}).get('datatype') == 'date':
+                normalized = canonical_date(value)
+                if normalized is not None:args['property_filters'][field] = normalized
     if operator == 'lookup_entities' and isinstance(args.get('name_query'), str):
         query = canonical_text(args['name_query'])
         exact = []
@@ -33,7 +41,12 @@ def prepare_matching(operator, arguments, adapted):
                    for k, v in (args.get('primary_key') or {}).items()):
                 continue
             name = properties.get('name')
-            if isinstance(name, str) and canonical_text(name) == query:
+            country_type = any(c['id'] in (args.get('entity_types') or []) and re.search(
+                r'\b(country|nation)\b', c.get('label', c['id']), re.I)
+                for c in (schema or {}).get('classes', []))
+            alias = (country_type and isinstance(name,str) and country_code(args['name_query']) is not None
+                     and country_code(args['name_query']) == country_code(name))
+            if isinstance(name, str) and (canonical_text(name) == query or alias):
                 exact.append(entity['id'])
         if exact:
             args['entity_ids'] = exact  # Keep every exact match; never choose the first.
@@ -45,6 +58,12 @@ def prepare_matching(operator, arguments, adapted):
         items = items.get('entities', []) if isinstance(items, dict) else items
         for condition in args['conditions']:
             requested = condition['values']
+            if properties.get(condition['field'], {}).get('datatype') == 'date':
+                dates = {canonical_date(v) for v in requested} - {None}
+                if dates:
+                    requested = list(requested) + [row.get('properties', row).get(condition['field'])
+                        for row in items if isinstance(row.get('properties', row).get(condition['field']),str) and canonical_date(row.get('properties', row).get(condition['field'])) in dates]
+                    condition['values'] = requested
             strings = {canonical_text(v) for v in requested if isinstance(v, str)}
             # Match against actual existing values; do not rewrite source data.
             values = list(requested)

@@ -59,7 +59,8 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
     rest=deepcopy(function);rest['parameters']=[p for p in function['parameters'] if p['name'] not in args]
     extracted,slots=extract_arguments(client,question,rest,schema,graph,cache)
     for name,value in suggestions.items():
-        if name not in extracted or value!=extracted[name]:
+        raw_slot=slots.get('slots',{}).get(name,{}).get('value')
+        if name not in extracted or (value!=extracted[name] and value!=raw_slot):
             raise ContractError('ARGUMENT_SOURCE','Suggested query argument disagrees with evidence-validated extraction: '+name)
     args.update(extracted)
     return args,{'arguments':args,'query_extraction':slots,'result_bindings':sources,
@@ -95,6 +96,7 @@ def _numeric_equal(value,number):
 def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None):
     library={f['id']:f for f in functions or []};events=[];results={};attempts={}
     frozen_schema=s.digest(schema);frozen_functions=s.digest(functions or [])
+    rejected_actions=0
     for turn in range(max_turns):
         payload={'question':question,'schema':schema_view(schema),'schema_sha256':frozen_schema,
             'function_library_sha256':frozen_functions,'functions':[function_spec(f) for f in library.values()],
@@ -118,10 +120,15 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
                 result['fact_ids']=sorted(set(result['fact_ids'])|{fid for rid in prior for fid in results[rid]['fact_ids']})
                 rid='result'+str(turn+1);results[rid]=result
                 event['observation']={'result_id':rid,**result,'parameter_extraction':binding}
+                rejected_actions=0
+                if result['value']==[]:
+                    event['observation']['empty_result_diagnostic']=empty_result_diagnostic(fn,result['trace'],args)
             elif action.action=='finish':
                 ids=list(dict.fromkeys(([action.result_id] if action.result_id else [])+action.support_result_ids))
                 if not ids or any(rid not in results for rid in ids):raise ContractError('RESULT_REFERENCE','Finish needs observed result IDs')
                 observations=[results[rid] for rid in ids]
+                if all(r['value']==[] for r in observations):
+                    raise ContractError('EMPTY_RESULT','Empty tool output is a valid observation, not a grounded task answer; inspect filters or abstain')
                 support=sorted({fid for r in observations for fid in r['fact_ids']})
                 if not support:raise ContractError('NO_EVIDENCE','Finish has no grounded source evidence')
                 if action.answer is not None:answer=grounded_answer(action.answer.model_dump(),observations)
@@ -131,12 +138,16 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
                     'support_result_ids':ids,'answer_functions':sorted({r['function_id'] for r in observations})}
             else:return {'events':events,'answer':None,'abstained':True,'support':[],'reason':action.reason or 'insufficient_evidence'}
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
+            rejected_actions+=1
             event['observation']={'error':str(exc)[:1800],'error_type':getattr(exc,'code',type(exc).__name__),
                                   'function_trace':getattr(exc,'partial_trace',[])}
             if binding is not None:
                 event['observation']['parameter_extraction']=binding
                 event['observation']['empty_result_diagnostic']=empty_result_diagnostic(
                     fn,getattr(exc,'partial_trace',[]),binding['arguments'])
+            if rejected_actions>=3:
+                return {'events':events,'answer':None,'abstained':True,'support':[],
+                        'reason':'rejected_action_budget','remaining_kernel_gap':str(exc)[:1000]}
         finally:
             if s.digest(schema)!=frozen_schema or s.digest(functions or [])!=frozen_functions:raise RuntimeError('Frozen kernel mutation')
     return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'function_turn_budget'}

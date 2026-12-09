@@ -35,6 +35,8 @@ def model_roles():
         'base_url':role_environment(role).get('OPENAI_BASE_URL'),
         'max_output_tokens':role_environment(role)['LLM_MAX_TOKENS'],
         'request_timeout_seconds':role_environment(role).get('LLM_REQUEST_TIMEOUT_SECONDS','300'),
+        'transport_attempts':role_environment(role).get('LLM_TRANSPORT_ATTEMPTS','3'),
+        'transport_route':'explicit_http_proxy' if role_environment(role).get('LLM_HTTP_PROXY') else 'default',
         'thinking':role_environment(role).get('LLM_THINKING','provider_default')} for role in ('main','judge')}
 
 def answer_contract():

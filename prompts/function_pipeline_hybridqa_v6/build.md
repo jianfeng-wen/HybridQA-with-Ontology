@@ -24,3 +24,6 @@ Materialize Schema primary_key and period_path properties, with scope/basis dist
 ## Feedback and completion
 structural_feedback and previous_graph refer to this same context. Correct the cited source-grounded deficiencies while retaining other valid facts. Before returning, check table AND paragraph coverage, literal/object-property separation, identity, evidence, units and references. issues must describe actual omissions; metadata counts or valid JSON do not prove content coverage.
 Return only the declared JSON, with no extra audit fields or explanatory prose.
+
+## Qualified relation integrity
+When a year, amount, role or status belongs to a relationship between participants, represent that relationship as an event/association keyed by the participants and its time/scope. Do not attach participant-specific values to one shared category/object node. For example, an organization acquiring an asset in a year needs an acquisition event, not all acquisition years on the shared asset class. Preserve every fact and its exact source evidence. Repair RELATION_QUALIFIER_COLLISION by fixing Schema and rebuilding instances, never by first-value selection or flattening.

@@ -123,7 +123,16 @@ def expand_graph(value,source,schema,context):
         if chosen!=ref or units[chosen]['kind']=='unknown':
             audit.append({'code':'unit_reference_repaired' if units[chosen]['kind']!='unknown' else 'unit_unverified',
                 'fact_id':f['id'],'model_unit_ref':ref,'resolved_unit_ref':chosen,'unit':units[chosen]['unit']})
-        f['value']=format(parsed,'f');f['unit']=deepcopy(units[chosen]);facts.append(f)
+        f['value']=format(parsed,'f');f['unit']=deepcopy(units[chosen])
+        if f['unit']['kind']=='unknown' and p.get('numeric_role') not in ('identifier','scalar'):
+            from .grounding_v6 import evidenced_unit
+            derived=evidenced_unit(f,p)
+            if derived is not None:
+                f['unit']=derived
+                audit[:]=[row for row in audit if not (row.get('fact_id')==f['id'] and row['code']=='unit_unverified')]
+                audit.append({'code':'source_quantity_parsed','fact_id':f['id'],
+                              'parser':'quantulum3','unit':derived})
+        facts.append(f)
     graph['data_facts']=facts
     clean=quarantine_graph(graph,schema,s.source_material(source))
     final_ids=canonicalize_fact_ids(clean,source['context_id'])
@@ -135,15 +144,16 @@ def expand_graph(value,source,schema,context):
     return clean
 
 
-def build_graph(client,prompt,source,schema,cache,repair_feedback=None):
+def build_graph(client,prompt,source,schema,cache,repair_feedback=None,previous_graph=None):
     root=Path(__file__).resolve().parents[2]
     unit_prompt=(root/'prompts/function_pipeline_hybridqa_v6/units.md').read_text(encoding='utf-8')
-    context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source)},
+    context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source),
+        'repair_feedback':repair_feedback or []},
         SourceUnits,lambda v:validate_context(v,source),cache)
     cells={c['alias']:c for c in unit_inputs(source)}
     bindings={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
     from .graph_bindings_v4 import binding_issues
-    feedback=list(repair_feedback or []);graph=None;keys=[]
+    feedback=list(repair_feedback or []);graph=deepcopy(previous_graph);keys=[]
     for _ in range(2):
         graph,key=s.invoke(client,prompt,{'source':source,'schema':schema,'source_units':context['units'],
             'source_cell_unit_bindings':bindings,'structural_feedback':feedback,'previous_graph':graph},CompactGraph,

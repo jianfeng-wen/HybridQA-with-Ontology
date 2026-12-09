@@ -472,24 +472,42 @@ def invoke(client, prompt, payload, model, validator, cache):
     value = {**payload, 'output_schema': model.model_json_schema()}
     key = digest([prompt, value, config])
     path = Path(cache)/(key+'.json')
+    feedback, attempts, previous_invalid = None, [], None
     if path.exists():
-        record = json.loads(path.read_text(encoding='utf-8'))
-        response = model.model_validate(record['response']).model_dump()
-        return validator(response), key
-    feedback, attempts = None, []
-    for attempt_index in range(3):
+        record={}
         try:
-            text, usage, stop = client.complete(prompt, {**value, 'validation_feedback': feedback})
-        except (httpx.TransportError, APIConnectionError, httpx.HTTPStatusError, APIStatusError) as exc:
-            status = getattr(getattr(exc, 'response', None), 'status_code', None)
-            if status is not None and status != 429 and status < 500:
+            record=json.loads(path.read_text(encoding='utf-8'))
+            response=model.model_validate(record['response']).model_dump()
+            return validator(response),key
+        except (ValueError,KeyError,TypeError) as exc:
+            feedback='Cached response rejected by current validator: '+str(exc)[:1800]
+            previous_invalid=record.get('response')
+            save(Path(cache)/('rejected-cache-'+key+'.json'),{'reason':feedback,'response':record.get('response')})
+    for attempt_index in range(3):
+        from tenacity import Retrying, stop_after_attempt, wait_exponential, retry_if_exception
+        budget=int(client.env.get('LLM_TRANSPORT_ATTEMPTS','3'))
+        if not 1 <= budget <= 10:raise ValueError('LLM_TRANSPORT_ATTEMPTS must be between 1 and 10')
+        def retryable_transport(exc):
+            if not isinstance(exc,(httpx.TransportError,APIConnectionError,httpx.HTTPStatusError,APIStatusError)):
+                return False
+            status=getattr(getattr(exc,'response',None),'status_code',None)
+            return status is None or status==429 or status>=500
+        def send():
+            try:
+                return client.complete(prompt,{**value,'validation_feedback':feedback,'previous_invalid_response':previous_invalid})
+            except (httpx.TransportError,APIConnectionError,httpx.HTTPStatusError,APIStatusError) as exc:
+                attempts.append({'transport_error':type(exc).__name__,
+                    'status':getattr(getattr(exc,'response',None),'status_code',None),
+                    'validation_attempt':attempt_index+1})
                 raise
-            attempts.append({'transport_error': type(exc).__name__, 'status': status})
-            if attempt_index == 2:
-                save(Path(cache)/('failed-'+key+'.json'), {'attempts': attempts})
-                raise RuntimeError('Model transport failed after three attempts: '+type(exc).__name__) from None
-            time.sleep(attempt_index+1)
-            continue
+        try:
+            text,usage,stop=Retrying(stop=stop_after_attempt(budget),wait=wait_exponential(multiplier=1,max=30),
+                retry=retry_if_exception(retryable_transport),reraise=True,sleep=time.sleep)(send)
+        except (httpx.TransportError,APIConnectionError,httpx.HTTPStatusError,APIStatusError) as exc:
+            if not retryable_transport(exc):raise
+            save(Path(cache)/('failed-'+key+'.json'),{'attempts':attempts,'status':'transport_failed_unscored'})
+            count='three' if budget==3 else str(budget)
+            raise RuntimeError('Model transport failed after '+count+' attempts: '+type(exc).__name__) from None
         attempt = {'usage': usage, 'finish_reason': stop, 'raw_response': text}
         attempts.append(attempt)
         if stop in ('length','max_tokens'):
@@ -498,6 +516,7 @@ def invoke(client, prompt, payload, model, validator, cache):
             save(Path(cache)/('failed-'+key+'.json'),{'attempts':attempts,'status':'output_truncated_unscored'})
             raise ModelOutputTruncatedError('Model output truncated at budget '+str(client.env.get('LLM_MAX_TOKENS'))+
                 '; checkpoint retained without scoring. Inspect the record before increasing budget.')
+        response = None
         try:
             if stop != 'stop': raise ValueError('Incomplete model response')
             raw = text.strip()
@@ -508,6 +527,7 @@ def invoke(client, prompt, payload, model, validator, cache):
             return checked, key
         except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
             feedback = str(exc)[:2200]
+            previous_invalid = response if response is not None else text[:12000]
             attempt['validation_error'] = feedback
     save(Path(cache)/('failed-'+key+'.json'), {'attempts': attempts})
     raise ModelResponseValidationError(feedback, Path(cache)/('failed-'+key+'.json'), key)

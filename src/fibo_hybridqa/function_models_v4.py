@@ -96,6 +96,7 @@ class FunctionTest(Strict):
     arguments:dict|None=None
     purpose:str
     answers_question:bool=False
+    expectation:Literal['executes','empty','nonempty']='executes'
 
 
 class FunctionPatch(Strict):

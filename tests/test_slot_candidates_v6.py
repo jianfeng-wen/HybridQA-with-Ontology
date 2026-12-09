@@ -108,7 +108,7 @@ def test_empty_result_is_not_a_projected_record_error_and_binding_survives(monke
     binding = {'slots': {'region': {'value': 'absent'}}, 'categorical_candidates': []}
     monkeypatch.setattr(calls, 'extract_arguments', lambda *_: ({'region': 'absent'}, binding))
     records = exercise(None, 'Question', schema, graph, [fn], [
-        {'function_id': fn['id'], 'arguments': None, 'purpose': 'Query-bound'}], tmp_path)
+        {'function_id': fn['id'], 'arguments': None, 'purpose': 'Query-bound', 'expectation': 'nonempty'}], tmp_path)
     row = records[0]
     assert row['status'] == 'failed' and row['error_code'] == 'EMPTY_RESULT'
     assert 'projected records' not in row['error']
@@ -143,7 +143,7 @@ def test_agent_failure_also_preserves_binding_and_empty_step(monkeypatch, tmp_pa
         'action': 'call_function', 'function_id': fn['id']}).model_dump(), 'key'))
     result = agent.run_agent(None, 'prompt', 'Question', schema, graph, tmp_path, max_turns=1, functions=[fn])
     observation = result['events'][0]['observation']
-    assert observation['error_type'] == 'EMPTY_RESULT'
+    assert observation['value'] == [] and observation['empty'] is True
     assert observation['parameter_extraction'] == binding
     assert observation['empty_result_diagnostic']['first_empty_step'] == 'filtered'
 
@@ -165,7 +165,7 @@ def test_review_failure_retains_audits_and_exact_response_cache(monkeypatch, tmp
     schema, graph = fixture()
     record = {'graph': graph, 'functions': [], 'tests': [], 'trace': {'events': []}, 'metrics': {}}
     def invoke(*args):
-        assert args[2]['repair_target_inventory']
+        assert args[2]['review_contract']['repair_targets']
         raise s.ModelResponseValidationError('Invalid action', tmp_path/'failed-key.json', 'key')
     monkeypatch.setattr(s, 'invoke', invoke)
     with pytest.raises(s.ModelResponseValidationError):

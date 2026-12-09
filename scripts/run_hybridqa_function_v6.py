@@ -40,7 +40,7 @@ def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in
 
 
 def inference_protocol():
-    names=['slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
+    names=['test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
@@ -60,8 +60,12 @@ def validate_execution_references(value,execution):
 
 
 def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cache,
-             feedback=None,fixed_proposal=None,graph_feedback=None,requirements=None):
-    graph,key,units=build_graph(client,ps['build'],source,schema,cache,repair_feedback=graph_feedback)
+             feedback=None,fixed_proposal=None,graph_feedback=None,requirements=None,base_graph=None,base_units=None,reuse_graph=False):
+    if reuse_graph and base_graph is not None and not graph_feedback:
+        graph=deepcopy(base_graph);key=None;units=deepcopy(base_units or {})
+        s.save(folder/'graph_reuse.json',{'policy':'unchanged Schema and function-only repair; preserve adopted G','graph_sha256':s.digest(graph)})
+    else:
+        graph,key,units=build_graph(client,ps['build'],source,schema,cache,repair_feedback=graph_feedback,previous_graph=base_graph)
     s.save(folder/'source_units.json',units)
     s.save(folder/'graph.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**graph})
     export_graph(schema,graph,folder/'graph.ttl')
@@ -81,11 +85,19 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
             s.save(folder/'catalog_validation.json',{'acceptance_basis':'execution_only','proposal_error':str(exc),
                 'incompatible_retained_functions':rejected,'validated_function_ids':[f['id'] for f in retained]})
             s.save(folder/'functions.json',retained);s.save(folder/'agent_trace.json',trace);s.save(folder/'evaluation.json',metrics)
-            return {'graph':graph,'functions':retained,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema}
+            return {'graph':graph,'functions':retained,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema,'source_units':units}
     else:proposal=check_function_proposal(previous,fixed_proposal,schema,material)
     validate_portability(proposal,graph)
     s.save(folder/'function_portability.json',portability_report(proposal,graph))
     library,tests=s.patch_functions(previous,proposal,schema,material)
+    # Always exercise query-derived answer tools through the actual slot path.
+    for fn in proposal['upsert']:
+        required=[p for p in fn['parameters'] if p.get('required',True)]
+        if fn.get('answer_ready',True) and all(p.get('slot') for p in required) and not any(t['function_id']==fn['id'] and t.get('arguments') is None for t in tests):
+            tests.append({'function_id':fn['id'],'arguments':None,'purpose':'Required query binding and execution test','answers_question':True,'expectation':'nonempty'})
+    from fibo_hybridqa.test_bindings_v6 import rebind_tests
+    tests,fixture_rebindings=rebind_tests(tests,library,base_graph,graph)
+    s.save(folder/'test_fixture_rebindings.json',fixture_rebindings)
     records=execute_tests(client,q['question'],schema,graph,library,tests,cache)
     available,catalog_report=select_catalog(previous,proposal,library,records,schema,material)
     s.save(folder/'function_candidates.json',library)
@@ -96,7 +108,7 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
     s.save(folder/'agent_trace.json',trace)
     metrics=score(trace,gold,metric);s.save(folder/'evaluation.json',metrics)
     return {'graph':graph,'functions':available,'function_candidates':library,'catalog_validation':catalog_report,
-            'tests':records,'trace':trace,'metrics':metrics,'schema':schema}
+            'tests':records,'trace':trace,'metrics':metrics,'schema':schema,'source_units':units}
 
 
 
@@ -107,7 +119,7 @@ def failed_evaluation(folder,schema,functions,gold,metric,error,phase):
     metrics=score(trace,gold,metric)
     s.save(folder/'graph.json',graph);s.save(folder/'agent_trace.json',trace);s.save(folder/'evaluation.json',metrics)
     s.save(folder/'stage_error.json',{'phase':phase,'error_type':type(error).__name__,'detail':str(error)[:2400]})
-    return {'graph':graph,'functions':functions,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema}
+    return {'graph':graph,'functions':functions,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema,'source_units':{}}
 
 
 def evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cache,**kwargs):
@@ -140,7 +152,7 @@ def schema_logic(schema,folder):
     return report['status']=='passed'
 
 
-def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None):
+def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1):
     sources,questions,gold,metric=load_inputs();ps=prompts()
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'execution_only','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
@@ -150,11 +162,11 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'initial_state_sha256':s.digest(initial_state) if initial_state else None,
         'agent_inputs':['question','schema','function_specs','history'],
         'source_policy':'Draft explicit header+3rows+linked text; Build full current table+linked text without question/gold',
-        'prompt_hashes':{n:s.digest(v) for n,v in ps.items()},'max_joint_repairs':1,
+        'prompt_hashes':{n:s.digest(v) for n,v in ps.items()},'max_joint_repairs':max_joint_repairs,
         'implementation':inference_protocol(),'model_roles':model_roles(),
         'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),'fibo_enabled':False,
         'round_observer':getattr(round_observer,'version',None),
-        'ontology_evaluation':'oak-step4-v1','semantic_audit':'diagnostic_only_not_admission',
+        'ontology_evaluation':'oak-step4-kernel-only-v2','semantic_audit':'diagnostic_only_not_admission',
         'slot_grounding':'complete_field_vocab_enum_max32_total4096chars; exclusions_and_multi_field_slots_unconstrained',
         'matching_policy':'v6_normalized_text_exact_name_first_fuzzy_floor_0.8'}
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
@@ -240,13 +252,14 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                 'schema':current,'graph':initial['graph'],'functions':initial['functions'],
                         'function_tests':initial['tests'],'agent_trace':initial['trace'],'diagnosis':diagnosis,
                         'partitioned_suggestions':partition(diagnosis),
-                        'training_reference':gold[q['id']],'operator_contracts':catalog()},RequirementRepair,validate,output/'cache')
+                        'evaluation':initial['metrics'],'operator_contracts':catalog()},RequirementRepair,validate,output/'cache')
                     candidate_schema=policy.patch_schema(current,patch['schema_patch'],material,sampled_source(source))
                     s.save(folder/'schema_normalization_candidate.json',policy.normalization_notes(patch['schema_patch']));s.save(folder/'repair_patch.json',patch);s.save(folder/'schema_candidate.json',candidate_schema)
                     logical=schema_logic(candidate_schema,folder/'candidate')
                     if logical:
                         candidate=evaluate(client,ps,folder/'candidate',q,source,candidate_schema,initial['functions'],material,
-                            gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],graph_feedback=patch['graph_feedback'],requirements=requirements)
+                            gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],graph_feedback=patch['graph_feedback'],requirements=requirements,
+                            base_graph=initial['graph'],base_units=initial.get('source_units'),reuse_graph=s.digest(candidate_schema)==s.digest(current))
                         regressions=replay_probes(candidate_schema,candidate['functions'],probes)
                         gate=acceptance_gate(current,candidate_schema,initial['graph'],candidate['graph'],initial['metrics'],candidate['metrics'],candidate['tests'],regressions,logical)
                         s.save(folder/'repair_gate.json',gate)
@@ -274,8 +287,60 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             final_diagnosis=(review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],adopted_schema,
                 final,requirements,final_coverage,material,output/'cache'/'judge',folder/'final_review')
                 if candidate is not None or final is not initial else diagnosis)
+            repairs_used=int(bool(repairable))
+            final_review_path='final_review' if candidate is not None or final is not initial else 'initial_review'
+            # Further rounds use the actual adopted state and keep every attempt immutable.
+            for repair_no in range(repairs_used+1,max_joint_repairs+1):
+                actionable=[i for i in final_diagnosis['issues'] if i['blocking'] and i['category']!='executor']
+                if not actionable:break
+                repairs_used=repair_no
+                attempt_folder=folder/'repairs'/f'{repair_no:03d}'
+                base_schema=deepcopy(adopted_schema);base_functions=deepcopy(adopted_functions);base_record=final
+                def validate_extra(v):
+                    sc=policy.patch_schema(base_schema,v['schema_patch'],material,sampled_source(source))
+                    validate_portability(check_function_proposal(base_functions,v['function_patch'],sc,material),base_record['graph'])
+                    require_valid_references(coverage_report(requirements,sc,v['requirement_coverage']))
+                    return v
+                try:
+                    patch,key=s.invoke(client,ps['repair'],{'question':q['question'],'source':source,
+                        'requirements':requirements,'requirement_coverage':final_coverage,
+                        'schema':base_schema,'graph':base_record['graph'],'functions':base_functions,
+                        'function_candidates':base_record.get('function_candidates',base_functions),
+                        'catalog_validation':base_record.get('catalog_validation',{}),
+                        'function_tests':base_record['tests'],'agent_trace':base_record['trace'],
+                        'diagnosis':final_diagnosis,'partitioned_suggestions':partition(final_diagnosis),
+                        'evaluation':base_record['metrics'],'operator_contracts':catalog()},
+                        RequirementRepair,validate_extra,output/'cache')
+                    s.save(attempt_folder/'repair_patch.json',patch)
+                    sc=policy.patch_schema(base_schema,patch['schema_patch'],material,sampled_source(source))
+                    s.save(attempt_folder/'schema_candidate.json',sc)
+                    if not schema_logic(sc,attempt_folder/'candidate'):
+                        repair_failed=True
+                        continue
+                    proposed=evaluate(client,ps,attempt_folder/'candidate',q,source,sc,base_functions,material,
+                        gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],
+                        graph_feedback=patch['graph_feedback'],requirements=requirements,base_graph=base_record['graph'],
+                        base_units=base_record.get('source_units'),reuse_graph=s.digest(sc)==s.digest(base_schema))
+                    regressions=replay_probes(sc,proposed['functions'],probes)
+                    gate=acceptance_gate(base_schema,sc,base_record['graph'],proposed['graph'],
+                        base_record['metrics'],proposed['metrics'],proposed['tests'],regressions,True)
+                    s.save(attempt_folder/'repair_gate.json',gate)
+                    if gate['schema_status']=='adopted' and gate['function_status']=='adopted':
+                        final=proposed;candidate=proposed;adopted_schema=sc;adopted_functions=proposed['functions']
+                        coverage=patch['requirement_coverage']
+                    final_coverage=coverage_report(requirements,adopted_schema,coverage) if coverage else requirement_coverage
+                    final_diagnosis=review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],
+                        adopted_schema,final,requirements,final_coverage,material,output/'cache'/'judge',attempt_folder/'review')
+                    final_review_path=str((attempt_folder/'review').relative_to(folder))
+                    repair_failed=False
+                except s.ModelResponseValidationError:
+                    raise
+                except (ValueError,KeyError,TypeError) as exc:
+                    repair_failed=True
+                    s.save(attempt_folder/'repair_error.json',{'type':type(exc).__name__,'detail':str(exc)[:2000]})
             diagnoses.append(final_diagnosis)
-            review_stop=stop_receipt(final_diagnosis,int(bool(repairable)),1,repair_failed)
+            review_stop=stop_receipt(final_diagnosis,repairs_used,max_joint_repairs,repair_failed)
+            review_stop['final_review_path']=final_review_path
             s.save(folder/'diagnosis_final.json',final_diagnosis)
             s.save(folder/'review_stop.json',review_stop)
             s.save(folder/'repair_suggestion_application.json',suggestion_application(

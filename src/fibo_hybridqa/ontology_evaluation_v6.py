@@ -15,6 +15,7 @@ class Suggestion(s.Strict):
     delta: dict
     reason: str = Field(min_length=1)
     issue_ids: list[str] = Field(min_length=1)
+    validation_notes: list[str] = Field(default_factory=list)
 
 
 class TaskAssessment(s.Strict):
@@ -51,15 +52,21 @@ def repair_targets(schema, functions, candidates):
     return rows
 
 
-def validate_review(value, material, execution, schema, functions, candidates=()):
+def validate_review(value, material, execution, schema, functions, candidates=(), obligations=()):
     value = OntologyDiagnosis.model_validate(value).model_dump()
     for issue in value['issues']:
+        unknown=set(issue['execution_refs'])-execution.keys()
+        if unknown:
+            from difflib import get_close_matches
+            nearby={key:get_close_matches(key,execution.keys(),n=3,cutoff=.3) for key in sorted(unknown)}
+            raise ValueError('Issue '+issue['id']+': unknown execution_refs '+str(nearby)+
+                             '. Use exact listed keys or valid JSON Pointers into the supplied artifacts.')
         for evidence in issue['evidence']:
             source_id, quote = evidence['source_id'], evidence['quote']
             if source_id not in material:
                 destination = ('Use execution_refs=["'+source_id+'"] and remove this item from evidence.'
                                if source_id in execution else
-                               'Use an exact key from evidence_reference_policy.source_ids for evidence, '
+                               'Use an exact key from review_contract.original_source_ids for evidence, '
                                'or a key from execution_index in execution_refs.')
                 raise ValueError('Issue '+issue['id']+': source_id='+source_id+
                                  ' is not an original source ID. '+destination+
@@ -69,6 +76,13 @@ def validate_review(value, material, execution, schema, functions, candidates=()
                                  +source_id+'. Copy the original wording exactly, without adding labels, '
                                  'normalizing dates or inventing punctuation. For graph/execution values use execution_refs.')
     validate_diagnosis(value, material, execution)
+    for obligation in obligations:
+        if not obligation['blocks_answer_path']:continue
+        refs={'graph:data_facts:'+f for f in obligation['fact_ids']}
+        if not any(i['blocking'] and i['category'] in ('schema','graph') and any(ref in refs or (isinstance(execution.get(ref),dict) and execution[ref].get('id') in obligation['fact_ids']) for ref in i['execution_refs']) for i in value['issues']):
+            raise ValueError('Blocking RELATION_QUALIFIER_COLLISION for '+obligation['property_id']+
+                ': participant/time attribution is missing. Diagnose a blocking schema/graph issue and cite '+str(sorted(refs))+
+                '. Projection/flattening cannot recover which time belongs to which participant; use an event/association model.')
     targets = {'entity_type': {v['id'] for v in schema['classes']},
                'relation_type': {v['id'] for k in ('object_properties', 'data_properties') for v in schema[k]},
                'function': {v['id'] for v in functions}}
@@ -77,6 +91,19 @@ def validate_review(value, material, execution, schema, functions, candidates=()
             and not any(v['blocking'] for v in value['issues'])):
         raise ValueError('An unsupported task path must identify a blocking fault')
     for suggestion in value['suggestions']:
+        from .function_models_v4 import FunctionStep
+        allowed_operators = set(FunctionStep.model_fields['operator'].annotation.__args__)
+        unsupported=set()
+        def check_operators(node):
+            if isinstance(node, dict):
+                if 'operator' in node and node['operator'] not in allowed_operators:
+                    unsupported.add(str(node['operator']))
+                for child in node.values():check_operators(child)
+            elif isinstance(node, list):
+                for child in node:check_operators(child)
+        if suggestion['target_kind']=='function':check_operators(suggestion['delta'])
+        suggestion['validation_notes']=['NOT_EXECUTABLE: unsupported proposed operator '+op+'; Repair must compile this proposal using declared operators before admission.' for op in sorted(unsupported)]
+
         if not set(suggestion['issue_ids']) <= issue_ids:
             raise ValueError('Repair suggestion cites unknown issue IDs')
         exists = suggestion['target_id'] in targets[suggestion['target_kind']]
@@ -104,7 +131,10 @@ def validate_review(value, material, execution, schema, functions, candidates=()
 def review(client, prompt, source, question, reference, schema, record, requirements,
            coverage, material, cache, folder):
     semantic_audit = audit(record.get('function_candidates', record['functions']), record['tests'])
+    from .relation_scope_v6 import qualifier_collisions
+    obligations=qualifier_collisions(schema,record['graph'],record.get('function_candidates',record['functions']))
     value_audit = graph_value_observations(record['graph'])
+    value_audit += obligations
     execution = execution_index(record, schema)
     execution['question'] = {'text': question, 'kind': 'query_not_source_corpus'}
     for kind in ('entities', 'object_facts', 'data_facts'):
@@ -124,28 +154,33 @@ def review(client, prompt, source, question, reference, schema, record, requirem
         execution['function:' + fn['id']] = fn
     for row in semantic_audit:
         execution['semantic_audit:' + row['function_id']] = row
-    payload = {'question': question, 'source': source, 'training_reference': reference,
-               'requirements': requirements, 'requirement_coverage': coverage,
-               'schema': schema, 'graph': record['graph'], 'functions': record['functions'],
-               'function_candidates': record.get('function_candidates', record['functions']),
-               'catalog_validation': record.get('catalog_validation', {}),
-               'function_tests': record['tests'], 'agent_trace': record['trace'],
-               'evaluation': record['metrics'], 'function_semantic_audit': semantic_audit,
-               'graph_value_observations': value_audit,
-               'repair_target_inventory': repair_targets(schema, record['functions'], record.get('function_candidates', [])),
-               'new_target_policy': 'An absent artifact can only be added, with a concrete definition. Existing artifacts can be modified or deleted.',
-               'evidence_reference_policy': {
-                   'source_ids': sorted(material),
-                   'source_quotes': 'Only verbatim substrings of the ORIGINAL table cell or passage under that source ID.',
-                   'execution_refs': 'Use exact execution_index keys for graph facts, question, catalog and traces. Never place those keys in evidence.source_id.',
-                   'example': {'execution_refs': ['question', 'catalog_validation'], 'evidence': []}},
-               'operator_contracts': catalog(), 'execution_index': execution}
+    from .review_packet_v6 import packet
+    payload = packet(schema, record['graph'], record['functions'], record, question, semantic_audit,
+                     value_audit, material, catalog(), repair_targets(schema, record['functions'], record.get('function_candidates', [])))
     s.save(folder / 'function_semantic_audit.json', semantic_audit)
     s.save(folder / 'graph_value_observations.json', value_audit)
+    def validate_packet(value):
+        indexed=dict(execution)
+        for issue in value['issues']:
+            for ref in issue['execution_refs']:
+                if not ref.startswith('/'):continue
+                if ref.split('/',2)[1] not in ('schema','graph','functions','trajectory','evaluation'):continue
+                from jsonpointer import resolve_pointer,JsonPointerException
+                try:indexed[ref]=resolve_pointer(payload,ref)
+                except (JsonPointerException,KeyError,IndexError,TypeError,ValueError):pass
+        return validate_review(value,material,indexed,schema,record['functions'],
+                               record.get('function_candidates',[]),obligations)
+    from pydantic import create_model,Field
+    from typing import Literal
+    from .judge_v4 import Issue
+    addresses=payload['review_contract']['execution_refs']
+    choices=tuple(sorted(set(addresses)|set(addresses.values()),key=lambda ref:(not ref.startswith(('agent:','test:')),len(ref),ref)))
+    reference_type=Literal[choices]
+    packet_issue=create_model('PacketIssue',__base__=Issue,execution_refs=(list[reference_type],Field(default_factory=list)))
+    packet_diagnosis=create_model('PacketDiagnosis',__base__=OntologyDiagnosis,issues=(list[packet_issue],...))
     try:
-        diagnosis, key = s.invoke(client, prompt, payload, OntologyDiagnosis,
-            lambda v: validate_review(v, material, execution, schema, record['functions'],
-                                      record.get('function_candidates', [])), cache)
+        diagnosis, key = s.invoke(client, prompt, payload, packet_diagnosis,
+                                  validate_packet,cache)
     except s.ModelResponseValidationError as exc:
         s.save(folder / 'review_failure.json', {'status': 'review_protocol_failed',
             'stage': folder.name, 'review_passed': False, 'question_complete': False,
