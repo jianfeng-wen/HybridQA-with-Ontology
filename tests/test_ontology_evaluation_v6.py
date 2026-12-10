@@ -139,8 +139,9 @@ def test_review_receives_whole_kernel_trace_score_and_writes_partition(monkeypat
     def invoke(client, prompt, payload, model, validator, cache):
         assert payload['schema'] == schema and payload['graph'] == graph
         assert payload['trajectory']['agent_trace'] == record['trace'] and payload['evaluation'] == record['metrics']
-        assert 'training_reference' not in payload and 'source' not in payload
-        assert set(payload) == {'schema','graph','functions','trajectory','evaluation','review_contract'}
+        assert 'training_reference' in payload and 'source' not in payload
+        assert payload['training_reference']=={'answer_text':'reference'}
+        assert set(payload) == {'schema','graph','functions','trajectory','evaluation','training_reference','review_contract'}
         assert payload['functions'] == [] and 'function_semantic_audit' in payload['trajectory']
         return validator(diagnosis()), 'judge-key'
     monkeypatch.setattr(s, 'invoke', invoke)
@@ -204,7 +205,7 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
         if mode=='rejected_initial' or (mode=='rejected_extra' and repair_counts[round_number]==2):
             raise s.ModelResponseValidationError('PROGRAM_TYPE: needs ID list',str(tmp_path/'failed.json'),'failed-key')
         return {'schema_patch': {'rationale': 'Keep'}, 'function_patch': {'upsert': [], 'remove_ids': [], 'tests': [], 'rationale': 'Keep'},
-                'graph_feedback': [], 'requirement_coverage': []}, 'repair'
+                'requirement_coverage': []}, 'repair'
     monkeypatch.setattr(s, 'invoke', invoke)
     def evaluate(*args, **kwargs):
         assert kwargs.get('evidence_config')==evidence_config

@@ -144,23 +144,23 @@ def expand_graph(value,source,schema,context):
     return clean
 
 
-def build_graph(client,prompt,source,schema,cache,repair_feedback=None,previous_graph=None):
+def build_graph(client,prompt,source,schema,cache):
     root=Path(__file__).resolve().parents[2]
     unit_prompt=(root/'prompts/function_pipeline_hybridqa_v6/units.md').read_text(encoding='utf-8')
-    context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source),
-        'repair_feedback':repair_feedback or []},
+    context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source)},
         SourceUnits,lambda v:validate_context(v,source),cache)
     cells={c['alias']:c for c in unit_inputs(source)}
     bindings={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
     from .graph_bindings_v4 import binding_issues
-    feedback=list(repair_feedback or []);graph=deepcopy(previous_graph);keys=[]
-    for _ in range(2):
-        graph,key=s.invoke(client,prompt,{'source':source,'schema':schema,'source_units':context['units'],
-            'source_cell_unit_bindings':bindings,'structural_feedback':feedback,'previous_graph':graph},CompactGraph,
-            lambda v:expand_graph(v,source,schema,context),cache)
-        keys.append(key);issues=binding_issues(schema,graph)
-        feedback=issues+[{'code':'quarantined_fact','item':x['item'],'reason':x['reason']} for x in graph['quarantined']]
-        feedback.extend(x for x in graph['unit_resolution_issues'] if x['code']=='unit_unverified')
-        if not feedback:break
-    graph['binding_issues']=issues;graph['build_feedback']=feedback;graph['build_request_keys']=keys
+    graph,key=s.invoke(client,prompt,{'source':source,'schema':schema,'source_units':context['units'],
+        'source_cell_unit_bindings':bindings},CompactGraph,
+        lambda v:expand_graph(v,source,schema,context),cache)
+    graph['binding_issues']=binding_issues(schema,graph)
+    graph['build_request_keys']=[key]
+    cited={e['source_id'] for kind in ('entities','object_facts','data_facts') for f in graph[kind] for e in f.get('evidence',[])}
+    graph['construction_quality']={'schema_expressivity_observations':graph.get('issues',[]),
+        'build_fidelity':{'entity_count':len(graph['entities']),'object_fact_count':len(graph['object_facts']),
+            'data_fact_count':len(graph['data_facts']),'cited_source_count':len(cited),
+            'quarantined_count':len(graph.get('quarantined',[])),'binding_issues':graph['binding_issues']},
+        'interpretation':'Source citation counts are not completeness or semantic accuracy measurements; inspect missing concepts, qualifiers, identity and conflicts.'}
     return graph,key,{'request_key':unit_key,**context}

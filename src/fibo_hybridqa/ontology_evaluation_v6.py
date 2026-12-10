@@ -22,6 +22,9 @@ class TaskAssessment(s.Strict):
     verdict: Literal['supported', 'unsupported', 'ambiguous']
     reason: str = Field(min_length=1)
     reference_alignment: str = Field(min_length=1)
+    schema_expressivity: str = 'not_assessed'
+    build_fidelity: str = 'not_assessed'
+    function_constraint_use: str = 'not_assessed'
 
 
 class OntologyDiagnosis(Diagnosis):
@@ -162,6 +165,8 @@ def review(client, prompt, source, question, reference, schema, record, requirem
     value_audit = graph_value_observations(record['graph'])
     value_audit += obligations
     execution = execution_index(record, schema)
+    execution['build_quality'] = record['graph'].get('construction_quality',{})
+    execution['training_reference'] = reference
     execution['question'] = {'text': question, 'kind': 'query_not_source_corpus'}
     for kind in ('entities', 'object_facts', 'data_facts'):
         for item in record['graph'][kind]:
@@ -186,7 +191,7 @@ def review(client, prompt, source, question, reference, schema, record, requirem
             execution['candidate:'+str(index)] = item
     from .review_packet_v6 import packet
     payload = packet(schema, record['graph'], record['functions'], record, question, semantic_audit,
-                     value_audit, material, catalog(), repair_targets(schema, record['functions'], record.get('function_candidates', [])))
+                     value_audit, material, catalog(), repair_targets(schema, record['functions'], record.get('function_candidates', [])),reference=reference)
     s.save(folder / 'function_semantic_audit.json', semantic_audit)
     s.save(folder / 'graph_value_observations.json', value_audit)
     def validate_packet(value):
@@ -194,7 +199,7 @@ def review(client, prompt, source, question, reference, schema, record, requirem
         for issue in value['issues']:
             for ref in issue['execution_refs']:
                 if not ref.startswith('/'):continue
-                if ref.split('/',2)[1] not in ('schema','graph','functions','trajectory','evaluation'):continue
+                if ref.split('/',2)[1] not in ('schema','graph','functions','trajectory','evaluation','training_reference'):continue
                 from jsonpointer import resolve_pointer,JsonPointerException
                 try:indexed[ref]=resolve_pointer(payload,ref)
                 except (JsonPointerException,KeyError,IndexError,TypeError,ValueError):pass
@@ -226,7 +231,7 @@ def review(client, prompt, source, question, reference, schema, record, requirem
         for item in diagnosis['suggestions'] if any(note.startswith('ACTION_NORMALIZED:') for note in item['validation_notes'])])
     diagnosis, deterministic_issues=apply_evidence_obligations(diagnosis,record.get('candidate_evidence'))
     s.save(folder / 'deterministic_evidence_obligations.json',deterministic_issues)
-    s.save(folder / 'ontology_evaluation.json', {'version': 'oak-step4-v1', 'judge_request_key': key,
+    s.save(folder / 'ontology_evaluation.json', {'version': 'oak-step4-training-reference-v3', 'judge_request_key': key,
            'deterministic_evidence_issue_ids':[item['id'] for item in deterministic_issues],
            'evaluation': record['metrics'], 'task_assessment': diagnosis['task_assessment'],
            'repair_suggestions': partition(diagnosis),

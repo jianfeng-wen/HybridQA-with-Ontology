@@ -54,8 +54,8 @@ def enrich(schema,value):
     return graph
 
 
-def build_graph(client,prompt,source,schema,cache,repair_feedback=None,previous_graph=None):
-    graph,key,units=source_build(client,prompt,source,schema,cache,repair_feedback=repair_feedback,previous_graph=previous_graph)
+def build_graph(client,prompt,source,schema,cache):
+    graph,key,units=source_build(client,prompt,source,schema,cache)
     graph=enrich(schema,graph)
     from .relation_scope_v6 import qualifier_collisions
     graph['relation_scope_issues']=qualifier_collisions(schema,graph)

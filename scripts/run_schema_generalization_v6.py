@@ -1,0 +1,38 @@
+"""Train reusable S/F, then freeze and evaluate predeclared disjoint corpora."""
+import argparse
+from pathlib import Path
+from fibo_hybridqa import sequential_schema_v4 as s
+from fibo_hybridqa.hybridqa_data import page_key
+from experiment_data_hybridqa_v1 import load_inputs,read
+from round_history_audit_v1 import RoundAudit
+import run_hybridqa_function_v6 as train
+import evaluate_schema_generalization_v6 as frozen
+
+
+def run(output,train_indices,holdout_indices,split='train',repairs=3):
+    sources,questions,_,_=load_inputs('train')
+    eval_sources,eval_questions,_,_=load_inputs(split)
+    for indices,pool in ((train_indices,questions),(holdout_indices,eval_questions)):
+        if not indices or len(indices)!=len(set(indices)) or any(n<1 or n>len(pool) for n in indices):
+            raise ValueError('Declare distinct valid train/holdout indices')
+    train_pages={page_key(sources[questions[n-1]['context_id']]['table']) for n in train_indices}
+    eval_pages={page_key(eval_sources[eval_questions[n-1]['context_id']]['table']) for n in holdout_indices}
+    if train_pages & eval_pages or (split=='train' and set(train_indices)&set(holdout_indices)):
+        raise ValueError('Training and holdout questions/corpora must be disjoint before any API work')
+    plan={'train_indices':train_indices,'holdout_indices':holdout_indices,'holdout_split':split,
+          'repair_budget':repairs,'protocol':train.inference_protocol(),
+          'policy':'training Judge sees gold; Build source+S only; heldout kernel frozen'}
+    if (output/'plan.json').exists() and read(output/'plan.json')!=plan:
+        raise ValueError('Experiment plan changed; choose a new directory')
+    s.save(output/'plan.json',plan)
+    train.train(output/'train',train_indices,max_joint_repairs=repairs,round_observer=RoundAudit(output/'train'))
+    frozen.run(output/'train',output/'holdout',split,holdout_indices)
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--train-indices',type=int,nargs='+',required=True)
+    p.add_argument('--holdout-indices',type=int,nargs='+',required=True)
+    p.add_argument('--holdout-split',choices=['train','test'],default='train')
+    p.add_argument('--repair-budget',type=int,choices=range(1,6),default=3);a=p.parse_args()
+    run(a.output,a.train_indices,a.holdout_indices,a.holdout_split,a.repair_budget)

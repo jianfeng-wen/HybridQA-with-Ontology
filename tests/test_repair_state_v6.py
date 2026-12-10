@@ -62,10 +62,10 @@ def test_repeated_invalid_agent_actions_stop_with_diagnostic(monkeypatch, tmp_pa
     assert 'FUNCTION_UNAVAILABLE' in trace['remaining_kernel_gap']
 
 
-def test_function_only_repair_preserves_graph_and_units(monkeypatch, tmp_path):
+def test_function_only_repair_rebuilds_without_old_graph(monkeypatch, tmp_path):
     graph = {'entities': [], 'object_facts': [], 'data_facts': [{'id': 'source-fact'}]}
     before = deepcopy(graph)
-    monkeypatch.setattr(driver, 'build_graph', lambda *a, **k: pytest.fail('Must retain adopted graph'))
+    monkeypatch.setattr(driver, 'build_graph', lambda *a, **k: (deepcopy(graph),'key',{'units':['fresh-unit']}))
     monkeypatch.setattr(driver, 'export_graph', lambda *a: None)
     monkeypatch.setattr(driver, 'check_function_proposal', lambda p, proposal, *a: proposal)
     monkeypatch.setattr(driver, 'validate_portability', lambda *a: None)
@@ -75,12 +75,12 @@ def test_function_only_repair_preserves_graph_and_units(monkeypatch, tmp_path):
     monkeypatch.setattr(driver, 'select_catalog', lambda *a: ([], {}))
     monkeypatch.setattr(driver, 'run_agent', lambda *a, **k: {'events': [], 'answer': None})
     monkeypatch.setattr(driver, 'score', lambda *a: {'em': 0})
-    result = driver._evaluate(None, {'agent': ''}, tmp_path, {'question': 'question'},
+    result = driver._evaluate(None, {'agent': '', 'build': ''}, tmp_path, {'question': 'question'},
         {'context_id': 'source'}, {}, [], {}, {}, {}, tmp_path / 'cache',
-        fixed_proposal={'upsert': []}, base_graph=graph, base_units={'units': ['source-unit']}, reuse_graph=True)
+        fixed_proposal={'upsert': []}, base_graph=graph)
     assert result['graph'] == before and graph == before
-    assert result['source_units'] == {'units': ['source-unit']}
-    assert (tmp_path / 'graph_reuse.json').exists()
+    assert result['source_units'] == {'units': ['fresh-unit']}
+    assert not (tmp_path / 'graph_reuse.json').exists()
 
 
 def test_failed_evaluation_returns_diagnostic_instead_of_crashing(tmp_path, monkeypatch):

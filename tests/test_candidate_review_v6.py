@@ -78,7 +78,7 @@ def test_judge_sees_compact_audit_and_cannot_clear_ambiguous_task(monkeypatch, t
     def invoke(client, prompt, payload, model, validator, cache):
         assert payload['trajectory']['candidate_evidence'] == record['candidate_evidence']
         assert payload['review_contract']['execution_refs']['candidate:0'].endswith('/0')
-        assert 'source' not in payload and 'training_reference' not in payload
+        assert 'source' not in payload and 'training_reference' in payload
         d = diagnosis(); d['suggestions'] = []; d['issues'] = []
         d['task_assessment']['verdict'] = 'ambiguous'
         assert validator(d)

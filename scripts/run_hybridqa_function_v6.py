@@ -61,12 +61,8 @@ def validate_execution_references(value,execution):
 
 
 def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cache,
-             feedback=None,fixed_proposal=None,graph_feedback=None,requirements=None,base_graph=None,base_units=None,reuse_graph=False,evidence_config=None):
-    if reuse_graph and base_graph is not None and not graph_feedback:
-        graph=deepcopy(base_graph);key=None;units=deepcopy(base_units or {})
-        s.save(folder/'graph_reuse.json',{'policy':'unchanged Schema and function-only repair; preserve adopted G','graph_sha256':s.digest(graph)})
-    else:
-        graph,key,units=build_graph(client,ps['build'],source,schema,cache,repair_feedback=graph_feedback,previous_graph=base_graph)
+             feedback=None,fixed_proposal=None,requirements=None,base_graph=None,evidence_config=None):
+    graph,key,units=build_graph(client,ps['build'],source,schema,cache)
     s.save(folder/'source_units.json',units)
     s.save(folder/'graph.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**graph})
     export_graph(schema,graph,folder/'graph.ttl')
@@ -177,10 +173,10 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'implementation':inference_protocol(),'model_roles':model_roles(),
         'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),'fibo_enabled':False,
         'round_observer':getattr(round_observer,'version',None),
-        'ontology_evaluation':'oak-step4-kernel-only-v2','semantic_audit':'diagnostic_only_not_admission',
+        'ontology_evaluation':'oak-step4-training-reference-v3','semantic_audit':'diagnostic_only_not_admission',
         'slot_grounding':'complete_field_vocab_enum_max32_total4096chars; exclusions_and_multi_field_slots_unconstrained',
         'matching_policy':'v6_normalized_text_exact_name_first_fuzzy_floor_0.8',
-        'candidate_evidence':evidence_config or {'enabled':False}}
+        'candidate_evidence':evidence_config or {'enabled':False},'build_policy':'schema_source_only_v2','judge_reference_policy':'training_gold_diagnostic_only_v1'}
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
         old_settings={k:v for k,v in old_manifest.items() if k!='implementation'}
@@ -272,8 +268,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                     logical=schema_logic(candidate_schema,folder/'candidate')
                     if logical:
                         candidate=evaluate(client,ps,folder/'candidate',q,source,candidate_schema,initial['functions'],material,
-                            gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],graph_feedback=patch['graph_feedback'],requirements=requirements,
-                            base_graph=initial['graph'],base_units=initial.get('source_units'),reuse_graph=s.digest(candidate_schema)==s.digest(current),evidence_config=evidence_config)
+                            gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],requirements=requirements,
+                            base_graph=initial['graph'],evidence_config=evidence_config)
                         regressions=replay_probes(candidate_schema,candidate['functions'],probes)
                         gate=acceptance_gate(current,candidate_schema,initial['graph'],candidate['graph'],initial['metrics'],candidate['metrics'],candidate['tests'],regressions,logical)
                         s.save(folder/'repair_gate.json',gate)
@@ -341,8 +337,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         continue
                     proposed=evaluate(client,ps,attempt_folder/'candidate',q,source,sc,base_functions,material,
                         gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],
-                        graph_feedback=patch['graph_feedback'],requirements=requirements,base_graph=base_record['graph'],
-                        base_units=base_record.get('source_units'),reuse_graph=s.digest(sc)==s.digest(base_schema),evidence_config=evidence_config)
+                        requirements=requirements,base_graph=base_record['graph'], evidence_config=evidence_config)
                     regressions=replay_probes(sc,proposed['functions'],probes)
                     gate=acceptance_gate(base_schema,sc,base_record['graph'],proposed['graph'],
                         base_record['metrics'],proposed['metrics'],proposed['tests'],regressions,True)

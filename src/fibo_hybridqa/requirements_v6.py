@@ -31,7 +31,6 @@ class Draft(s.Strict):
 class Repair(s.Strict):
     schema_patch: Patch
     function_patch: s.FunctionPatch
-    graph_feedback: list[str]
     requirement_coverage: list[Coverage]
 
 
