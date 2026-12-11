@@ -8,6 +8,7 @@ from fibo_hybridqa import sequential_schema_v4 as s
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import run_hybridqa_frozen_v6 as frozen
 import freeze_hybridqa_v6 as freeze
+import run_hybridqa_function_v6 as driver
 
 
 def test_requirement_evidence_feedback_preserves_exact_quote_contract():
@@ -74,6 +75,28 @@ def test_freeze_does_not_accept_changed_reviewed_training_files(tmp_path):
     s.save(tmp_path/'runtime_review.json',{'status':'reviewed','unresolved':[],
         'guarded_artifacts_sha256':{'functions_final.json':'old_hash'}})
     with pytest.raises(ValueError,match='Reviewed artifact changed'):freeze.run(tmp_path)
+
+
+def test_training_readiness_requires_complete_registry_and_review():
+    summary = {
+        "status": "completed",
+        "freeze_ready": True,
+        "runtime_incidents": [],
+        "ontology_review_passed": False,
+    }
+    value = driver.finalize_training_readiness(
+        summary, [{"id": "f"}], {"status": "incomplete"}
+    )
+    assert value["legacy_function_ready"] is True
+    assert value["diagnostic_ready"] is True
+    assert value["freeze_ready"] is False
+
+    value = driver.finalize_training_readiness(
+        {**summary, "ontology_review_passed": True},
+        [{"id": "f"}],
+        {"status": "complete"},
+    )
+    assert value["freeze_ready"] is True
 
 
 def frozen_audit_fixture(monkeypatch,tmp_path):

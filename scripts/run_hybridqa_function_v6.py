@@ -102,6 +102,24 @@ def refresh_function_registry_final(training,functions):
     return report
 
 
+def finalize_training_readiness(summary,functions,registry):
+    value=deepcopy(summary)
+    value['legacy_function_ready']=bool(value.get('freeze_ready'))
+    value['diagnostic_ready']=value.get('status')=='completed'
+    value['freeze_ready']=(
+        bool(functions)
+        and not value.get('runtime_incidents')
+        and registry.get('status')=='complete'
+        and value.get('ontology_review_passed') is True
+    )
+    value['freeze_ready_meaning']=(
+        'Training-internal candidate readiness only; the formal v7 freeze '
+        'gate still requires runtime review, round audit, graph provenance '
+        'and HermiT checks.'
+    )
+    return value
+
+
 def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cache,
              feedback=None,fixed_proposal=None,requirements=None,base_graph=None,evidence_config=None,
              function_history=None):
@@ -224,8 +242,23 @@ def record_repair_rejection(folder,error):
         'review_passed':False})
 
 
-def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None):
+SAFE_TRAIN_ENV_KEYS={
+    'BUILD_MODE','BUILD_CHUNK_ROWS','BUILD_CHUNK_MAX_CHARS',
+    'BUILD_PASSAGE_MAX_CHARS','BUILD_CHUNK_OVERLAP','FUNCTION_REGISTRY_MODE',
+    'ENTITY_PAIRWISE_MODE','ENTITY_PAIRWISE_THRESHOLD',
+    'ENTITY_PAIRWISE_MAX_CANDIDATES','ENTITY_PAIRWISE_MAX_TOKENS'}
+
+
+def safe_training_environment(overrides=None):
+    values={str(key):str(value) for key,value in (overrides or {}).items()}
+    unknown=set(values)-SAFE_TRAIN_ENV_KEYS
+    if unknown:raise ValueError('Unsupported training environment overrides: '+repr(sorted(unknown)))
+    return values
+
+
+def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None,environment_overrides=None):
     sources,questions,gold,metric=load_inputs();ps=prompts()
+    runtime_environment=safe_training_environment(environment_overrides)
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'execution_only','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
         'exposed_agent_actions':['call_function','finish','abstain'],
@@ -242,6 +275,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'slot_grounding':'complete_field_vocab_enum_max32_total4096chars; exclusions_and_multi_field_slots_unconstrained',
         'matching_policy':'v6_normalized_text_exact_name_first_fuzzy_floor_0.8',
         'candidate_evidence':evidence_config or {'enabled':False},'build_policy':'schema_source_only_v2','judge_reference_policy':'training_gold_diagnostic_only_v1'}
+    manifest['runtime_environment']=runtime_environment
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
         # Explicit engineering recovery may revise code and prompt text while
@@ -253,7 +287,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             raise ValueError('Changed protocol; choose a fresh output directory')
         s.save(output/'implementation_revisions'/(s.digest(old_manifest)+'.json'),old_manifest)
     s.save(output/'manifest.json',manifest)
-    env=role_environment('main');client=ModelClient(env)
+    env=role_environment('main');env.update(runtime_environment);client=ModelClient(env)
     judge_client=ModelClient(role_environment('judge'))
     schema=policy.Schema().model_dump();functions=[];material={};probes=[];results=[];diagnoses=[]
     if initial_state:
@@ -481,6 +515,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             print('DONE '+str(n)+' EM '+str(initial['metrics']['em'])+' -> '+str(final['metrics']['em'])+' F='+str(len(functions)),flush=True)
         registry_final=refresh_function_registry_final(output,functions)
         summary=read(output/'summary.json')
+        summary=finalize_training_readiness(summary,functions,registry_final)
         summary['function_registry_status']=registry_final['status']
         summary['function_registry_missing_ids']=registry_final['missing_function_ids']
         s.save(output/'summary.json',summary)
