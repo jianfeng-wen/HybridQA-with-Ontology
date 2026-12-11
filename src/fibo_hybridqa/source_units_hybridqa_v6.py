@@ -145,11 +145,15 @@ def expand_graph(value,source,schema,context):
     return clean
 
 
-def build_graph(client,prompt,source,schema,cache):
+def build_units(client,source,cache):
     root=Path(__file__).resolve().parents[2]
     unit_prompt=(root/'prompts/function_pipeline_hybridqa_v6/units.md').read_text(encoding='utf-8')
     context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source)},
         SourceUnits,lambda v:validate_context(v,source),cache)
+    return context,unit_key
+
+
+def build_graph_single(client,prompt,source,schema,cache,context,unit_key):
     cells={c['alias']:c for c in unit_inputs(source)}
     bindings={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
     from .graph_bindings_v4 import binding_issues
@@ -165,3 +169,12 @@ def build_graph(client,prompt,source,schema,cache):
             'quarantined_count':len(graph.get('quarantined',[])),'binding_issues':graph['binding_issues']},
         'interpretation':'Source citation counts are not completeness or semantic accuracy measurements; inspect missing concepts, qualifiers, identity and conflicts.'}
     return graph,key,{'request_key':unit_key,**context}
+
+
+def build_graph(client,prompt,source,schema,cache):
+    mode=getattr(client,'env',{}).get('BUILD_MODE','single').strip().lower()
+    if mode in ('chunked','chunked_v7'):
+        from .chunk_build_v7 import build_chunked_graph
+        return build_chunked_graph(client,prompt,source,schema,cache)
+    context,unit_key=build_units(client,source,cache)
+    return build_graph_single(client,prompt,source,schema,cache,context,unit_key)

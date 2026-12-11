@@ -1,0 +1,138 @@
+"""Chunked source-to-graph extraction with deterministic merge."""
+from pathlib import Path
+
+from . import sequential_schema_v4 as s
+from .chunk_audit_v7 import audit_chunked_graph
+from .graph_bindings_v4 import binding_issues
+from .graph_merge_v7 import merge_chunk_graphs
+from .source_chunk_v7 import chunk_coverage, plan_source_chunks
+from .source_units_hybridqa_v6 import (
+    CompactGraph,
+    build_units,
+    expand_graph,
+)
+from .source_units_hybridqa_v5 import unit_inputs
+
+
+def _size(client, name, default, minimum=1):
+    value = int(client.env.get(name, default))
+    if value < minimum:
+        raise ValueError(name + " must be >= " + str(minimum))
+    return value
+
+
+def build_chunked_graph(client,prompt,source,schema,cache):
+    root=Path(__file__).resolve().parents[2]
+    chunk_prompt=(root/'prompts/function_pipeline_hybridqa_v7/build_chunk.md').read_text(
+        encoding='utf-8'
+    )
+    rows=_size(client,'BUILD_CHUNK_ROWS',3)
+    max_chars=_size(client,'BUILD_CHUNK_MAX_CHARS',8000,500)
+    passage_chars=_size(client,'BUILD_PASSAGE_MAX_CHARS',6000,500)
+    overlap=_size(client,'BUILD_CHUNK_OVERLAP',256,0)
+    if overlap >= passage_chars:
+        raise ValueError("BUILD_CHUNK_OVERLAP must be smaller than BUILD_PASSAGE_MAX_CHARS")
+
+    context,unit_key=build_units(client,source,cache)
+    cells={cell['alias']:cell for cell in unit_inputs(source)}
+    source_bindings={
+        cells[alias]['id']:binding['unit_id']
+        for binding in context['bindings']
+        for alias in binding['cell_aliases']
+    }
+    chunks=plan_source_chunks(
+        source, rows_per_chunk=rows, max_chars=max_chars,
+        passage_max_chars=passage_chars, overlap=overlap,
+    )
+    coverage=chunk_coverage(source,chunks)
+    if not coverage['complete']:
+        raise ValueError('Chunk planning lost source units: '+repr(coverage))
+
+    graphs=[]; keys=[]
+    for chunk in chunks:
+        current,key=s.invoke(
+            client,
+            chunk_prompt,
+            {
+                **chunk['source'],
+                'chunk_metadata': {
+                    'chunk_id': chunk['chunk_id'],
+                    'kind': chunk['kind'],
+                    'window': chunk['window'],
+                    'char_count': chunk['char_count'],
+                },
+                'schema': schema,
+                'source_units': context['units'],
+                'source_cell_unit_bindings': source_bindings,
+            },
+            CompactGraph,
+            lambda value, chunk_source=chunk['source']: expand_graph(
+                value, chunk_source, schema, context
+            ),
+            cache,
+        )
+        graphs.append(current)
+        keys.append(key)
+
+    graph,ledger=merge_chunk_graphs(graphs,[chunk['chunk_id'] for chunk in chunks])
+    chunk_audit=audit_chunked_graph(source,chunks,graphs,graph,ledger,keys)
+    graph['merge_ledger']=ledger
+    graph['chunk_audit']=chunk_audit
+    if chunk_audit['hard_failures']:
+        raise ValueError(
+            'Chunk provenance audit failed: '+repr(chunk_audit['hard_failures'])
+        )
+    graph['binding_issues']=binding_issues(schema,graph)
+    cited={
+        evidence['source_id']
+        for kind in ('entities','object_facts','data_facts')
+        for item in graph[kind]
+        for evidence in item.get('evidence',[])
+    }
+    graph['build_request_keys']=keys
+    graph['chunking']={
+        'version':'v7',
+        'chunks':[
+            {
+                'chunk_id':chunk['chunk_id'],
+                'kind':chunk['kind'],
+                'char_count':chunk['char_count'],
+                'window':chunk['window'],
+                'request_key':key,
+            }
+            for chunk,key in zip(chunks,keys)
+        ],
+        'coverage':coverage,
+        'audit_status':chunk_audit['status'],
+        'coverage_complete':chunk_audit['coverage_complete'],
+        'merge_ledger_sha256':s.digest(ledger),
+    }
+    graph['construction_quality']={
+        'schema_expressivity_observations':graph.get('issues',[]),
+        'build_fidelity':{
+            'entity_count':len(graph['entities']),
+            'object_fact_count':len(graph['object_facts']),
+            'data_fact_count':len(graph['data_facts']),
+            'cited_source_count':len(cited),
+            'quarantined_count':len(graph.get('quarantined',[])),
+            'binding_issues':graph['binding_issues'],
+            'chunk_count':len(chunks),
+            'merge_conflict_count':len(ledger['conflicts']),
+            'chunk_audit_status':chunk_audit['status'],
+            'unmapped_row_count':len(chunk_audit['unmapped_rows']),
+            'unmapped_passage_count':len(chunk_audit['unmapped_passages']),
+        },
+        'interpretation':'Chunk coverage and merge provenance are mechanical diagnostics, not semantic completeness.',
+    }
+    key=s.digest({
+        'unit_key':unit_key,
+        'chunk_keys':keys,
+        'chunk_manifest':graph['chunking'],
+        'prompt_sha256':s.digest(chunk_prompt),
+    })
+    return graph,key,{
+        'request_key':unit_key,
+        'build_mode':'chunked_v7',
+        'chunking':graph['chunking'],
+        **context,
+    }

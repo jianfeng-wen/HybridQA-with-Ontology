@@ -129,9 +129,9 @@ def graph_adapter(schema, graph):
     return adapted
 
 
-def dispatch(operator, arguments, schema, graph):
+def dispatch(operator, arguments, schema, graph, already_enriched=False):
     from .graph_policy_v6 import enrich
-    graph=enrich(schema,graph)
+    if not already_enriched:graph=enrich(schema,graph)
     if operator not in PUBLIC:
         raise ValueError('Unknown OAK operator: '+str(operator))
     args = deepcopy(arguments)
@@ -247,9 +247,9 @@ class FunctionExecutionError(ValueError):
     partial_trace=[]
 
 
-def run_function(function, arguments, schema, graph, observed=None):
+def run_function(function, arguments, schema, graph, observed=None, already_enriched=False):
     from .graph_policy_v6 import enrich
-    graph=enrich(schema,graph)
+    if not already_enriched:graph=enrich(schema,graph)
     s = api()
     specs = {p['name']: p for p in function['parameters']}
     arguments=deepcopy(arguments)
@@ -374,7 +374,7 @@ def run_function(function, arguments, schema, graph, observed=None):
                 items = args['items']
                 value = [r['id'] for r in (items['entities'] if isinstance(items, dict) else items)]
             else:
-                value, support = dispatch(op, args, schema, graph)
+                value, support = dispatch(op, args, schema, graph, already_enriched=already_enriched)
                 if op=='aggregate_values' and args['request'].get('field'):
                     rows=args['items'].get('entities',[]) if isinstance(args['items'],dict) else args['items']
                     row_ids={r['id'] for r in rows if isinstance(r,dict) and 'id' in r}

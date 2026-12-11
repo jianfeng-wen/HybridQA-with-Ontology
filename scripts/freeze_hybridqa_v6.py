@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa import schema_policy_v6 as policy
+from fibo_hybridqa.freeze_gate_v7 import evaluate as evaluate_freeze_gate
 from fibo_hybridqa.reasoner_policy_v3 import reason
 from experiment_data_hybridqa_v1 import ROOT,load_inputs,read,sha
 import run_hybridqa_function_v6 as driver
@@ -24,6 +25,11 @@ def run(experiment):
     for source in sources.values():material.update(s.source_material(source))
     policy.check_schema(schema,material)
     s.patch_functions([],{'upsert':functions,'remove_ids':[],'tests':[],'rationale':'Final read-only contract check'},schema,material)
+    preflight_logical=reason(training/'schema_final.owl')
+    gate=evaluate_freeze_gate(training,logical_validation=preflight_logical)
+    s.save(experiment/'freeze_gate_v7.json',gate)
+    if not gate['formal_freeze_ready']:
+        raise ValueError('Formal freeze gate blocked: '+repr(gate['blocking_checks']))
     receipts={}
     for path in (training/'questions').glob('*/*/function_tests.json'):
         for test in read(path)['tests']:
@@ -36,14 +42,16 @@ def run(experiment):
         dst=frozen/name
         if dst.exists() and sha(src)!=sha(dst):raise ValueError('Existing frozen artifact differs: '+name)
         shutil.copy2(src,dst)
-    logical=reason(frozen/'schema.owl');s.save(frozen/'logical_validation.json',logical)
+    logical=preflight_logical;s.save(frozen/'logical_validation.json',logical)
     if logical['status']!='passed':raise ValueError('Final OWL not verified')
     manifest={'schema_sha256':sd,'functions_sha256':fd,'function_count':len(functions),
         'execution_receipts':{f['id']:receipts[(f['id'],s.digest(f))] for f in functions},
         'function_admission':'execution_only','runtime_review_sha256':sha(experiment/'runtime_review.json'),
         'data_cube_enabled':False,'implementation':driver.inference_protocol()}
     s.save(frozen/'manifest.json',manifest)
-    s.save(experiment/'freeze_readiness.json',{'status':'ready','schema_sha256':sd,'functions_sha256':fd,
+    s.save(experiment/'freeze_readiness.json',{'status':'ready','diagnostic_ready':gate['diagnostic_ready'],
+        'formal_freeze_ready':gate['formal_freeze_ready'],'freeze_gate_sha256':s.digest(gate),
+        'schema_sha256':sd,'functions_sha256':fd,
         'original_training_summary_freeze_ready':summary['freeze_ready'],'runtime_review':'reviewed',
         'logical_validation':'passed','execution_receipts_verified':True,
         'meaning':'Ready to execute frozen replay/test; does not assert answer correctness or graph completeness'})

@@ -1,0 +1,62 @@
+# Oak 对齐 v7
+
+v7 是可选启用、可回退的实现。v6 的 `BUILD_MODE=single` 和
+`FUNCTION_REGISTRY_MODE=v6` 仍可复现旧行为。
+
+## 分块构图
+
+```dotenv
+BUILD_MODE=chunked
+BUILD_CHUNK_ROWS=3
+BUILD_CHUNK_MAX_CHARS=8000
+BUILD_PASSAGE_MAX_CHARS=6000
+BUILD_CHUNK_OVERLAP=256
+```
+
+一次 source 只生成一次全局 unit catalog。表格按 header+数据行分块，元数据和
+linked passage 分别分块；长 passage 在句界附近切分并保留 overlap。每个块独立
+调用 Build，随后按实体 ID 和事实 ID 做确定性合并。
+
+`graph.json` 中新增：
+
+- `chunking`：块 ID、窗口、字符数、请求键和 source coverage；
+- `merge_ledger`：实体/事实来自哪些块，以及未静默覆盖的冲突；
+- `chunk_audit`：逐行的 entity/fact/issue/unmapped 状态，逐段引用状态，
+  chunk-local evidence 边界和 merge provenance 检查。
+
+`chunk_audit.coverage_complete=false` 表示有行或段落既未被引用，也没有明确
+记录 issue。这不会被包装成语义完整。
+
+## 函数目录
+
+默认 `FUNCTION_REGISTRY_MODE=current_graph`。每个新 Gt 都会用已有可重绑定测试
+重执行整个保留目录：
+
+- 不可执行函数仍保留为历史定义，不从目录删除；
+- Agent 只收到当前图执行成功的子集；
+- 每次执行保存定义哈希、参数重绑定记录、结果摘要和当前图哈希；
+- 该检查不使用 gold、EM 或 F1。
+
+最终 `function_registry_final.json` 只接受与最终函数定义哈希完全一致的最近一次
+成功执行凭据。
+
+## 冻结门禁
+
+`freeze_gate_v7.py` 分开输出：
+
+- `diagnostic_ready`：训练完成，可做错误分析；
+- `formal_freeze_ready`：还要求静态合同、当前图执行凭据、无 blocking
+  executor、chunk merge 审计、HermiT、round audit 和训练自身
+  `freeze_ready=true` 全部通过。
+
+冻结执行器只接受 `formal_freeze_ready=true`。诊断完整性不再被当作正式冻结。
+
+## 零模型预检
+
+```powershell
+D:\conda_envs\envs\fibo-hybridqa\python.exe scripts\probe_chunked_build_v7.py
+D:\conda_envs\envs\fibo-hybridqa\python.exe scripts\probe_function_registry_v7.py
+```
+
+第一条验证 35+15 的 cell/passage 覆盖与块大小；第二条在已保存训练图上重执行
+函数目录，不调用模型，也不使用 gold。

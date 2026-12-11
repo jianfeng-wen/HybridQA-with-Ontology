@@ -11,15 +11,17 @@ from experiment_data_hybridqa_v1 import ROOT,PREPARED,load_inputs,read,sha,score
 EXPERIMENT=ROOT/'outputs/hybridqa_football_35_15_v6'
 
 
-def answer_one(n,q,source,schema,functions,ps,output):
-    schema=deepcopy(schema);functions=deepcopy(functions);source=deepcopy(source)
+def answer_one(n,q,source,schema,functions,ps,output,probes=None):
+    schema=deepcopy(schema);functions=deepcopy(functions);source=deepcopy(source);probes=probes or []
     sd=s.digest(schema);fd=s.digest(functions);folder=output/'questions'/f'{n:03d}';cache=folder/'cache'
     client=ModelClient(role_environment('main'))
     try:
         try:
             graph,key,units=driver.build_graph(client,ps['build'],source,schema,cache)
             s.save(folder/'source_units.json',units)
-            trace=driver.run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=functions)
+            agent_functions,registry=driver.current_graph_catalog(client,functions,schema,graph,[],
+                folder,history=probes)
+            trace=driver.run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=agent_functions)
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
             graph={'entities':[],'object_facts':[],'data_facts':[],'issues':[str(exc)[:3000]],'quarantined':[]}
             trace={'events':[],'answer':None,'abstained':True,'support':[],'reason':'frozen_validation_failure','error':str(exc)[:3000]}
@@ -38,6 +40,8 @@ def run(stage,experiment,workers):
     schema=read(train/'schema_final.json');functions=read(train/'functions_final.json')
     sd=s.digest(schema);fd=s.digest(functions)
     if ready['schema_sha256']!=sd or ready['functions_sha256']!=fd:raise ValueError('Reviewed kernel changed')
+    if ready.get('formal_freeze_ready') is not True:
+        raise ValueError('Formal freeze gate is not ready; diagnostic evaluation is separate')
     protocol={**driver.inference_protocol(),'runner_sha256':sha(Path(__file__))}
     if stage=='infer':
         replay=read(experiment/'train_replay/summary.json');previous=read(experiment/'train_replay/manifest.json')
@@ -46,6 +50,7 @@ def run(stage,experiment,workers):
         if previous['schema_sha256']!=sd or previous['functions_sha256']!=fd:raise ValueError('S/F changed since replay')
     split='train' if stage=='replay' else 'test';output=experiment/('train_replay' if split=='train' else 'test')
     sources,questions,gold,metric=load_inputs(split)
+    probes=read(train/'probes.json')
     manifest={'schema_sha256':sd,'functions_sha256':fd,'test_time_updates':False,'split':split,
         'scope':'final-schema train35 rebuild replay' if split=='train' else 'previously evaluated HybridQA dev15, same-split comparison',
         'model_roles':model_roles(),'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),
@@ -73,10 +78,10 @@ def run(stage,experiment,workers):
     if workers==1:
         # A transport failure stops before submitting later questions. Resume
         # reuses successful checkpoints instead of creating unscored API work.
-        for n,q in todo:collect(n,q,answer_one(n,q,sources[q['context_id']],schema,functions,driver.prompts(),output))
+        for n,q in todo:collect(n,q,answer_one(n,q,sources[q['context_id']],schema,functions,driver.prompts(),output,probes))
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            pending={pool.submit(answer_one,n,q,sources[q['context_id']],schema,functions,driver.prompts(),output):(n,q) for n,q in todo}
+            pending={pool.submit(answer_one,n,q,sources[q['context_id']],schema,functions,driver.prompts(),output,probes):(n,q) for n,q in todo}
             for future in as_completed(pending):
                 n,q=pending[future];collect(n,q,future.result())
     if sd!=s.digest(schema) or fd!=s.digest(functions):raise RuntimeError('Parent kernel mutated')
