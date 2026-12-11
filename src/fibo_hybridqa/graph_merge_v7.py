@@ -23,13 +23,22 @@ def _add_chunk(item, chunk_id):
         item["chunk_ids"].append(chunk_id)
 
 
-def _merge_source_identities(graph, source, ledger, schema=None):
+def _merge_source_identities(
+    graph,
+    source,
+    ledger,
+    schema=None,
+    verifier=None,
+    max_verifications=16,
+):
     resolution = resolve_entities(
         graph["entities"],
         graph["data_facts"],
         graph["object_facts"],
         source,
         schema or {"classes": []},
+        verifier=verifier,
+        max_verifications=max_verifications,
     )
     by_id = {entity["id"]: entity for entity in graph["entities"]}
     aliases = {}
@@ -356,7 +365,14 @@ def _short_country_quote(text, country):
     return text[left:right].strip()[:320]
 
 
-def merge_chunk_graphs(chunk_graphs, chunk_ids=None, source=None, schema=None):
+def merge_chunk_graphs(
+    chunk_graphs,
+    chunk_ids=None,
+    source=None,
+    schema=None,
+    verifier=None,
+    max_verifications=16,
+):
     if not chunk_graphs:
         raise ValueError("At least one chunk graph is required")
     chunk_ids = chunk_ids or ["chunk-" + str(i) for i in range(len(chunk_graphs))]
@@ -454,5 +470,12 @@ def merge_chunk_graphs(chunk_graphs, chunk_ids=None, source=None, schema=None):
         "conflicts": conflicts,
     }
     if source is not None:
-        ledger = _merge_source_identities(graph, source, ledger, schema=schema)
+        ledger = _merge_source_identities(
+            graph,
+            source,
+            ledger,
+            schema=schema,
+            verifier=verifier,
+            max_verifications=max_verifications,
+        )
     return graph, ledger

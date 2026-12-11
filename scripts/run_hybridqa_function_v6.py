@@ -42,13 +42,14 @@ def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in
 
 
 def inference_protocol():
-    names=['candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','function_registry_v7.py','entity_resolution_v7.py','source_chunk_v7.py','graph_merge_v7.py','chunk_build_v7.py','chunk_audit_v7.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
+    names=['candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','function_registry_v7.py','entity_resolution_v7.py','entity_pair_verifier_v7.py','source_chunk_v7.py','graph_merge_v7.py','chunk_build_v7.py','chunk_audit_v7.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
     return {'data_cube_enabled':False,'code_sha256':{str(f.relative_to(ROOT)):sha(f) for f in paths},
             'prompts':{**{n:sha(PROMPTS/f'{n}.md') for n in ('build','units','agent')},
-                'build_chunk_v7':sha(ROOT/'prompts/function_pipeline_hybridqa_v7/build_chunk.md')}}
+                'build_chunk_v7':sha(ROOT/'prompts/function_pipeline_hybridqa_v7/build_chunk.md'),
+                'entity_pair_verifier_v7':sha(ROOT/'prompts/function_pipeline_hybridqa_v7/entity_pair_verifier.md')}}
 
 
 def check_function_proposal(previous,proposal,schema,material):

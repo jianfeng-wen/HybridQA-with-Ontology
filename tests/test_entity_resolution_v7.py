@@ -154,9 +154,11 @@ def test_optional_pair_verifier_can_promote_ambiguous_similarity():
         [],
         {"table": {"cells": [{"id": "x"}, {"id": "y"}]}, "paragraphs": []},
         schema(),
-        verifier=lambda features: {
+        verifier=lambda pair: {
             "decision": "same",
+            "confidence": 0.9,
             "reason": "context verifier confirms the alias",
+            "evidence_refs": ["x", "y"],
         },
     )
     assert report["clusters"] == [["a", "b"]]

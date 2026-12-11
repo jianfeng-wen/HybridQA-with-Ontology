@@ -44,17 +44,49 @@ blocking 索引，避免无界 O(n²)。
 `unknown` 候选不删除、不物理合并，作为后续 LLM pairwise verifier 或人工审核
 输入。
 
-## 可选验证器
+## Pairwise LLM 验证器
 
-`resolve_entities(..., verifier=callback)` 预留了 OLaLa 式二元验证接口。
-验证器接收候选特征并返回 `same/different/unknown`。当前主流程尚未默认调用
-LLM 验证器，避免把模型分数直接当成同一实体证明。
+`entity_pair_verifier_v7.py` 实现了 OLaLa 式二元验证接口。规则层只把
+`unknown` 候选送入模型，强 URI、primary key 和冲突决策不会调用 LLM。
+
+默认配置：
+
+```dotenv
+ENTITY_PAIRWISE_MODE=on
+ENTITY_PAIRWISE_THRESHOLD=0.85
+ENTITY_PAIRWISE_MAX_CANDIDATES=16
+ENTITY_PAIRWISE_MAX_TOKENS=1200
+```
+
+每次验证只接收：
+
+- 两个候选的 class、标签、别名、wiki URI、primary key 和 evidence；
+- 相关 data/object facts；
+- 共享邻居；
+- 规则特征和冲突信号。
+
+不接收问题、标准答案、EM/F1 或完整原始上下文。输出固定为：
+
+```json
+{
+  "decision": "same",
+  "confidence": 0.93,
+  "reason": "Same URI and compatible career context.",
+  "evidence_refs": ["cell:8:0", "passage:a5f6"]
+}
+```
+
+验证器会拒绝模型编造的 evidence source_id；`same/different` 必须至少引用一条
+真实 pair evidence。低于置信度阈值的 `same/different` 会降级为 `unknown`。
+每次调用使用独立缓存和请求键，并写入 `entity_resolution.verifier_receipts`。
+
+当 unknown 候选超过预算时，按别名、标签相似度、缩写和共享邻居排序，只验证
+前 N 个，其余明确记录为 `verification_budget_exhausted`。
 
 ## 当前边界
 
 - 尚未解析 wiki redirect 到最终 URI；
 - 尚未接入 Wikidata QID 或通用外部实体库；
-- 尚未默认启用 LLM pairwise/listwise 验证；
 - 尚未学习别名和阈值；
 - `unknown` 目前只记录，不进入主动学习队列。
 

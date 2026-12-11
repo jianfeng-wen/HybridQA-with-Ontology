@@ -167,7 +167,7 @@ def _pair_features(left, right, data_facts, object_facts, uri_map, schema):
     }
 
 
-def _decide(features, verifier=None):
+def _decide(features):
     if features["conflicting_primary_key"]:
         return "different", "conflicting primary keys"
     if features["context_conflicts"]:
@@ -178,11 +178,6 @@ def _decide(features, verifier=None):
         return "same", "same class and exact wiki URI"
     if features["same_primary_key"]:
         return "same", "same class and exact declared primary key"
-    if verifier is not None:
-        checked = verifier(features)
-        decision = checked.get("decision")
-        if decision in ("same", "different", "unknown"):
-            return decision, checked.get("reason", "external verifier")
     if features["aliases_overlap"] and features["shared_neighbor_count"]:
         return "unknown", "shared alias and graph context require verification"
     if features["label_similarity"] >= 0.92:
@@ -190,6 +185,68 @@ def _decide(features, verifier=None):
     if features["acronym_match"] and features["shared_neighbor_count"]:
         return "unknown", "acronym and shared graph context require verification"
     return "different", "insufficient evidence for identity"
+
+
+def _pair_context(left, right, features, data_facts, object_facts, uri_map, schema):
+    entity_ids = {left["id"], right["id"]}
+    entities = {left["id"]: left, right["id"]: right}
+    facts = [
+        fact
+        for fact in data_facts
+        if fact.get("subject") in entity_ids
+    ][:20]
+    relations = [
+        fact
+        for fact in object_facts
+        if fact.get("subject") in entity_ids or fact.get("object") in entity_ids
+    ][:20]
+    labels = {
+        entity_id: entity.get("label", "")
+        for entity_id, entity in entities.items()
+    }
+    neighbor_labels = {
+        value: (labels.get(value) or "")
+        for fact in relations
+        for value in (fact.get("subject"), fact.get("object"))
+        if value not in entity_ids
+    }
+    for value in list(neighbor_labels):
+        if not neighbor_labels[value]:
+            neighbor_labels[value] = value
+    return {
+        "class_id": left["class_id"],
+        "left": {
+            "id": left["id"],
+            "label": left.get("label"),
+            "aliases": sorted(_alias_values(left, data_facts)),
+            "wiki_uris": sorted(_entity_uris(left, uri_map)),
+            "primary_key": _entity_keys(left, data_facts, schema)[1],
+            "evidence": deepcopy(left.get("evidence", []))[:12],
+        },
+        "right": {
+            "id": right["id"],
+            "label": right.get("label"),
+            "aliases": sorted(_alias_values(right, data_facts)),
+            "wiki_uris": sorted(_entity_uris(right, uri_map)),
+            "primary_key": _entity_keys(right, data_facts, schema)[1],
+            "evidence": deepcopy(right.get("evidence", []))[:12],
+        },
+        "features": deepcopy(features),
+        "data_facts": deepcopy(facts),
+        "object_facts": deepcopy(relations),
+        "neighbor_labels": neighbor_labels,
+    }
+
+
+def _verification_priority(row):
+    features = row["features"]
+    return (
+        features["neighbor_jaccard"] * 4
+        + features["label_similarity"] * 3
+        + (2 if features["aliases_overlap"] else 0)
+        + (1 if features["acronym_match"] else 0)
+        + min(features["shared_neighbor_count"], 10) / 10
+    )
 
 
 def _candidate_pairs(
@@ -262,6 +319,7 @@ def resolve_entities(
     verifier=None,
     fuzzy_threshold=0.92,
     max_candidates=32,
+    max_verifications=16,
 ):
     """Return conservative merge clusters plus auditable unresolved candidates."""
     uri_map = source_uri_map(source)
@@ -271,7 +329,6 @@ def resolve_entities(
         entities, uri_map, data_facts, schema, fuzzy_threshold, max_candidates
     )
     candidates = []
-    accepted = []
     for left_id, right_id in pair_ids:
         left, right = by_id[left_id], by_id[right_id]
         if left["class_id"] != right["class_id"]:
@@ -279,7 +336,7 @@ def resolve_entities(
         features = _pair_features(
             left, right, data_facts, object_facts, uri_map, schema
         )
-        decision, reason = _decide(features, verifier)
+        decision, reason = _decide(features)
         row = {
             "left_id": left_id,
             "right_id": right_id,
@@ -289,10 +346,77 @@ def resolve_entities(
             "decision": decision,
             "reason": reason,
             "features": features,
+            "verification": None,
+            "verification_status": (
+                "eligible_for_verifier" if decision == "unknown" else "rule_resolved"
+            ),
+            "pair_context": _pair_context(
+                left,
+                right,
+                features,
+                data_facts,
+                object_facts,
+                uri_map,
+                schema,
+            ),
         }
         candidates.append(row)
-        if decision == "same":
-            accepted.append(row)
+
+    if verifier is not None:
+        threshold = float(getattr(verifier, "min_confidence", 0.85))
+        eligible = sorted(
+            [
+                row
+                for row in candidates
+                if row["verification_status"] == "eligible_for_verifier"
+            ],
+            key=_verification_priority,
+            reverse=True,
+        )
+        for index, row in enumerate(eligible):
+            if index >= max_verifications:
+                row["verification_status"] = "verification_budget_exhausted"
+                continue
+            try:
+                checked = verifier(row["pair_context"])
+            except (ValueError, KeyError, TypeError) as exc:
+                row["verification"] = {
+                    "decision": "unknown",
+                    "confidence": 0.0,
+                    "reason": "pair verifier failed: " + str(exc)[:500],
+                    "evidence_refs": [],
+                }
+                row["verification_status"] = "verifier_failed"
+                continue
+            row["verification"] = checked
+            decision = checked.get("decision", "unknown")
+            confidence = float(checked.get("confidence", 0) or 0)
+            if decision == "same" and confidence >= threshold:
+                row["decision"] = "same"
+                row["reason"] = checked.get(
+                    "reason", "pairwise LLM confirms identity"
+                )
+                row["verification_status"] = "verified_same"
+            elif decision == "different" and confidence >= threshold:
+                row["decision"] = "different"
+                row["reason"] = checked.get(
+                    "reason", "pairwise LLM rejects identity"
+                )
+                row["verification_status"] = "verified_different"
+            else:
+                row["decision"] = "unknown"
+                row["reason"] = checked.get(
+                    "reason", "pairwise LLM leaves identity unresolved"
+                )
+                row["verification_status"] = "verified_unknown"
+    else:
+        for row in candidates:
+            if row["verification_status"] == "eligible_for_verifier":
+                row["verification_status"] = "verification_not_requested"
+
+    for row in candidates:
+        row.pop("pair_context", None)
+    accepted = [row for row in candidates if row["decision"] == "same"]
 
     parent = {entity["id"]: entity["id"] for entity in entities}
     cluster_uris = {
@@ -362,6 +486,14 @@ def resolve_entities(
             "rejected_pairs": sum(
                 row["decision"] == "different" for row in candidates
             ),
+            "pairwise_verified": sum(
+                row["verification_status"].startswith("verified_")
+                for row in candidates
+            ),
+            "verification_skipped_budget": sum(
+                row["verification_status"] == "verification_budget_exhausted"
+                for row in candidates
+            ),
         },
         "policy": {
             "automatic_merge_requires": [
@@ -370,5 +502,6 @@ def resolve_entities(
             ],
             "lexical_similarity_alone_merges": False,
             "unresolved_candidates_are_retained": True,
+            "pairwise_llm_scope": "unknown candidates only",
         },
     }

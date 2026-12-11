@@ -3,6 +3,7 @@ from pathlib import Path
 
 from . import sequential_schema_v4 as s
 from .chunk_audit_v7 import audit_chunked_graph
+from .entity_pair_verifier_v7 import PairwiseLLMVerifier
 from .graph_bindings_v4 import binding_issues
 from .graph_merge_v7 import (
     materialize_primary_key_labels,
@@ -25,6 +26,26 @@ def _size(client, name, default, minimum=1):
     return value
 
 
+def _pairwise_config(client):
+    mode = str(client.env.get("ENTITY_PAIRWISE_MODE", "on")).strip().lower()
+    enabled = mode not in ("off", "disabled", "0", "false", "none")
+    threshold = float(client.env.get("ENTITY_PAIRWISE_THRESHOLD", "0.85"))
+    maximum = int(client.env.get("ENTITY_PAIRWISE_MAX_CANDIDATES", "16"))
+    max_tokens = int(client.env.get("ENTITY_PAIRWISE_MAX_TOKENS", "1200"))
+    if not 0 <= threshold <= 1:
+        raise ValueError("ENTITY_PAIRWISE_THRESHOLD must be in [0, 1]")
+    if maximum < 0:
+        raise ValueError("ENTITY_PAIRWISE_MAX_CANDIDATES must be >= 0")
+    if not 1 <= max_tokens <= 6000:
+        raise ValueError("ENTITY_PAIRWISE_MAX_TOKENS must be between 1 and 6000")
+    return {
+        "enabled": enabled and maximum > 0,
+        "threshold": threshold,
+        "max_candidates": maximum,
+        "max_tokens": max_tokens,
+    }
+
+
 def build_chunked_graph(client,prompt,source,schema,cache):
     root=Path(__file__).resolve().parents[2]
     chunk_prompt=(root/'prompts/function_pipeline_hybridqa_v7/build_chunk.md').read_text(
@@ -36,6 +57,7 @@ def build_chunked_graph(client,prompt,source,schema,cache):
     overlap=_size(client,'BUILD_CHUNK_OVERLAP',256,0)
     if overlap >= passage_chars:
         raise ValueError("BUILD_CHUNK_OVERLAP must be smaller than BUILD_PASSAGE_MAX_CHARS")
+    pairwise=_pairwise_config(client)
 
     context,unit_key=build_units(client,source,cache)
     cells={cell['alias']:cell for cell in unit_inputs(source)}
@@ -79,9 +101,23 @@ def build_chunked_graph(client,prompt,source,schema,cache):
         graphs.append(current)
         keys.append(key)
 
+    verifier=None
+    pair_prompt=""
+    if pairwise["enabled"] and pairwise["max_candidates"] > 0:
+        pair_prompt=(root/'prompts/function_pipeline_hybridqa_v7/entity_pair_verifier.md').read_text(
+            encoding='utf-8'
+        )
+        verifier=PairwiseLLMVerifier(
+            client,cache,pair_prompt,
+            min_confidence=pairwise["threshold"],
+            max_output_tokens=pairwise["max_tokens"],
+        )
     graph,ledger=merge_chunk_graphs(
-        graphs,[chunk['chunk_id'] for chunk in chunks],source=source,schema=schema
+        graphs,[chunk['chunk_id'] for chunk in chunks],source=source,schema=schema,
+        verifier=verifier,max_verifications=pairwise["max_candidates"],
     )
+    if verifier is not None:
+        graph['entity_resolution']['verifier_receipts']=verifier.receipts
     ledger=materialize_primary_key_labels(graph,schema,source,ledger)
     ledger=materialize_unique_country_from_evidence(graph,schema,source,ledger)
     chunk_audit=audit_chunked_graph(source,chunks,graphs,graph,ledger,keys)
@@ -115,6 +151,10 @@ def build_chunked_graph(client,prompt,source,schema,cache):
         'audit_status':chunk_audit['status'],
         'coverage_complete':chunk_audit['coverage_complete'],
         'merge_ledger_sha256':s.digest(ledger),
+        'entity_pairwise':{
+            **pairwise,
+            'prompt_sha256':s.digest(pair_prompt) if pair_prompt else None,
+        },
     }
     graph['construction_quality']={
         'schema_expressivity_observations':graph.get('issues',[]),
@@ -130,6 +170,9 @@ def build_chunked_graph(client,prompt,source,schema,cache):
             'chunk_audit_status':chunk_audit['status'],
             'unmapped_row_count':len(chunk_audit['unmapped_rows']),
             'unmapped_passage_count':len(chunk_audit['unmapped_passages']),
+            'entity_pairwise_verified':(
+                graph.get('entity_resolution',{}).get('stats',{}).get('pairwise_verified',0)
+            ),
         },
         'interpretation':'Chunk coverage and merge provenance are mechanical diagnostics, not semantic completeness.',
     }
@@ -138,6 +181,7 @@ def build_chunked_graph(client,prompt,source,schema,cache):
         'chunk_keys':keys,
         'chunk_manifest':graph['chunking'],
         'prompt_sha256':s.digest(chunk_prompt),
+        'entity_resolution_sha256':s.digest(graph.get('entity_resolution',{})),
     })
     return graph,key,{
         'request_key':unit_key,
