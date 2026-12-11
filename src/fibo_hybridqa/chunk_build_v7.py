@@ -80,7 +80,7 @@ def build_chunked_graph(client,prompt,source,schema,cache):
         keys.append(key)
 
     graph,ledger=merge_chunk_graphs(
-        graphs,[chunk['chunk_id'] for chunk in chunks],source=source
+        graphs,[chunk['chunk_id'] for chunk in chunks],source=source,schema=schema
     )
     ledger=materialize_primary_key_labels(graph,schema,source,ledger)
     ledger=materialize_unique_country_from_evidence(graph,schema,source,ledger)

@@ -35,6 +35,11 @@ linked passage 分别分块；长 passage 在句界附近切分并保留 overlap
 - 声明了 country 类数据属性时，仅从与实体相关且唯一出现国家的原文中物化
   country fact。
 
+实体候选生成和合并决策在 `entity_resolution_v7.py` 中独立完成。只有同
+class 且同 wiki URI、或同 class 且同 Schema primary key 的候选会自动合并；
+词面相似、别名重叠、缩写和共享关系邻居只输出 `unknown` 候选，不直接改变图。
+详见 `docs/entity_resolution_v7_zh.md`。
+
 v7 chunk validator 会显式拒绝 object property 被写成 data fact，或 data
 property 被写成 object fact，并把应使用的目标 class/relation 反馈给模型重试。
 

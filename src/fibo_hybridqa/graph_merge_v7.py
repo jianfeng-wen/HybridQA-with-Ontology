@@ -4,6 +4,7 @@ import re
 
 import pycountry
 from . import sequential_schema_v4 as s
+from .entity_resolution_v7 import resolve_entities
 from .graph_bindings_v4 import identity_rule
 from .graph_identity_v6 import canonicalize_fact_ids
 from .matching_policy_v6 import canonical_text
@@ -22,46 +23,18 @@ def _add_chunk(item, chunk_id):
         item["chunk_ids"].append(chunk_id)
 
 
-def _source_uris(source):
-    uris = {}
-    for cell in source["table"]["cells"]:
-        links = {
-            str(link).strip()
-            for link in cell.get("links", [])
-            if str(link).strip()
-        }
-        if links:
-            uris[cell["id"]] = links
-    for paragraph in source["paragraphs"]:
-        link = paragraph.get("wiki_id") or paragraph.get("source_uid")
-        if isinstance(link, str) and link.startswith("/wiki/"):
-            uris[paragraph["id"]] = {link}
-    return uris
-
-
-def _merge_source_identities(graph, source, ledger):
-    source_uris = _source_uris(source)
+def _merge_source_identities(graph, source, ledger, schema=None):
+    resolution = resolve_entities(
+        graph["entities"],
+        graph["data_facts"],
+        graph["object_facts"],
+        source,
+        schema or {"classes": []},
+    )
     by_id = {entity["id"]: entity for entity in graph["entities"]}
-    grouped = {}
-    for entity in graph["entities"]:
-        entity_uris = set()
-        for evidence in entity.get("evidence", []):
-            entity_uris.update(source_uris.get(evidence.get("source_id"), set()))
-        if not entity_uris:
-            continue
-        key = (
-            entity["class_id"],
-            canonical_text(entity.get("label", "")),
-            tuple(sorted(entity_uris)),
-        )
-        grouped.setdefault(key, []).append(entity["id"])
-
     aliases = {}
     merges = []
-    for (class_id, label, entity_uris), entity_ids in grouped.items():
-        if len(entity_ids) < 2:
-            continue
-        entity_ids = sorted(entity_ids)
+    for entity_ids in resolution["clusters"]:
         retained_id = entity_ids[0]
         retained = by_id[retained_id]
         evidence = {
@@ -76,12 +49,23 @@ def _merge_source_identities(graph, source, ledger):
                 for chunk_id in by_id[entity_id].get("chunk_ids", [])
             )
         )
+        label_variants = sorted(
+            {
+                by_id[entity_id].get("label", "")
+                for entity_id in entity_ids
+                if by_id[entity_id].get("label", "") != retained.get("label", "")
+            }
+        )
         retained["evidence"] = list(evidence.values())
         retained["chunk_ids"] = chunks
         retained["aliases"] = sorted(
             set(retained.get("aliases", []))
             | {entity_id for entity_id in entity_ids if entity_id != retained_id}
         )
+        if label_variants:
+            retained["label_variants"] = sorted(
+                set(retained.get("label_variants", [])) | set(label_variants)
+            )
         for entity_id in entity_ids:
             if entity_id != retained_id:
                 aliases[entity_id] = retained_id
@@ -89,13 +73,20 @@ def _merge_source_identities(graph, source, ledger):
             {
                 "retained_id": retained_id,
                 "merged_ids": entity_ids,
-                "class_id": class_id,
-                "label": label,
-                "source_uris": list(entity_uris),
-                "basis": "same class, normalized label, and wiki source URI",
+                "class_id": retained["class_id"],
+                "retained_label": retained.get("label"),
+                "label_variants": label_variants,
+                "basis": "entity-resolution-v7 auto merge",
             }
         )
     if not aliases:
+        graph["entity_resolution"] = resolution
+        ledger["entity_resolution"] = {
+            "version": resolution["version"],
+            "stats": resolution["stats"],
+            "sha256": s.digest(resolution),
+            "clusters": [],
+        }
         return ledger
 
     graph["entities"] = [
@@ -118,6 +109,13 @@ def _merge_source_identities(graph, source, ledger):
     }
     ledger["entity_aliases"] = aliases
     ledger["identity_merges"] = merges
+    ledger["entity_resolution"] = {
+        "version": resolution["version"],
+        "stats": resolution["stats"],
+        "sha256": s.digest(resolution),
+        "clusters": resolution["clusters"],
+    }
+    graph["entity_resolution"] = resolution
     graph.setdefault("identity_normalization", []).append(
         {
             "kind": "cross_chunk_identity_merge",
@@ -358,7 +356,7 @@ def _short_country_quote(text, country):
     return text[left:right].strip()[:320]
 
 
-def merge_chunk_graphs(chunk_graphs, chunk_ids=None, source=None):
+def merge_chunk_graphs(chunk_graphs, chunk_ids=None, source=None, schema=None):
     if not chunk_graphs:
         raise ValueError("At least one chunk graph is required")
     chunk_ids = chunk_ids or ["chunk-" + str(i) for i in range(len(chunk_graphs))]
@@ -456,5 +454,5 @@ def merge_chunk_graphs(chunk_graphs, chunk_ids=None, source=None):
         "conflicts": conflicts,
     }
     if source is not None:
-        ledger = _merge_source_identities(graph, source, ledger)
+        ledger = _merge_source_identities(graph, source, ledger, schema=schema)
     return graph, ledger

@@ -61,6 +61,7 @@ def _merge_audit(training):
             continue
         chunk_audit = graph.get("chunk_audit") or {}
         merge_ledger = graph.get("merge_ledger") or {}
+        entity_resolution = graph.get("entity_resolution") or {}
         conflicts = merge_ledger.get("conflicts", [])
         observed_issue = set(graph.get("issues", []))
         unexplained = []
@@ -83,6 +84,12 @@ def _merge_audit(training):
                 "hard_failures": chunk_audit.get("hard_failures", []),
                 "conflict_count": len(conflicts),
                 "unexplained_conflicts": unexplained,
+                "entity_resolution": {
+                    "stats": entity_resolution.get("stats"),
+                    "rejected_unions": entity_resolution.get(
+                        "rejected_unions", []
+                    ),
+                },
             }
         )
     failed = [
@@ -90,6 +97,7 @@ def _merge_audit(training):
         for row in rows
         if row["hard_failures"]
         or row["unexplained_conflicts"]
+        or row["entity_resolution"]["rejected_unions"]
         or row.get("coverage_complete") is False
     ]
     return {
