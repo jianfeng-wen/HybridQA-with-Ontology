@@ -74,6 +74,12 @@ def test_build_mode_dispatch_preserves_single_as_default(monkeypatch):
     assert calls == ["single"]
 
 
+def test_pairwise_entity_verifier_is_off_by_default():
+    client = type("C", (), {"env": {}})()
+    config = chunk_build_v7._pairwise_config(client)
+    assert config["enabled"] is False
+
+
 def test_expand_graph_accepts_full_source_binding_for_metadata_chunk():
     src = source()
     chunk_source = {

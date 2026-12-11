@@ -143,11 +143,24 @@ def run(
     allow_engineering_update=False,
     recompute=None,
     agent_cache_tag=None,
+    pairwise_mode=None,
+    pairwise_threshold=None,
+    pairwise_max_candidates=None,
+    allow_seeded_cache=False,
 ):
     output = Path(output)
     training = Path(training)
     existing = output.exists() and any(output.iterdir())
-    if existing and not (output / "pilot_manifest.json").exists():
+    seeded_cache_only = existing and all(
+        "cache" in path.relative_to(output).parts
+        for path in output.rglob("*")
+        if path.is_file()
+    )
+    if (
+        existing
+        and not (output / "pilot_manifest.json").exists()
+        and not (allow_seeded_cache and seeded_cache_only)
+    ):
         raise ValueError("Pilot output directory is not empty: " + str(output))
     output.mkdir(parents=True, exist_ok=True)
     sources, questions, gold, metric = load_inputs("train")
@@ -156,6 +169,15 @@ def run(
     prompts = driver.prompts()
     probes = probe_history(training)
     recompute = set(recompute or [])
+    pairwise_overrides = {
+        key: value
+        for key, value in {
+            "ENTITY_PAIRWISE_MODE": pairwise_mode,
+            "ENTITY_PAIRWISE_THRESHOLD": pairwise_threshold,
+            "ENTITY_PAIRWISE_MAX_CANDIDATES": pairwise_max_candidates,
+        }.items()
+        if value is not None
+    }
     protocol = {
         "version": "chunked-build-diagnostic-pilot-v7",
         "mode": "diagnostic_only",
@@ -167,6 +189,8 @@ def run(
         "functions_sha256": s.digest(functions),
         "recompute": sorted(recompute),
         "agent_cache_tag": agent_cache_tag,
+        "pairwise_overrides": pairwise_overrides,
+        "allow_seeded_cache": allow_seeded_cache,
         "model_roles": model_roles(),
         "implementation": driver.inference_protocol(),
         "selection_manifest_sha256": sha(
@@ -180,7 +204,13 @@ def run(
     if manifest_path.exists():
         existing_protocol = read(manifest_path)
         if existing_protocol != protocol:
-            ignored = {"implementation", "recompute", "agent_cache_tag"}
+            ignored = {
+                "implementation",
+                "recompute",
+                "agent_cache_tag",
+                "pairwise_overrides",
+                "allow_seeded_cache",
+            }
             old_settings = {
                 key: value
                 for key, value in existing_protocol.items()
@@ -194,12 +224,13 @@ def run(
             revision = output / "implementation_revisions"
             revision.mkdir(exist_ok=True)
             s.save(revision / (s.digest(existing_protocol) + ".json"), existing_protocol)
-    elif existing:
+    elif existing and not (allow_seeded_cache and seeded_cache_only):
         raise ValueError("Pilot output directory is not empty: " + str(output))
     s.save(manifest_path, protocol)
     env = role_environment("main")
     env["BUILD_MODE"] = "chunked"
     env["FUNCTION_REGISTRY_MODE"] = "current_graph"
+    env.update(pairwise_overrides)
     client = ModelClient(env)
     rows = []
     try:
@@ -275,6 +306,10 @@ def main():
     parser.add_argument("--resume-engineering-fix", action="store_true")
     parser.add_argument("--recompute", type=int, nargs="+", default=[])
     parser.add_argument("--agent-cache-tag")
+    parser.add_argument("--pairwise-mode", choices=["on", "off"])
+    parser.add_argument("--pairwise-threshold", type=float)
+    parser.add_argument("--pairwise-max-candidates", type=int)
+    parser.add_argument("--allow-seeded-cache", action="store_true")
     args = parser.parse_args()
     if len(set(args.indices)) != len(args.indices) or any(
         index < 1 or index > 35 for index in args.indices
@@ -287,6 +322,10 @@ def main():
         allow_engineering_update=args.resume_engineering_fix,
         recompute=args.recompute,
         agent_cache_tag=args.agent_cache_tag,
+        pairwise_mode=args.pairwise_mode,
+        pairwise_threshold=args.pairwise_threshold,
+        pairwise_max_candidates=args.pairwise_max_candidates,
+        allow_seeded_cache=args.allow_seeded_cache,
     )
 
 

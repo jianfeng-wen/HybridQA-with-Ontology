@@ -3,6 +3,7 @@ from collections import defaultdict
 from copy import deepcopy
 import re
 import unicodedata
+from urllib.parse import unquote
 
 from rapidfuzz import fuzz
 
@@ -44,11 +45,40 @@ def _acronym(value):
     return "".join(word[0] for word in words if word)
 
 
+def _identity_label(value):
+    tokens = [
+        token
+        for token in _base_label(value).split()
+        if token not in {"fc", "afc", "sc", "club", "football", "sports"}
+    ]
+    return " ".join(tokens)
+
+
+def _uri_label(uri):
+    return unquote(str(uri).rsplit("/", 1)[-1]).replace("_", " ")
+
+
 def _entity_uris(entity, uri_map):
-    result = set()
+    candidates = set()
     for evidence in entity.get("evidence", []):
-        result.update(uri_map.get(evidence.get("source_id"), set()))
-    return result
+        candidates.update(uri_map.get(evidence.get("source_id"), set()))
+    if not candidates:
+        return set()
+    exact = {
+        uri
+        for uri in candidates
+        if _base_label(_uri_label(uri)) == _base_label(entity.get("label", ""))
+    }
+    if exact:
+        return exact
+    semantic = {
+        uri
+        for uri in candidates
+        if _identity_label(_uri_label(uri))
+        and _identity_label(_uri_label(uri))
+        == _identity_label(entity.get("label", ""))
+    }
+    return semantic if len(semantic) == 1 else set()
 
 
 def _entity_keys(entity, data_facts, schema):

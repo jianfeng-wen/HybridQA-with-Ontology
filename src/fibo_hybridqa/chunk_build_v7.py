@@ -27,7 +27,7 @@ def _size(client, name, default, minimum=1):
 
 
 def _pairwise_config(client):
-    mode = str(client.env.get("ENTITY_PAIRWISE_MODE", "on")).strip().lower()
+    mode = str(client.env.get("ENTITY_PAIRWISE_MODE", "off")).strip().lower()
     enabled = mode not in ("off", "disabled", "0", "false", "none")
     threshold = float(client.env.get("ENTITY_PAIRWISE_THRESHOLD", "0.85"))
     maximum = int(client.env.get("ENTITY_PAIRWISE_MAX_CANDIDATES", "16"))

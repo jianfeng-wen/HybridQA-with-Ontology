@@ -52,7 +52,7 @@ blocking 索引，避免无界 O(n²)。
 默认配置：
 
 ```dotenv
-ENTITY_PAIRWISE_MODE=on
+ENTITY_PAIRWISE_MODE=off
 ENTITY_PAIRWISE_THRESHOLD=0.85
 ENTITY_PAIRWISE_MAX_CANDIDATES=16
 ENTITY_PAIRWISE_MAX_TOKENS=1200
@@ -82,6 +82,10 @@ ENTITY_PAIRWISE_MAX_TOKENS=1200
 
 当 unknown 候选超过预算时，按别名、标签相似度、缩写和共享邻居排序，只验证
 前 N 个，其余明确记录为 `verification_budget_exhausted`。
+
+三题消融中，pairwise `on/off` 都是 `2/3 EM`、`F1 93.33%`，没有产生答题
+收益；开启后减少少量重复实体和 binding issues，但每题增加最多 4 次模型调用。
+因此默认关闭。需要实体清理诊断时显式设置 `ENTITY_PAIRWISE_MODE=on`。
 
 ## 当前边界
 
