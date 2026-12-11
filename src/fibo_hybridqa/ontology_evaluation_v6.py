@@ -7,6 +7,7 @@ from .judge_v4 import Diagnosis, validate_diagnosis, execution_index
 from .graph_bindings_v4 import binding_issues
 from .matching_policy_v6 import catalog
 from .function_semantic_audit_v6 import audit, graph_value_observations
+from .grounding_patterns_v6 import summarize_grounding
 
 
 class Suggestion(s.Strict):
@@ -219,6 +220,7 @@ def apply_evidence_obligations(diagnosis, evidence_review):
 def review(client, prompt, source, question, reference, schema, record, requirements,
            coverage, material, cache, folder):
     semantic_audit = audit(record.get('function_candidates', record['functions']), record['tests'])
+    grounding_summary=summarize_grounding(semantic_audit)
     from .relation_scope_v6 import qualifier_collisions
     obligations=qualifier_collisions(schema,record['graph'],record.get('function_candidates',record['functions']))
     value_audit = graph_value_observations(record['graph'])
@@ -236,7 +238,8 @@ def review(client, prompt, source, question, reference, schema, record, requirem
                      agent_trace=record['trace'], binding_issues=binding_issues(schema, record['graph']),
                      constraint_issues=record['graph'].get('constraint_issues', []),
                      function_tests=record['tests'], catalog_validation=record.get('catalog_validation', {}),
-                     function_semantic_audit=semantic_audit, graph_value_observations=value_audit)
+                     function_semantic_audit=semantic_audit, function_grounding_summary=grounding_summary,
+                     graph_value_observations=value_audit)
     for group, elements in schema.items():
         for element in elements:
             execution['schema:' + element['id']] = {'group': group, **element}
@@ -252,6 +255,7 @@ def review(client, prompt, source, question, reference, schema, record, requirem
     payload = packet(schema, record['graph'], record['functions'], record, question, semantic_audit,
                      value_audit, material, catalog(), repair_targets(schema, record['functions'], record.get('function_candidates', [])),reference=reference)
     s.save(folder / 'function_semantic_audit.json', semantic_audit)
+    s.save(folder / 'function_grounding_summary.json', grounding_summary)
     s.save(folder / 'graph_value_observations.json', value_audit)
     reference_normalizations=[]
     evidence_normalizations=[]

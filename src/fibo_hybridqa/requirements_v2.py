@@ -125,6 +125,19 @@ def portability_report(proposal, graph):
             return [x for v in value for x in literal_leaves(v)]
         return [value]
 
+    def reference(value):
+        if not isinstance(value,dict):return False
+        if not ('$param' in value or '$step' in value):return False
+        if set(value)-{'$param','$step','path'} or ('$param' in value)==('$step' in value):
+            return False
+        return isinstance(value.get('path',[]),list)
+
+    def query_value(value):
+        if value is None:return True
+        if isinstance(value,list):
+            return all(query_value(v) for v in value)
+        return reference(value)
+
     for fn in proposal['upsert']:
         problems = []
         used = set()
@@ -144,15 +157,19 @@ def portability_report(proposal, graph):
             if expression:
                 import ast
                 used.update(n.id for n in ast.walk(ast.parse(expression, mode='eval')) if isinstance(n, ast.Name))
-            # Only identity-bearing arguments: schema IDs in types/paths are valid.
-            for key in ('entity_ids', 'start_entity_ids', 'anchor_ids', 'name_query', 'text_query', 'property_filters', 'primary_key'):
+            # Only identity-bearing arguments: schema IDs and business fields are valid constants.
+            for key in ('entity_ids', 'start_entity_ids', 'anchor_ids', 'name_query', 'text_query'):
                 for v in literal_leaves(args.get(key)):
                     if v is not None and v != '': problems.append('Literal selector '+step['id']+'.'+key+'; use a typed parameter')
+            for key in ('property_filters','primary_key'):
+                for field,value in (args.get(key) or {}).items():
+                    if not query_value(value):
+                        problems.append('Literal filter '+step['id']+'.'+key+'.'+field+'; use a typed parameter')
             for c in args.get('conditions', []):
-                fields = ('minimum', 'maximum', 'equals', 'values', 'anchor_ids')
+                fields = ('minimum', 'maximum', 'equals', 'not_equals', 'values', 'anchor_ids')
                 for key in fields:
-                    for v in literal_leaves(c.get(key)):
-                        if v is not None: problems.append('Literal filter '+step['id']+'.'+key+'; use a typed parameter')
+                    if key in c and not query_value(c[key]):
+                        problems.append('Literal filter '+step['id']+'.'+key+'; use a typed parameter')
             if op == 'lookup_entities' and args.get('top_k') == 1:
                 problems.append('top_k=1 hides ambiguity; use grounded identity filters')
             for v in literal_leaves(args):

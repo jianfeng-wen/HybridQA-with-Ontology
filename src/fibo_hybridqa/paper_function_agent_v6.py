@@ -55,6 +55,17 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
                 raise ContractError('ARGUMENT_TYPE','Expected actual graph entity IDs')
             if target and any(not s.subclass(entities[v]['class_id'],target,schema) for v in values):
                 raise ContractError('ARGUMENT_TYPE','Observed entity has incompatible Schema type')
+        elif p['kind']=='entity_records':
+            if not isinstance(value,list):raise ContractError('ARGUMENT_TYPE','entity_records requires a prior-result list')
+            entities={e['id']:e for e in graph['entities']}
+            target=p.get('class_id')
+            for record in value:
+                if not isinstance(record,dict) or not {'id','type','properties'}<=record.keys():
+                    raise ContractError('ARGUMENT_TYPE','entity_records requires id, type and properties')
+                if record['id'] not in entities or record['type']!=entities[record['id']]['class_id']:
+                    raise ContractError('ARGUMENT_TYPE','entity_records disagrees with current graph identity')
+                if target and not s.subclass(entities[record['id']]['class_id'],target,schema):
+                    raise ContractError('ARGUMENT_TYPE','entity_records has incompatible Schema type')
         args[name]=deepcopy(value);sources.append({'parameter':name,'source_result_id':rid,'path':path})
     rest=deepcopy(function);rest['parameters']=[p for p in function['parameters'] if p['name'] not in args]
     extracted,slots=extract_arguments(client,question,rest,schema,graph,cache)
@@ -132,7 +143,10 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
                 support=sorted({fid for r in observations for fid in r['fact_ids']})
                 if not support:raise ContractError('NO_EVIDENCE','Finish has no grounded source evidence')
                 if action.answer is not None:answer=grounded_answer(action.answer.model_dump(),observations)
-                elif len(ids)==1:answer=s.Answer.model_validate({'kind':observations[0]['kind'],'value':observations[0]['value']}).model_dump()
+                elif len(ids)==1:
+                    if observations[0]['kind']=='records':
+                        raise ContractError('HELPER_ONLY','Entity records must be passed to another function; select a scalar answer first')
+                    answer=s.Answer.model_validate({'kind':observations[0]['kind'],'value':observations[0]['value']}).model_dump()
                 else:raise ContractError('ANSWER','Specify an observed answer when finishing from multiple results')
                 return {'events':events,'answer':answer,'abstained':False,'support':support,
                     'support_result_ids':ids,'answer_functions':sorted({r['function_id'] for r in observations})}

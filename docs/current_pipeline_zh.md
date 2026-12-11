@@ -4,6 +4,8 @@
 
 最新入口为run_hybridqa_function_v6.py，由run_hybridqa_pipeline.py调用。v6修复文本单位目录、灵活需求映射和程序生成图编号，仍按执行验收F、不使用Data Cube。详见robust_graph_and_coverage_v6_zh.md。下列v5/v4说明保留为历史设计记录。
 
+函数 grounding 现支持 specialization、adaptation 和 pipeline 三种编排模式，并允许 `entity_records`/`records` 在上游函数与下游特化算子之间传递。模式观察是非阻塞软审计，不改变函数准入。详见 `docs/function_grounding_patterns_v6_zh.md`。
+
 最新更新：默认入口scripts/run_hybridqa_pipeline.py已转到run_hybridqa_function_v5.py。函数按执行验收进入F，不再要求独立回答整题或EM=1；辅助函数可用，Agent之后再Eval/Judge。详见同目录oak_execution_catalog_v5_zh.md。下面的v4记录保留为无Cube策略的历史说明；当前v5继续沿用这些TBox策略。
 
 根据2026-12-05用户决定，后续默认入口为scripts/run_hybridqa_pipeline.py，实际转到run_hybridqa_function_v4.py。它使用独立v4契约与提示词，不读取qb.ttl，不生成qb:Observation、组件声明或Cube结构。历史v3源码和产物仍保留作记录。

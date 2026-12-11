@@ -11,7 +11,7 @@ def validate_program(function, schema=None):
                 if value.get('path') == ['entities'] and result == 'entities':return 'records'
                 if value.get('path'):return 'unknown'
                 return result
-            if '$param' in value:return {'entity_ids':'ids','entity':'id','number':'scalar'}.get(parameters.get(value['$param']), 'scalar')
+            if '$param' in value:return {'entity_ids':'ids','entity':'id','entity_records':'records','number':'scalar'}.get(parameters.get(value['$param']), 'scalar')
         if isinstance(value, list):
             return 'ids' if value and all(kind(v) == 'id' for v in value) else 'unknown'
         return 'unknown'
@@ -39,4 +39,8 @@ def validate_program(function, schema=None):
             else 'scalars' if op == 'column_values' else 'unknown')
     if function.get('answer_ready', True) and kinds.get(function['output_step']) in ('records','entities'):
         raise ValueError('PROGRAM_OUTPUT: Answer-ready output is entity records. Append column_values(items=..., field=<requested schema property>) to return scalar values. Do not invent map_values or flatten operators.')
+    if function.get('output_kind')=='records' and kinds.get(function['output_step']) not in ('entities','records'):
+        raise ValueError('PROGRAM_OUTPUT: records output requires an entity collection')
+    if function.get('output_kind')=='records' and function.get('answer_ready',True):
+        raise ValueError('PROGRAM_OUTPUT: records output must set answer_ready=false')
     return function

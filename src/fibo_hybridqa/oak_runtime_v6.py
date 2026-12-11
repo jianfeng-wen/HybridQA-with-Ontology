@@ -262,6 +262,7 @@ def run_function(function, arguments, schema, graph, observed=None):
     entities = {e['id']: e for e in graph['entities']}
     elements = {x['id']: x for values in schema.values() for x in values}
     numeric_proofs = {}
+    parameter_proofs = {}
     for name, spec in specs.items():
         value = arguments[name]
         kind = spec['kind']
@@ -281,6 +282,22 @@ def run_function(function, arguments, schema, graph, observed=None):
             if value not in entities: raise ValueError('Unknown entity argument')
         elif kind == 'entity_ids':
             if not isinstance(value, list) or not set(value) <= entities.keys(): raise ValueError('Unknown entity list')
+        elif kind == 'entity_records':
+            if not isinstance(value,list):raise ValueError('entity_records argument must be a list of entity records')
+            target=spec.get('class_id')
+            support=set()
+            for record in value:
+                if not isinstance(record,dict) or not {'id','type','properties'}<=record.keys():
+                    raise ValueError('entity_records requires id, type and properties for every record')
+                eid=record['id']
+                if eid not in entities:raise ValueError('Unknown entity record ID '+str(eid))
+                actual=entities[eid]
+                if record['type']!=actual['class_id']:raise ValueError('Entity record type disagrees with current graph')
+                if target and not s.subclass(actual['class_id'],target,schema):
+                    raise ValueError('Entity record has incompatible Schema type')
+                if not isinstance(record['properties'],dict):raise ValueError('Entity record properties must be a mapping')
+                support.update(record.get('_support_ids') or {'entity:'+eid})
+            parameter_proofs[name]=support
         elif kind == 'number':
             d=Decimal(str(value))
             if not d.is_finite():raise ValueError('Finite numeric selector required')
@@ -381,9 +398,13 @@ def run_function(function, arguments, schema, graph, observed=None):
                     operand_ids={f['id'] for f in graph['data_facts'] if f['subject'] in row_ids and f['predicate']==args['request']['field']}
                     compatible_arithmetic('aggregate+',operand_ids,graph,schema if function.get('semantic_task') in ('difference','ratio','average','comparison') else None)
             # Carry referenced input provenance even when an aggregation returns a scalar.
+            entity_logic=op in ('lookup_entities','traverse_relations','project_properties',
+                'filter_categorical','filter_numeric','filter_set_overlap','filter_relation_connected')
             def referenced(v):
                 if isinstance(v, dict):
                     if '$step' in v: support.update(proofs[v['$step']])
+                    if '$param' in v and not entity_logic:
+                        support.update(parameter_proofs.get(v['$param'],set()))
                     for child in v.values(): referenced(child)
                 elif isinstance(v, list):
                     for child in v: referenced(child)
@@ -399,7 +420,15 @@ def run_function(function, arguments, schema, graph, observed=None):
     sid = function['output_step']
     try:
         value = values[sid]
-        if function['output_kind'] == 'numeric':
+        if function['output_kind']=='records':
+            if isinstance(value,dict) and 'entities' in value:value=value['entities']
+            if not isinstance(value,list):raise ValueError('Records output must be an entity collection')
+            for record in value:
+                if not isinstance(record,dict) or not {'id','type','properties'}<=record.keys():
+                    raise ValueError('Records output requires id, type and properties')
+                if record['id'] not in entities:raise ValueError('Records output contains an unknown entity ID')
+            if function.get('answer_ready',True):raise ValueError('Records output cannot be an answer-ready function')
+        elif function['output_kind'] == 'numeric':
             if isinstance(value, bool) or not Decimal(str(value)).is_finite(): raise ValueError('Numeric output must be finite scalar')
             value = str(value)
         elif function['output_kind'] == 'text' and not isinstance(value,str): raise ValueError('Text output must be a string')

@@ -1,6 +1,8 @@
 """Gold-free program/dataflow observations for Judge, never an admission gate."""
 import ast
 
+from .grounding_patterns_v6 import classify_grounding
+
 
 def empty_result_diagnostic(function, trace, arguments):
     """Locate the first observed empty collection, without guessing its cause."""
@@ -75,6 +77,13 @@ def audit(functions, tests):
             if sid not in reached and step['operator'] in ('aggregate_values', 'calculate'):
                 findings.append({'code': 'UNUSED_COMPUTATION', 'step_id': sid,
                                  'observation': 'This computation does not influence output_step; inspect claimed selection/aggregation semantics.'})
+        grounding=classify_grounding(fn)
+        if grounding['suggestion']:
+            findings.append({
+                'code':grounding['suggestion'],
+                'step_id':fn['steps'][0]['id'],
+                'observation':'A lookup followed only by collection filters/aggregation may be expressible as a specialized entity_records function.',
+            })
         observations = []
         for index, test in enumerate(tests):
             if test['function_id'] != fn['id']:
@@ -96,6 +105,7 @@ def audit(functions, tests):
                                      'test_index': index, 'count': len(value['entities']),
                                      'observation': 'Name lookup returned multiple candidates; uniqueness is not established.'})
         result.append({'function_id': fn['id'], 'findings': findings, 'tests': observations,
+                       'grounding_observation':grounding,
                        'uses_gold': False, 'affects_catalog_admission': False,
                        'semantics_verified': False})
     return result

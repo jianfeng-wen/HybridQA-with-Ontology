@@ -23,7 +23,7 @@ class EntityResolver(Strict):
 
 class Parameter(Strict):
     name:str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]*$')
-    kind:Literal['fact','number','schema_element','string','entity','entity_ids','boolean']
+    kind:Literal['fact','number','schema_element','string','entity','entity_ids','entity_records','boolean']
     class_id:str|None=None
     property_id:str|None=None
     description:str
@@ -39,6 +39,9 @@ class Parameter(Strict):
             raise ValueError('Optional parameter needs a default or nullable=true')
         if self.kind in ('entity','entity_ids') and self.slot and not self.resolver:
             raise ValueError('Entity slots require a declared schema-based resolver')
+        if self.kind=='entity_records':
+            if not self.class_id:raise ValueError('entity_records requires class_id')
+            if self.slot:raise ValueError('entity_records must come from an observed result, not a query slot')
         if self.resolver and self.kind not in ('entity','entity_ids'):
             raise ValueError('Only entity/entity_ids parameters may have a resolver; number slots remain numeric values')
         return self
@@ -85,10 +88,16 @@ class FunctionDef(Strict):
     parameters:list[Parameter]
     steps:list[FunctionStep]=Field(min_length=1,max_length=32)
     output_step:str
-    output_kind:Literal['numeric','text','list']
+    output_kind:Literal['numeric','text','list','records']
     answer_ready:bool=True
     semantic_task:Literal['lookup','definition','difference','ratio','sum','average','list','comparison']='lookup'
     schema_dependencies:list[str]
+
+    @model_validator(mode='after')
+    def grounding_output(self):
+        if self.output_kind=='records' and self.answer_ready:
+            raise ValueError('OUTPUT_TYPE: records output must set answer_ready=false')
+        return self
 
 
 class FunctionTest(Strict):
@@ -111,7 +120,8 @@ def template_types(function,schema=None):
     params={p['name']:p for p in function['parameters']}
     values={}
     def dummy(kind):
-        return {'number':1,'boolean':True,'entity_ids':['entity'],'entity':'entity','schema_element':'schema','fact':'fact'}.get(kind,'selector')
+        return {'number':1,'boolean':True,'entity_ids':['entity'],'entity_records':[{'id':'entity','type':'class','properties':{}}],
+                'entity':'entity','schema_element':'schema','fact':'fact'}.get(kind,'selector')
     def resolve(value):
         if isinstance(value,dict):
             if '$param' in value or '$step' in value:
@@ -156,3 +166,8 @@ def template_types(function,schema=None):
         raise ValueError('OUTPUT_TYPE: '+function['output_kind']+' function returns a collection; group/deduplicate then select exactly one scalar')
     if function['output_kind']=='list' and not isinstance(final,list):
         raise ValueError('OUTPUT_TYPE: list function requires a list-producing output step')
+    if function['output_kind']=='records':
+        if function.get('answer_ready',True):
+            raise ValueError('OUTPUT_TYPE: records functions must set answer_ready=false')
+        if not isinstance(final,(list,dict)):
+            raise ValueError('OUTPUT_TYPE: records function requires an entity collection output')
