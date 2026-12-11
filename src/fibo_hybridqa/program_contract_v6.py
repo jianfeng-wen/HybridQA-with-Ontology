@@ -27,7 +27,7 @@ def validate_program(function, schema=None):
             raise ValueError('PROGRAM_TYPE '+step['id']+': '+op+' needs entity/record rows. An entity parameter is already an ID; wrap it in a list for traversal, do not call select_ids on it.')
         if op in ('project_properties','filter_categorical','filter_numeric','filter_set_overlap','filter_relation_connected'):
             supplied = kind(args.get('entities'))
-            if supplied in ('ids','id','scalar','scalars','aggregate'):
+            if supplied in ('ids','id','scalar','scalars'):
                 raise ValueError('PROGRAM_TYPE '+step['id']+': '+op+' needs entity/record rows, got '+supplied+
                     '. Use the original entity collection or lookup_entities(entity_ids=...) before projection/filtering.')
         if op in ('traverse_relations','lookup_entities'):
@@ -36,8 +36,7 @@ def validate_program(function, schema=None):
                 raise ValueError('PROGRAM_TYPE '+step['id']+': '+field+' needs a list of IDs; use select_ids on entity rows, or wrap one entity parameter in a list.')
         kinds[step['id']] = ('entities' if op in ('lookup_entities','traverse_relations','filter_categorical','filter_numeric','filter_set_overlap','filter_relation_connected')
             else 'records' if op == 'project_properties' else 'ids' if op == 'select_ids'
-            else 'scalars' if op == 'column_values' else 'aggregate' if op == 'aggregate_values'
-            else 'unknown')
+            else 'scalars' if op == 'column_values' else 'unknown')
     if function.get('answer_ready', True) and kinds.get(function['output_step']) in ('records','entities'):
         raise ValueError('PROGRAM_OUTPUT: Answer-ready output is entity records. Append column_values(items=..., field=<requested schema property>) to return scalar values. Do not invent map_values or flatten operators.')
     return function

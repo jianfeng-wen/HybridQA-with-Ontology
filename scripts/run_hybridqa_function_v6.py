@@ -19,7 +19,6 @@ from fibo_hybridqa.judge_v4 import execution_index
 from fibo_hybridqa.paper_acceptance_v1 import acceptance_gate
 from fibo_hybridqa.function_catalog_policy_v6 import (check_proposal,exercise as execute_tests,select_catalog,compatible_catalog)
 from fibo_hybridqa.function_catalog_policy_v6 import accepted_execution_tests
-from fibo_hybridqa.function_registry_v7 import verify_catalog_on_graph,latest_successful_receipts
 from fibo_hybridqa.ontology_evaluation_v6 import review as review_ontology, partition, stop_receipt, suggestion_application
 from experiment_data_hybridqa_v1 import ROOT,EXPERIMENT,PREPARED,load_inputs,score,read,sha,role_environment,model_roles,answer_contract
 from fibo_hybridqa.hybridqa_data import sampled_source
@@ -42,14 +41,12 @@ def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in
 
 
 def inference_protocol():
-    names=['candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','function_registry_v7.py','entity_resolution_v7.py','entity_pair_verifier_v7.py','source_chunk_v7.py','graph_merge_v7.py','chunk_build_v7.py','chunk_audit_v7.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
+    names=['candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
     return {'data_cube_enabled':False,'code_sha256':{str(f.relative_to(ROOT)):sha(f) for f in paths},
-            'prompts':{**{n:sha(PROMPTS/f'{n}.md') for n in ('build','units','agent')},
-                'build_chunk_v7':sha(ROOT/'prompts/function_pipeline_hybridqa_v7/build_chunk.md'),
-                'entity_pair_verifier_v7':sha(ROOT/'prompts/function_pipeline_hybridqa_v7/entity_pair_verifier.md')}}
+            'prompts':{n:sha(PROMPTS/f'{n}.md') for n in ('build','units','agent')}}
 
 
 def check_function_proposal(previous,proposal,schema,material):
@@ -63,66 +60,8 @@ def validate_execution_references(value,execution):
     return value
 
 
-def current_graph_catalog(client,functions,schema,graph,tests,folder,history=None):
-    env=getattr(client,'env',{}) if client is not None else {}
-    mode=str(env.get('FUNCTION_REGISTRY_MODE','current_graph')).strip().lower()
-    if mode in ('off','disabled','v6'):
-        return functions,{'version':'function-registry-v7','status':'disabled',
-            'available_functions':functions,'receipts':[]}
-    report=verify_catalog_on_graph(functions,schema,graph,tests=tests,history=history)
-    report['status']='completed'
-    if folder is not None:s.save(Path(folder)/'function_registry.json',report)
-    return report['available_functions'],report
-
-
-def record_function_registry(training,n,registry):
-    folder=Path(training)/'catalog_availability';folder.mkdir(parents=True,exist_ok=True)
-    report=registry or {'version':'function-registry-v7','status':'not_run','receipts':[],
-        'available_function_ids':[],'unavailable_function_ids':[],'catalog_function_ids':[]}
-    s.save(folder/f'{n:03d}.json',{'sequence':n,**report})
-
-
-def refresh_function_registry_final(training,functions):
-    folder=Path(training)/'catalog_availability'
-    history=[read(path) for path in sorted(folder.glob('[0-9][0-9][0-9].json'))] if folder.exists() else []
-    latest=latest_successful_receipts(history)
-    final={}
-    missing=[]
-    for function in functions:
-        receipt=latest.get(function['id'])
-        if receipt is not None and receipt['definition_sha256']==s.digest(function):
-            final[function['id']]=receipt
-        else:missing.append(function['id'])
-    report={'version':'function-registry-v7','status':'complete' if not missing else 'incomplete',
-        'acceptance_basis':'latest current-graph execution receipt for the exact definition',
-        'catalog_function_ids':[f['id'] for f in functions],'receipts':final,
-        'missing_function_ids':missing,'uses_gold':False,'uses_em_f1':False,
-        'meaning':'Every retained definition has at least one model-free execution receipt on a current task graph.'}
-    s.save(Path(training)/'function_registry_final.json',report)
-    return report
-
-
-def finalize_training_readiness(summary,functions,registry):
-    value=deepcopy(summary)
-    value['legacy_function_ready']=bool(value.get('freeze_ready'))
-    value['diagnostic_ready']=value.get('status')=='completed'
-    value['freeze_ready']=(
-        bool(functions)
-        and not value.get('runtime_incidents')
-        and registry.get('status')=='complete'
-        and value.get('ontology_review_passed') is True
-    )
-    value['freeze_ready_meaning']=(
-        'Training-internal candidate readiness only; the formal v7 freeze '
-        'gate still requires runtime review, round audit, graph provenance '
-        'and HermiT checks.'
-    )
-    return value
-
-
 def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cache,
-             feedback=None,fixed_proposal=None,requirements=None,base_graph=None,evidence_config=None,
-             function_history=None):
+             feedback=None,fixed_proposal=None,requirements=None,base_graph=None,evidence_config=None):
     graph,key,units=build_graph(client,ps['build'],source,schema,cache)
     s.save(folder/'source_units.json',units)
     s.save(folder/'graph.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**graph})
@@ -137,17 +76,14 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
             tests=[{'function_id':'synthesis_failed','arguments':None,'purpose':'Current task program did not pass contract validation',
                 'answers_question':True,'status':'failed','error':str(exc),'function_trace':[]}]
             retained,rejected=compatible_catalog(previous,schema,material)
-            agent_functions,registry=current_graph_catalog(client,retained,schema,graph,tests,folder,
-                history=function_history)
-            trace=run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=agent_functions)
+            trace=run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=retained)
             evidence_review=candidate_audit(q['question'],source,graph,retained,trace,folder,evidence_config)
             metrics=score(trace,gold,metric)
             s.save(folder/'function_tests.json',{'tests':tests,'available_function_ids':[f['id'] for f in retained]})
             s.save(folder/'catalog_validation.json',{'acceptance_basis':'execution_only','proposal_error':str(exc),
                 'incompatible_retained_functions':rejected,'validated_function_ids':[f['id'] for f in retained]})
             s.save(folder/'functions.json',retained);s.save(folder/'agent_trace.json',trace);s.save(folder/'evaluation.json',metrics)
-            return {'graph':graph,'functions':retained,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema,
-                'source_units':units,'candidate_evidence':evidence_review,'function_registry':registry}
+            return {'graph':graph,'functions':retained,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema,'source_units':units,'candidate_evidence':evidence_review}
     else:proposal=check_function_proposal(previous,fixed_proposal,schema,material)
     validate_portability(proposal,graph)
     s.save(folder/'function_portability.json',portability_report(proposal,graph))
@@ -164,17 +100,14 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
     available,catalog_report=select_catalog(previous,proposal,library,records,schema,material)
     s.save(folder/'function_candidates.json',library)
     s.save(folder/'catalog_validation.json',catalog_report)
-    agent_functions,registry=current_graph_catalog(client,available,schema,graph,records,folder,
-        history=function_history)
     s.save(folder/'function_patch.json',proposal);s.save(folder/'functions.json',available)
     s.save(folder/'function_tests.json',{'tests':records,'available_function_ids':[f['id'] for f in available]})
-    trace=run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=agent_functions)
+    trace=run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=available)
     s.save(folder/'agent_trace.json',trace)
     evidence_review=candidate_audit(q['question'],source,graph,available,trace,folder,evidence_config)
     metrics=score(trace,gold,metric);s.save(folder/'evaluation.json',metrics)
     return {'graph':graph,'functions':available,'function_candidates':library,'catalog_validation':catalog_report,
-            'tests':records,'trace':trace,'metrics':metrics,'schema':schema,'source_units':units,
-            'candidate_evidence':evidence_review,'function_registry':registry}
+            'tests':records,'trace':trace,'metrics':metrics,'schema':schema,'source_units':units,'candidate_evidence':evidence_review}
 
 
 
@@ -208,22 +141,6 @@ def replay_probes(schema,functions,probes):
     return failures
 
 
-def execution_probes(q,source,gold,committed,test_sets):
-    """Keep validated bindings from every evaluated stage, not only the last one."""
-    results=[];seen=set()
-    for functions,tests,graph in test_sets:
-        for fn,test in accepted_execution_tests(functions,tests):
-            if committed.get(fn['id'])!=s.digest(fn):continue
-            arguments=test.get('parameter_extraction',{}).get('arguments',test['arguments'])
-            key=(fn['id'],s.digest(fn),json.dumps(arguments,sort_keys=True,ensure_ascii=False))
-            if key in seen:continue
-            seen.add(key)
-            results.append({'question_id':q['id'],'function_id':fn['id'],'definition_sha256':s.digest(fn),
-                'arguments':arguments,'value':test['result']['value'],'query':q['question'],
-                'source':source,'gold':gold[q['id']],'graph':graph})
-    return results
-
-
 from decimal import Decimal
 
 
@@ -242,23 +159,8 @@ def record_repair_rejection(folder,error):
         'review_passed':False})
 
 
-SAFE_TRAIN_ENV_KEYS={
-    'BUILD_MODE','BUILD_CHUNK_ROWS','BUILD_CHUNK_MAX_CHARS',
-    'BUILD_PASSAGE_MAX_CHARS','BUILD_CHUNK_OVERLAP','FUNCTION_REGISTRY_MODE',
-    'ENTITY_PAIRWISE_MODE','ENTITY_PAIRWISE_THRESHOLD',
-    'ENTITY_PAIRWISE_MAX_CANDIDATES','ENTITY_PAIRWISE_MAX_TOKENS'}
-
-
-def safe_training_environment(overrides=None):
-    values={str(key):str(value) for key,value in (overrides or {}).items()}
-    unknown=set(values)-SAFE_TRAIN_ENV_KEYS
-    if unknown:raise ValueError('Unsupported training environment overrides: '+repr(sorted(unknown)))
-    return values
-
-
-def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None,environment_overrides=None):
+def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None):
     sources,questions,gold,metric=load_inputs();ps=prompts()
-    runtime_environment=safe_training_environment(environment_overrides)
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'execution_only','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
         'exposed_agent_actions':['call_function','finish','abstain'],
@@ -275,7 +177,6 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'slot_grounding':'complete_field_vocab_enum_max32_total4096chars; exclusions_and_multi_field_slots_unconstrained',
         'matching_policy':'v6_normalized_text_exact_name_first_fuzzy_floor_0.8',
         'candidate_evidence':evidence_config or {'enabled':False},'build_policy':'schema_source_only_v2','judge_reference_policy':'training_gold_diagnostic_only_v1'}
-    manifest['runtime_environment']=runtime_environment
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
         # Explicit engineering recovery may revise code and prompt text while
@@ -287,7 +188,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             raise ValueError('Changed protocol; choose a fresh output directory')
         s.save(output/'implementation_revisions'/(s.digest(old_manifest)+'.json'),old_manifest)
     s.save(output/'manifest.json',manifest)
-    env=role_environment('main');env.update(runtime_environment);client=ModelClient(env)
+    env=role_environment('main');client=ModelClient(env)
     judge_client=ModelClient(role_environment('judge'))
     schema=policy.Schema().model_dump();functions=[];material={};probes=[];results=[];diagnoses=[]
     if initial_state:
@@ -334,8 +235,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             logical_ok=schema_logic(current,folder/'draft')
             if logical_ok:
                 initial=evaluate(client,ps,folder/'initial',q,source,current,functions,material,gold[q['id']],metric,output/'cache',
-                    requirements=requirements,feedback=partition(diagnoses[-1])['functions'] if diagnoses else None,
-                    evidence_config=evidence_config,function_history=probes)
+                    requirements=requirements,feedback=partition(diagnoses[-1])['functions'] if diagnoses else None,evidence_config=evidence_config)
             else:
                 initial=failed_evaluation(folder/'initial',current,functions,gold[q['id']],metric,ValueError('Draft OWL logic not passed'),'schema_logic_failed')
             diagnosis=review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],current,
@@ -372,7 +272,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                     if logical:
                         candidate=evaluate(client,ps,folder/'candidate',q,source,candidate_schema,initial['functions'],material,
                             gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],requirements=requirements,
-                            base_graph=initial['graph'],evidence_config=evidence_config,function_history=probes)
+                            base_graph=initial['graph'],evidence_config=evidence_config)
                         regressions=replay_probes(candidate_schema,candidate['functions'],probes)
                         gate=acceptance_gate(current,candidate_schema,initial['graph'],candidate['graph'],initial['metrics'],candidate['metrics'],candidate['tests'],regressions,logical)
                         s.save(folder/'repair_gate.json',gate)
@@ -395,12 +295,9 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             if s.digest(final['schema'])!=s.digest(adopted_schema) or s.digest(final['functions'])!=s.digest(adopted_functions):
                 # Report the adopted kernel, not an unadopted candidate's answer.
                 actual_graph,key,units=build_graph(client,ps['build'],source,adopted_schema,output/'cache')
-                agent_functions,registry=current_graph_catalog(client,adopted_functions,adopted_schema,actual_graph,
-                    final['tests'],folder/'adopted_evaluation',history=probes)
-                actual_trace=run_agent(client,ps['agent'],q['question'],adopted_schema,actual_graph,output/'cache',functions=agent_functions)
+                actual_trace=run_agent(client,ps['agent'],q['question'],adopted_schema,actual_graph,output/'cache',functions=adopted_functions)
                 s.save(folder/'adopted_reanswer.json',actual_trace)
                 final={**final,'schema':adopted_schema,'graph':actual_graph,'trace':actual_trace,
-                       'function_registry':registry,
                        'candidate_evidence':candidate_audit(q['question'],source,actual_graph,adopted_functions,actual_trace,folder/'adopted_evaluation',evidence_config),
                        'metrics':score(actual_trace,gold[q['id']],metric)}
             final_coverage=coverage_report(requirements,adopted_schema,coverage) if coverage else requirement_coverage
@@ -443,8 +340,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         continue
                     proposed=evaluate(client,ps,attempt_folder/'candidate',q,source,sc,base_functions,material,
                         gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],
-                        requirements=requirements,base_graph=base_record['graph'], evidence_config=evidence_config,
-                        function_history=probes)
+                        requirements=requirements,base_graph=base_record['graph'], evidence_config=evidence_config)
                     regressions=replay_probes(sc,proposed['functions'],probes)
                     gate=acceptance_gate(base_schema,sc,base_record['graph'],proposed['graph'],
                         base_record['metrics'],proposed['metrics'],proposed['tests'],regressions,True)
@@ -478,13 +374,14 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             s.save(folder/'requirement_coverage_adopted.json',coverage_report(requirements,schema,coverage) if coverage else requirement_coverage)
             s.save(folder/'graph_adopted.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**final['graph']})
             export_graph(schema,final['graph'],folder/'graph_adopted.ttl')
+            new=[]
             committed={f['id']:s.digest(f) for f in functions}
-            new=execution_probes(q,source,gold,committed,[
-                (initial.get('functions',[]),initial.get('tests',[]),initial.get('graph',final['graph'])),
-                (final.get('functions',[]),final.get('tests',[]),final.get('graph',final['graph']))])
+            for fn,test in accepted_execution_tests(final['functions'],final['tests']):
+                if committed.get(fn['id'])!=s.digest(fn):continue
+                new.append({'question_id':q['id'],'function_id':fn['id'],'definition_sha256':s.digest(fn),
+                    'arguments':test.get('parameter_extraction',{}).get('arguments',test['arguments']),'value':test['result']['value'],
+                    'query':q['question'],'source':source,'gold':gold[q['id']],'graph':final['graph']})
             probes.extend(new);s.save(folder/'new_probes.json',new)
-            record_function_registry(output,n,final.get('function_registry'))
-            catalog_available=(final.get('function_registry') or {}).get('available_function_ids',[])
             s.save(folder/'schema_adopted.json',schema);s.save(folder/'functions_adopted.json',functions)
             result={'sequence':n,'question_id':q['id'],'context_id':source['context_id'],
                 'previous_schema_sha256':s.digest(previous_schema),'previous_functions_sha256':s.digest(previous_functions),
@@ -497,8 +394,6 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                 'candidate_evidence_status':(final.get('candidate_evidence') or {}).get('status','disabled'),
                 'candidate_evidence_decision':(final.get('candidate_evidence') or {}).get('decision',{}).get('status'),
                 'candidate_ranking_status':(final.get('candidate_evidence') or {}).get('ranking',{}).get('status'),
-                'available_function_count':len(catalog_available),
-                'unavailable_function_ids':sorted(set(f['id'] for f in functions)-set(catalog_available)),
                 'committed_functions':len(functions)}
             s.save(checkpoint,result);results.append(result)
             s.save(output/'schema_final.json',schema);s.save(output/'functions_final.json',functions)
@@ -513,12 +408,6 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             s.save(output/'summary.json',summary)
             if round_observer:round_observer.after(n)
             print('DONE '+str(n)+' EM '+str(initial['metrics']['em'])+' -> '+str(final['metrics']['em'])+' F='+str(len(functions)),flush=True)
-        registry_final=refresh_function_registry_final(output,functions)
-        summary=read(output/'summary.json')
-        summary=finalize_training_readiness(summary,functions,registry_final)
-        summary['function_registry_status']=registry_final['status']
-        summary['function_registry_missing_ids']=registry_final['missing_function_ids']
-        s.save(output/'summary.json',summary)
     finally:
         client.close();judge_client.close()
 
@@ -526,12 +415,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
 def frozen_run(training,output,split):
     summary=read(training/'summary.json')
     if summary['status']!='completed' or not summary['freeze_ready']:raise ValueError('Training incomplete or unresolved runtime blockers')
-    readiness_path=training.parent/'freeze_readiness.json'
-    if not readiness_path.exists() or read(readiness_path).get('formal_freeze_ready') is not True:
-        raise ValueError('Formal freeze gate is not ready; run the reviewed freeze stage first')
     schema=read(training/'schema_final.json');functions=read(training/'functions_final.json')
     output.mkdir(parents=True,exist_ok=True);ps=prompts();sources,questions,gold,metric=load_inputs(split)
-    probes=read(training/'probes.json')
     manifest={'schema_sha256':s.digest(schema),'functions_sha256':s.digest(functions),
         'agent_actions':['call_function','finish','abstain'],'agent_inputs':['question','schema','function_specs','history'],'test_time_updates':False,'fibo_enabled':False,
         'scope':'final-schema training replay' if split=='train' else 'previously evaluated dev15; diagnostic comparison only',
@@ -548,9 +433,7 @@ def frozen_run(training,output,split):
             try:
                 graph,key,units=build_graph(client,ps['build'],sources[q['context_id']],schema,output/'cache')
                 s.save(folder/'source_units.json',units)
-                agent_functions,registry=current_graph_catalog(client,functions,schema,graph,[],folder,
-                    history=probes)
-                trace=run_agent(client,ps['agent'],q['question'],schema,graph,output/'cache',functions=agent_functions)
+                trace=run_agent(client,ps['agent'],q['question'],schema,graph,output/'cache',functions=functions)
             except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
                 graph={'entities':[],'object_facts':[],'data_facts':[],'issues':[str(exc)[:2400]],'quarantined':[],'binding_issues':[]}
                 trace={'events':[],'answer':None,'abstained':True,'support':[],'reason':'frozen_validation_failure','error':str(exc)[:2400]}
