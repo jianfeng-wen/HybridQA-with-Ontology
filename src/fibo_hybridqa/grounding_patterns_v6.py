@@ -11,6 +11,25 @@ ADAPTER_OPERATORS={
     'format_values','text_span'}
 
 
+def compose_grounding_context(schema,coverage=None):
+    """Compact structural hints for Compose; never includes question values or gold."""
+    from .graph_quality_v6 import concept_path_probes
+    paths=[]
+    for probe in concept_path_probes(schema,coverage):
+        paths.append({'association_class':probe['association_class'],
+            'participant_edges':probe['edges'],
+            'preferred_intermediate_kind':'entity_records'})
+    return {
+        'preferred_order':['reuse_existing','specialization','adaptation','pipeline'],
+        'helper_whitelist':sorted(ADAPTER_OPERATORS),
+        'association_paths':paths,
+        'query_literals_used':False,
+        'uses_gold':False,
+        'instruction':('When an association path has a stable intermediate class, prefer a records-producing '
+                       'helper and a downstream specialization/adaptation over one monolithic lookup-heavy pipeline.'),
+    }
+
+
 def classify_grounding(function):
     substantive=[
         step['operator'] for step in function['steps']
@@ -41,6 +60,13 @@ def classify_grounding(function):
                     for operator in substantive[1:])
     ):
         suggestion='PIPELINE_COULD_SPECIALIZE_WITH_ENTITY_RECORDS'
+    elif (
+        pattern=='pipeline'
+        and len(substantive)>=3
+        and substantive[0]=='lookup_entities'
+        and not any(operator in ('aggregate_values','calculate') for operator in substantive)
+    ):
+        suggestion='PIPELINE_HAS_ENTITY_RECORDS_BOUNDARY'
     return {
         'pattern':pattern,
         'substantive_operators':substantive,

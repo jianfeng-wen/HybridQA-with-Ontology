@@ -101,6 +101,20 @@ def evidenced_unit(fact, prop):
             key = (kind, mention['unit'], mention['multiplier'])
             options.setdefault(key, []).append(evidence)
     if len(options) != 1:
+        role=(prop.get('semantic_role','')+' '+prop.get('description','')).casefold()
+        count_like=any(word in role for word in
+            ('population','count','number of','capacity','attendance'))
+        if count_like:
+            evidence=[]
+            for item in fact['evidence']:
+                for match in re.findall(r'[-+]?\d[\d,]*(?:\.\d+)?',item['quote']):
+                    try:reported=Decimal(match.replace(',',''))
+                    except InvalidOperation:continue
+                    if reported==value:
+                        evidence.append(item);break
+            if evidence:
+                return {'kind':'count','unit':'count','multiplier':'1',
+                    'evidence':list({(e['source_id'],e['quote']):e for e in evidence}.values())}
         return None
     (kind, unit, multiplier), evidence = next(iter(options.items()))
     return {'kind': kind, 'unit': 'count' if kind == 'count' else unit,

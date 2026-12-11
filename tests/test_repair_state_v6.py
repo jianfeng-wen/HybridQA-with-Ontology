@@ -78,7 +78,8 @@ def test_function_only_repair_rebuilds_without_old_graph(monkeypatch, tmp_path):
     result = driver._evaluate(None, {'agent': '', 'build': ''}, tmp_path, {'question': 'question'},
         {'context_id': 'source'}, {}, [], {}, {}, {}, tmp_path / 'cache',
         fixed_proposal={'upsert': []}, base_graph=graph)
-    assert result['graph'] == before and graph == before
+    assert {k:v for k,v in result['graph'].items() if k != 'graph_quality'} == before
+    assert result['graph']['graph_quality']['passed'] and graph == before
     assert result['source_units'] == {'units': ['fresh-unit']}
     assert not (tmp_path / 'graph_reuse.json').exists()
 

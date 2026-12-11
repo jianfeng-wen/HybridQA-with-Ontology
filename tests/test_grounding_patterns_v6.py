@@ -6,9 +6,10 @@ from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.function_semantic_audit_v6 import audit
 from fibo_hybridqa.grounding_patterns_v6 import (
     classify_grounding,
+    compose_grounding_context,
     summarize_grounding,
 )
-from fibo_hybridqa.oak_runtime_v6 import run_function
+from fibo_hybridqa.oak_runtime_v6 import FunctionExecutionError,run_function
 from fibo_hybridqa.paper_function_agent_v6 import bind_arguments
 from fibo_hybridqa.requirements_v2 import validate_portability
 
@@ -319,6 +320,16 @@ def test_grounding_patterns_are_soft_observations():
     observation = classify_grounding(pipeline)
     assert observation["pattern"] == "pipeline"
     assert observation["suggestion"] == "PIPELINE_COULD_SPECIALIZE_WITH_ENTITY_RECORDS"
+    longer = deepcopy(pipeline)
+    longer["steps"].append({
+        "id": "related",
+        "operator": "traverse_relations",
+        "arguments": {"start_entity_ids": {"$step": "filtered"}, "relation_types": ["relatedTo"],
+                      "direction": "outgoing", "max_hops": 1,
+                      "include_starting_entities": False},
+    })
+    longer["output_step"] = "related"
+    assert classify_grounding(longer)["suggestion"] == "PIPELINE_HAS_ENTITY_RECORDS_BOUNDARY"
     summary = summarize_grounding(
         [
             {"function_id": "specialized", "grounding_observation": classify_grounding(specialized_function)},
@@ -330,6 +341,112 @@ def test_grounding_patterns_are_soft_observations():
         "PIPELINE_COULD_SPECIALIZE_WITH_ENTITY_RECORDS": 1
     }
     assert summary["affects_catalog_admission"] is False
+
+
+def test_compose_prompt_prioritizes_simple_grounding_and_records_boundaries():
+    from pathlib import Path
+    prompt=(Path(__file__).resolve().parents[1]/'prompts/function_pipeline_hybridqa_v6/compose.md').read_text(
+        encoding='utf-8')
+    assert 'Decide in this order' in prompt
+    assert 'three or more substantive operators' in prompt
+    assert 'reusable entity_records boundary' in prompt
+    assert 'Do not use lookup_entities to reacquire records' in prompt
+
+
+def test_compose_grounding_context_exposes_structural_records_boundary_only():
+    schema={'classes':[
+        {'id':'Title','primary_key':[['titleClub'],['titleSeason']]},
+        {'id':'Club','primary_key':[['clubName']]},
+        {'id':'Season','primary_key':[['seasonLabel']]}],
+        'object_properties':[{'id':'titleClub','domain':'Title','range':'Club'},
+                             {'id':'titleSeason','domain':'Title','range':'Season'}],
+        'data_properties':[]}
+    coverage=[{'status':'covered','schema_ids':['Title','titleClub','titleSeason']}]
+    value=compose_grounding_context(schema,coverage)
+    assert value['preferred_order']==['reuse_existing','specialization','adaptation','pipeline']
+    assert value['association_paths'][0]['association_class']=='Title'
+    assert value['association_paths'][0]['preferred_intermediate_kind']=='entity_records'
+    assert value['query_literals_used'] is False and value['uses_gold'] is False
+
+
+def test_name_property_falls_back_to_source_evidenced_entity_label():
+    evidence=[{'source_id':'cell','quote':'Ohene Djan Sports Stadium'}]
+    schema={'classes':[{'id':'Stadium','parents':[],'primary_key':[['stadiumName']]}],
+        'object_properties':[],
+        'data_properties':[{'id':'stadiumName','domain':'Stadium','datatype':'string'}],
+        'constraints':[]}
+    graph={'entities':[{'id':'s1','class_id':'Stadium','label':'Ohene Djan Sports Stadium',
+        'evidence':evidence}],'object_facts':[],'data_facts':[]}
+    fn={'id':'stadium_name','label':'Stadium name','description':'Return stadium name.',
+        'evidence':evidence,'parameters':[],
+        'steps':[{'id':'stadiums','operator':'lookup_entities','arguments':{'entity_types':['Stadium']}},
+                 {'id':'ids','operator':'select_ids','arguments':{'items':{'$step':'stadiums'}}},
+                 {'id':'names','operator':'column_values','arguments':{'items':{'$step':'stadiums'},
+                    'field':'stadiumName'}}],
+        'output_step':'names','output_kind':'list','answer_ready':True,'semantic_task':'lookup',
+        'schema_dependencies':['Stadium','stadiumName']}
+    result=run_function(fn,{},schema,graph)
+    assert result['value']==['Ohene Djan Sports Stadium']
+    assert result['output_adaptations'][0]['code']=='entity_label_fallback'
+
+
+def test_name_surface_normalization_only_adds_source_seen_club_markers():
+    evidence=[{'source_id':'cell','quote':'FC Lusitanos'}]
+    schema={'classes':[{'id':'Club','parents':[],'primary_key':[['clubName']]}],
+        'object_properties':[],
+        'data_properties':[{'id':'clubName','domain':'Club','datatype':'string'}],
+        'constraints':[]}
+    graph={'entities':[{'id':'c1','class_id':'Club','label':'FC Lusitanos','evidence':evidence}],
+        'object_facts':[],'data_facts':[{'id':'d1','subject':'c1','predicate':'clubName',
+            'value':'Lusitanos','evidence':evidence}]}
+    fn={'id':'club_name','label':'Club name','description':'Return club name.','evidence':evidence,
+        'parameters':[],
+        'steps':[{'id':'clubs','operator':'lookup_entities','arguments':{'entity_types':['Club']}},
+                 {'id':'names','operator':'column_values','arguments':{'items':{'$step':'clubs'},
+                    'field':'clubName'}}],
+        'output_step':'names','output_kind':'list','answer_ready':True,'semantic_task':'lookup',
+        'schema_dependencies':['Club','clubName']}
+    result=run_function(fn,{},schema,graph)
+    assert result['value']==['FC Lusitanos']
+    assert result['output_adaptations'][0]['code']=='name_surface_normalized'
+    graph['entities'][0]['label']='Aschat Sports Club'
+    graph['data_facts'][0]['value']='Al Shat ( R )'
+    unchanged=run_function(fn,{},schema,graph)
+    assert unchanged['value']==['Al Shat ( R )']
+
+
+def test_unverified_numeric_property_raises_unit_unknown_instead_of_null():
+    evidence=[{'source_id':'cell','quote':'100'}]
+    schema={'classes':[{'id':'City','parents':[],'primary_key':[['cityName']]}],
+        'object_properties':[],
+        'data_properties':[{'id':'cityName','domain':'City','datatype':'string'},
+            {'id':'population','domain':'City','datatype':'integer','numeric_role':'quantity'}],
+        'constraints':[]}
+    graph={'entities':[{'id':'c1','class_id':'City','label':'Example','evidence':evidence}],
+        'object_facts':[],
+        'data_facts':[{'id':'d1','subject':'c1','predicate':'population','value':'100',
+            'unit':{'kind':'unknown','unit':'unknown','multiplier':'1','evidence':[]},
+            'evidence':evidence}]}
+    fn={'id':'population','label':'Population','description':'Return population.','evidence':evidence,
+        'parameters':[],
+        'steps':[{'id':'cities','operator':'lookup_entities','arguments':{'entity_types':['City']}},
+                 {'id':'values','operator':'column_values','arguments':{'items':{'$step':'cities'},
+                    'field':'population'}}],
+        'output_step':'values','output_kind':'list','answer_ready':True,'semantic_task':'lookup',
+        'schema_dependencies':['City','population']}
+    with pytest.raises(FunctionExecutionError,match='UNVERIFIED_NUMERIC_PROPERTY') as exc:
+        run_function(fn,{},schema,graph)
+    assert exc.value.code=='UNIT_UNKNOWN'
+    assert 'reported_value=100' in exc.value.partial_trace[1]['error']
+
+
+def test_count_like_quantity_uses_exact_source_number_as_unit_evidence():
+    from fibo_hybridqa.grounding_v6 import evidenced_unit
+    fact={'value':'107458','evidence':[{'source_id':'p','quote':'of 107,458'}]}
+    prop={'semantic_role':'city_population_value','description':'numeric population of a city'}
+    unit=evidenced_unit(fact,prop)
+    assert unit['kind']=='count' and unit['multiplier']=='1'
+    assert unit['evidence'][0]['source_id']=='p'
 
 
 def test_portability_allows_fixed_fields_but_not_fixed_query_values():

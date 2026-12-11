@@ -1,5 +1,7 @@
 """Gold-free program/dataflow observations for Judge, never an admission gate."""
 import ast
+from collections import Counter
+from copy import deepcopy
 
 from .grounding_patterns_v6 import classify_grounding
 
@@ -85,14 +87,21 @@ def audit(functions, tests):
                 'observation':'A lookup followed only by collection filters/aggregation may be expressible as a specialized entity_records function.',
             })
         observations = []
+        output_audit=[]
         for index, test in enumerate(tests):
             if test['function_id'] != fn['id']:
                 continue
+            adaptations=deepcopy(test.get('result',{}).get('output_adaptations',[]))
+            for item in adaptations:
+                output_audit.append({'test_index':index,**deepcopy(item)})
+                findings.append({'code':item['code'].upper(),'test_index':index,
+                    'observation':'Runtime output adaptation was applied with source provenance; inspect the audit row.'})
             observations.append({'test_index': index, 'execution_status': test.get('status'),
                                  'query_bound': test.get('arguments') is None,
                                  'purpose': test.get('purpose'),
                                  'value': test.get('result', {}).get('value'),
                                  'error_code': test.get('error_code'),
+                                 'output_adaptations':adaptations,
                                  'parameter_extraction': test.get('parameter_extraction'),
                                  'empty_result_diagnostic': test.get('empty_result_diagnostic')})
             for step in test.get('result', {}).get('trace', test.get('function_trace', [])):
@@ -105,6 +114,8 @@ def audit(functions, tests):
                                      'test_index': index, 'count': len(value['entities']),
                                      'observation': 'Name lookup returned multiple candidates; uniqueness is not established.'})
         result.append({'function_id': fn['id'], 'findings': findings, 'tests': observations,
+                       'output_audit':output_audit,
+                       'output_audit_counts':dict(Counter(row['code'] for row in output_audit)),
                        'grounding_observation':grounding,
                        'uses_gold': False, 'affects_catalog_admission': False,
                        'semantics_verified': False})

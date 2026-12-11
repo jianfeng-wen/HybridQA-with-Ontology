@@ -1,0 +1,18 @@
+{
+  "version": "surface-normalization-v1",
+  "default_markers": [],
+  "rules": [
+    {
+      "id": "football_club",
+      "field_patterns": ["clubname", "teamname", "playername"],
+      "class_patterns": ["club", "team", "player"],
+      "markers": ["fc", "cf", "afc", "sc", "ac", "club", "football", "association"]
+    },
+    {
+      "id": "venue",
+      "field_patterns": ["stadiumname", "venuename", "groundname"],
+      "class_patterns": ["stadium", "venue", "ground"],
+      "markers": ["stadium", "arena", "ground"]
+    }
+  ]
+}

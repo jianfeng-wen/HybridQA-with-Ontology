@@ -148,7 +148,18 @@ def call(operator, arguments, graph):
     if operator in ('project_properties','filter_numeric'):
         fields=args['property_names'] if operator=='project_properties' else [c['field'] for c in args['conditions']]
         if any(set(fields)&set(r.get('_unverified_properties',[])) for r in args['entities']):
-            raise ContractError('UNIT_UNKNOWN','Selected numeric field has unverified source units; cannot discard it as missing')
+            from .output_policy_v6 import unit_unknown_policy
+            policy=unit_unknown_policy()
+            issues=[issue for r in args['entities'] for issue in r.get('_quantity_issues',[])
+                    if issue.get('predicate') in fields]
+            detail='; '.join(
+                issue['predicate']+
+                (' fact='+issue['fact_id'] if policy.get('include_fact_id') else '')+
+                (' reported_value='+str(issue['reported_value']) if policy.get('include_reported_value') else '')+
+                (' unit='+str((issue.get('unit') or {}).get('unit','missing')) if policy.get('include_unit') else '')
+                for issue in issues)
+            raise ContractError('UNIT_UNKNOWN','Selected numeric field has unverified source units; cannot discard it as missing'+
+                ('; '+detail if detail else ''))
     if operator=='aggregate_values':args['items']=rows(args['items'])
     if operator=='filter_relation_connected':
         known={e['id'] for e in graph['entities']}

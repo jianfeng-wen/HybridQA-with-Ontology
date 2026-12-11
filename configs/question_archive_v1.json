@@ -1,0 +1,17 @@
+{
+  "version": "question-archive-v1",
+  "entries": [
+    {
+      "question_id": "hybridqa:train:027bdff563ffda91",
+      "status": "corpus_unsupported_in_released_package",
+      "optimization_target": false,
+      "scope": "released HybridQA QA plus WikiTables-WithLinks package",
+      "reason": "The original question exists, but none of the 25 released linked passages contains average first-team pay or the GBP 10m/USD 13.8m threshold fact. Prepared context preserves all released passages exactly.",
+      "evidence": [
+        "outputs/q13_source_fact_audit_20261212_v1/summary.json",
+        "outputs/q13_source_chain_audit_20261212_v1/audit.json",
+        "docs/q13_source_chain_audit_zh.md"
+      ]
+    }
+  ]
+}

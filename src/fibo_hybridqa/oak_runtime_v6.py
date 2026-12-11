@@ -110,6 +110,9 @@ def graph_adapter(schema, graph):
             except ValueError:
                 value = None  # Cannot accidentally aggregate a reported amount of unknown scale.
                 nodes[f['subject']].setdefault('_unverified_properties',[]).append(f['predicate'])
+                nodes[f['subject']].setdefault('_quantity_issues',[]).append({
+                    'predicate':f['predicate'],'fact_id':f['id'],
+                    'reported_value':f['value'],'unit':deepcopy(f.get('unit'))})
         node = nodes[f['subject']]
         key = f['predicate']
         if key in node['properties']:
@@ -127,6 +130,63 @@ def graph_adapter(schema, graph):
     from .graph_bindings_v4 import assign_primary_keys
     assign_primary_keys(schema,graph,adapted)
     return adapted
+
+
+def _name_like_property(schema, field):
+    prop=next((p for p in schema.get('data_properties',[]) if p['id']==field),None)
+    if not prop or prop.get('datatype') not in ('string','date','dateTime'):return False
+    text=' '.join([prop.get('id',''),prop.get('label',''),prop.get('semantic_role',''),
+                   prop.get('description','')]).casefold()
+    return prop.get('datatype')=='string' and any(word in text for word in ('name','label','title'))
+
+
+def _normalized_surface(raw,label,evidence=(),field=None,class_id=None):
+    from .matching_policy_v6 import canonical_text
+    from .surface_normalization_v6 import markers_for
+    if not isinstance(raw,str):return raw,None
+    raw_tokens=canonical_text(raw).split()
+    if not raw_tokens:return raw,None
+    markers=markers_for(field,class_id)
+    def candidate(label_or_quote):
+        tokens=canonical_text(label_or_quote).split()
+        positions=[i for i in range(len(tokens)-len(raw_tokens)+1)
+                   if tokens[i:i+len(raw_tokens)]==raw_tokens]
+        if len(positions)!=1:return None
+        index=positions[0];extra=tokens[:index]+tokens[index+len(raw_tokens):]
+        return (label_or_quote.strip(),extra) if extra and set(extra)<=markers else None
+    if isinstance(label,str) and canonical_text(raw)!=canonical_text(label):
+        matched=candidate(label)
+        if matched:
+            return matched[0],{'code':'name_surface_normalized','original':raw,
+                'effective':matched[0],'added_tokens':matched[1],'basis':'entity.label'}
+    if re.fullmatch(r'[A-Za-z0-9 .&\'()\-]+',raw.strip()):
+        marker=r'(?:(?:FC|CF|AFC|SC|AC|Club|Football|Association)\s+)?'
+        pattern=re.compile(r'(?i)\b('+marker+re.escape(raw.strip())+r')\b')
+        found=[]
+        for row in evidence or []:
+            quote=row.get('quote','')
+            for match in pattern.finditer(quote):
+                text=match.group(1).strip()
+                matched=candidate(text)
+                if matched:
+                    found.append((matched[0],matched[1],row,quote))
+        unique={(row[0],row[2].get('source_id'),row[3]) for row in found}
+        if len({row[0] for row in found})==1 and len(unique)==1:
+            effective,extra,row,quote=found[0]
+            return effective,{'code':'name_surface_normalized','original':raw,
+                'effective':effective,'added_tokens':extra,'basis':'function.evidence',
+                'source_id':row.get('source_id'),'quote':quote}
+    return raw,None
+
+
+def _quantity_issue(rows, field):
+    for row in rows:
+        if not isinstance(row,dict):continue
+        for issue in row.get('_quantity_issues',[]):
+            if issue['predicate']==field:
+                raise ValueError('UNVERIFIED_NUMERIC_PROPERTY: '+field+' fact='+issue['fact_id']+
+                    ' reported_value='+str(issue['reported_value'])+' unit='+
+                    str((issue.get('unit') or {}).get('unit','missing')))
 
 
 def dispatch(operator, arguments, schema, graph):
@@ -317,7 +377,9 @@ def run_function(function, arguments, schema, graph, observed=None):
                 numeric_proofs[name]=set(matches)
         elif not isinstance(value, str): raise ValueError('String argument expected')
     values, proofs, trace, operands = {}, dict(numeric_proofs), [], dict(numeric_proofs)
+    output_adaptations=[]
     for step in function['steps']:
+        adaptation_start=len(output_adaptations)
         try:
             op, sid = step['operator'], step['id']
             args = resolve(step.get('arguments', {}), arguments, values)
@@ -351,7 +413,21 @@ def run_function(function, arguments, schema, graph, observed=None):
                     if not isinstance(rows, list) or len(rows) != 1:
                         raise ValueError('CARDINALITY: select_value expected1 row, found '+str(len(rows) if isinstance(rows,list) else type(rows).__name__)+ '; refine lookup/period/metric filters')
                     row = rows[0]
-                    if isinstance(row,dict):value = row.get('properties', row)[args['field']]
+                    if isinstance(row,dict):
+                        properties=row.get('properties',row);field=args['field']
+                        _quantity_issue([row],field)
+                        value=properties.get(field)
+                        entity_label=properties.get('name') or entities.get(row.get('id'),{}).get('label')
+                        if value is None and _name_like_property(schema,field) and entity_label:
+                            value=entity_label
+                            output_adaptations.append({'code':'entity_label_fallback','field':field,
+                                'entity_id':row.get('id'),'effective':value,'basis':'entity.label'})
+                        if _name_like_property(schema,field):
+                            value,normalization=_normalized_surface(value,entity_label,function.get('evidence'),
+                                field,row.get('type'))
+                            if normalization:
+                                normalization['entity_id']=row.get('id')
+                                output_adaptations.append(normalization)
                     elif 'field' not in args:value=row
                     else:raise ValueError('Scalar list has no named field')
                     if isinstance(value, list): raise ValueError('Multiple property values; refine the schema/graph identity')
@@ -363,7 +439,23 @@ def run_function(function, arguments, schema, graph, observed=None):
             elif op == 'column_values':
                 items=args['items']; items=items.get('entities',items.get('value',items)) if isinstance(items,dict) else items
                 if not isinstance(items,list):raise ValueError('column_values requires rows')
-                value=[r.get('properties',r)[args['field']] for r in items]
+                field=args['field'];value=[]
+                _quantity_issue(items,field)
+                for row in items:
+                    properties=row.get('properties',row)
+                    item=properties.get(field)
+                    entity_label=properties.get('name') or entities.get(row.get('id'),{}).get('label')
+                    if item is None and _name_like_property(schema,field) and entity_label:
+                        item=entity_label
+                        output_adaptations.append({'code':'entity_label_fallback','field':field,
+                            'entity_id':row.get('id'),'effective':item,'basis':'entity.label'})
+                    if _name_like_property(schema,field):
+                        item,normalization=_normalized_surface(item,entity_label,function.get('evidence'),
+                            field,row.get('type'))
+                        if normalization:
+                            normalization['entity_id']=row.get('id')
+                            output_adaptations.append(normalization)
+                    value.append(item)
             elif op == 'format_values':
                 items=args['items']; seq=items if isinstance(items,list) else [items]
                 style=args['style']; decimals=args.get('decimals')
@@ -392,6 +484,25 @@ def run_function(function, arguments, schema, graph, observed=None):
                 value = [r['id'] for r in (items['entities'] if isinstance(items, dict) else items)]
             else:
                 value, support = dispatch(op, args, schema, graph)
+                if op=='project_properties' and isinstance(value,list):
+                    fields=args.get('property_names',[])
+                    for row in value:
+                        properties=row.get('properties',row)
+                        for field in fields:
+                            _quantity_issue([row],field)
+                            item=properties.get(field)
+                            entity_label=properties.get('name') or entities.get(row.get('id'),{}).get('label')
+                            if item is None and _name_like_property(schema,field) and entity_label:
+                                properties[field]=entity_label
+                                output_adaptations.append({'code':'entity_label_fallback','field':field,
+                                    'entity_id':row.get('id'),'effective':properties[field],
+                                    'basis':'entity.label'})
+                            elif _name_like_property(schema,field):
+                                normalized,normalization=_normalized_surface(item,entity_label,function.get('evidence'),
+                                    field,row.get('type'))
+                                if normalization:
+                                    properties[field]=normalized;normalization['entity_id']=row.get('id')
+                                    output_adaptations.append(normalization)
                 if op=='aggregate_values' and args['request'].get('field'):
                     rows=args['items'].get('entities',[]) if isinstance(args['items'],dict) else args['items']
                     row_ids={r['id'] for r in rows if isinstance(r,dict) and 'id' in r}
@@ -411,11 +522,15 @@ def run_function(function, arguments, schema, graph, observed=None):
             referenced(step.get('arguments', {}))
             values[sid], proofs[sid] = value, support
             operands[sid]=operand_ids
-            trace.append({'step_id': sid, 'operator': op, 'value': value, 'fact_ids': sorted(support)})
+            step_trace={'step_id': sid, 'operator': op, 'value': value, 'fact_ids': sorted(support)}
+            if len(output_adaptations)>adaptation_start:
+                step_trace['output_adaptations']=deepcopy(output_adaptations[adaptation_start:])
+            trace.append(step_trace)
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
             trace.append({'step_id':step['id'],'operator':step['operator'],'error':str(exc)})
             error=FunctionExecutionError('FUNCTION_STEP '+step['id']+': '+str(exc))
             error.partial_trace=trace
+            error.code='UNIT_UNKNOWN' if str(exc).startswith(('UNVERIFIED_NUMERIC_PROPERTY:','UNIT_UNKNOWN:')) else 'FUNCTION_STEP'
             raise error from exc
     sid = function['output_step']
     try:
@@ -443,9 +558,12 @@ def run_function(function, arguments, schema, graph, observed=None):
         if not proofs[sid] and not empty: raise ValueError('Output has no source-fact dependency')
         return {'value': value, 'kind': function['output_kind'], 'fact_ids': sorted(proofs[sid]),
                 'function_id': function['id'], 'answer_ready': function.get('answer_ready',True), 'trace': trace,
-                'empty': empty, 'evidence_status': 'empty_observation' if empty else 'source_backed'}
+                'empty': empty, 'evidence_status': 'empty_observation' if empty else 'source_backed',
+                'output_adaptations':output_adaptations}
     except (ValueError,TypeError,ArithmeticError) as exc:
-        code = 'EMPTY_RESULT' if str(exc).startswith('EMPTY_RESULT:') else 'OUTPUT_TYPE'
+        if str(exc).startswith('EMPTY_RESULT:'):code='EMPTY_RESULT'
+        elif str(exc).startswith('UNVERIFIED_NUMERIC_PROPERTY:'):code='UNIT_UNKNOWN'
+        else:code='OUTPUT_TYPE'
         error=FunctionExecutionError(str(exc) if code == 'EMPTY_RESULT' else 'OUTPUT_TYPE: '+str(exc))
         error.partial_trace=trace
         error.code=code

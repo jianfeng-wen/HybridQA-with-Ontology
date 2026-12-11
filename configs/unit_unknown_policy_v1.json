@@ -1,0 +1,10 @@
+{
+  "version": "unit-unknown-policy-v1",
+  "severity": "error",
+  "block_answer_ready": true,
+  "block_numeric_filter": true,
+  "include_fact_id": true,
+  "include_reported_value": true,
+  "include_unit": true,
+  "basis": "Unknown units remain source diagnostics. They never become zero, scalar, or null answer-ready values."
+}

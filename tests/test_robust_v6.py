@@ -6,6 +6,7 @@ from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa import schema_policy_v6 as policy
 from fibo_hybridqa.source_units_hybridqa_v6 import validate_context,expand_graph
 from fibo_hybridqa.graph_identity_v6 import normalize_graph_ids
+from fibo_hybridqa.graph_quality_v6 import assess_graph_quality,freeze_readiness
 from fibo_hybridqa.physical_units_v6 import check_graph
 from fibo_hybridqa.coverage_policy_v6 import coverage_report,require_valid_references
 from fibo_hybridqa.requirements_v6 import validate_draft
@@ -102,6 +103,104 @@ def test_ambiguous_entity_references_are_quarantined_not_guessed():
            'object_facts':[],'data_facts':[{'id':'f','subject':'same','predicate':'name','value':'A','evidence':[]}],'issues':[]}
     graph,audit=normalize_graph_ids(value,schema,'context')
     assert len(graph['entities'])==2 and not graph['data_facts'] and audit['quarantined_references']
+
+
+def test_shorthand_reification_uses_normalized_labels_and_typed_participants():
+    schema={'classes':[
+                {'id':'Club','parents':[],'primary_key':[['clubName']]},
+                {'id':'Season','parents':[],'primary_key':[['seasonLabel']]},
+                {'id':'Title','parents':[],'primary_key':[['titleClub'],['titleSeason']]}],
+            'object_properties':[
+                {'id':'titleClub','domain':'Title','range':'Club'},
+                {'id':'titleSeason','domain':'Title','range':'Season'}],
+            'data_properties':[{'id':'clubName','domain':'Club'},
+                               {'id':'seasonLabel','domain':'Season'}]}
+    evidence={'source_id':'cell','quote':'Al-Talaba 1992-93'}
+    value={'entities':[
+        {'id':'club','class_id':'Club','label':'Al-Talaba','evidence':[evidence]},
+        {'id':'season','class_id':'Season','label':'1992-93','evidence':[evidence]}],
+        'object_facts':[{'id':'won','subject':'AlTalaba','predicate':'titleClub',
+                         'object':'1992-93','evidence':[evidence]}],
+        'data_facts':[],'issues':[]}
+    graph,audit=normalize_graph_ids(value,schema,'context')
+    titles=[e for e in graph['entities'] if e['class_id']=='Title']
+    assert len(titles)==1
+    assert {f['predicate'] for f in graph['object_facts']}=={'titleClub','titleSeason'}
+    assert audit['binding_report']['repaired_reification_count']==1
+    coverage=[{'status':'covered','schema_ids':['Title','titleClub','titleSeason']}]
+    quality=assess_graph_quality(schema,graph,coverage)
+    assert quality['passed'] and quality['probes'][0]['complete_instance_count']==1
+
+
+def test_core_composite_entity_with_data_primary_key_is_not_reification_probe():
+    schema={'classes':[{'id':'Club','parents':[],'primary_key':[['clubName']]}],
+        'object_properties':[{'id':'homeGround','domain':'Club','range':'Stadium'},
+                             {'id':'clubCity','domain':'Club','range':'City'}],
+        'data_properties':[{'id':'clubName','domain':'Club'}]}
+    graph={'entities':[],'object_facts':[],'data_facts':[],'binding_report':{'critical_count':0}}
+    coverage=[{'status':'covered','schema_ids':['Club','homeGround','clubCity']}]
+    assert assess_graph_quality(schema,graph,coverage)['probe_count']==0
+
+
+def test_participant_missing_is_warning_only_when_a_complete_path_exists():
+    schema={'classes':[
+        {'id':'Title','parents':[],'primary_key':[['titleClub'],['titleSeason']]},
+        {'id':'Club','parents':[],'primary_key':[]},
+        {'id':'Season','parents':[],'primary_key':[]}],
+        'object_properties':[
+            {'id':'titleClub','domain':'Title','range':'Club'},
+            {'id':'titleSeason','domain':'Title','range':'Season'}],
+        'data_properties':[]}
+    entities=[{'id':'t1','class_id':'Title'},{'id':'t2','class_id':'Title'},
+              {'id':'c1','class_id':'Club'},{'id':'s1','class_id':'Season'}]
+    facts=[{'id':'a','subject':'t1','predicate':'titleClub','object':'c1'},
+           {'id':'b','subject':'t1','predicate':'titleSeason','object':'s1'},
+           {'id':'c','subject':'t2','predicate':'titleClub','object':'c1'}]
+    graph={'entities':entities,'object_facts':facts,'data_facts':[],
+        'binding_report':{'critical_count':1,'issues':[{'code':'unresolved_or_type_mismatch',
+            'severity':'critical','predicate':'titleSeason','item_id':'missing'}]}}
+    coverage=[{'status':'covered','schema_ids':['Title','titleClub','titleSeason']}]
+    quality=assess_graph_quality(schema,graph,coverage)
+    assert quality['passed'] and quality['critical_count']==0
+    assert quality['downgraded_binding_issue_count']==1
+
+
+def test_freeze_requires_graph_quality_and_ontology_review():
+    row={'graph_quality_passed':True,'ontology_review_passed':True}
+    assert freeze_readiness([{'id':'f'}],[row],[])['ready']
+    assert freeze_readiness([{'id':'f'}],[{**row,'graph_quality_passed':False}],[])[
+        'blockers']==['graph_quality_failed']
+    assert freeze_readiness([{'id':'f'}],[{**row,'ontology_review_passed':False}],[])[
+        'blockers']==['ontology_review_failed']
+    assert freeze_readiness([{'id':'f'}],[row],[{'code':'runtime'}])['blockers']==[
+        'runtime_incidents']
+
+
+def test_punctuation_spacing_evidence_is_repaired_to_exact_source():
+    material={'p':'It was won by Brazil, who beat Australia 6-0 in the final.'}
+    items=[{'id':'e','evidence':[{'source_id':'p',
+        'quote':'It was won by Brazil , who beat Australia 6-0 in the final.'}]}]
+    audit=s.repair_evidence_spacing(items,material)
+    assert items[0]['evidence'][0]['quote']=='It was won by Brazil, who beat Australia 6-0 in the final.'
+    assert audit[0]['change']=='punctuation_adjacent_whitespace_only'
+
+
+def test_date_datatype_is_canonicalized_from_exact_source_text():
+    schema={'classes':[{'id':'Event','parents':[],'primary_key':[]}],
+        'object_properties':[],
+        'data_properties':[{'id':'qualificationDate','domain':'Event','datatype':'date'}]}
+    source={'context_id':'date-source','table':{'cells':[]},
+        'paragraphs':[{'id':'p','text':'17 July 1994'}]}
+    context=validate_context({'units':[],'bindings':[],'issues':[]},source)
+    evidence={'source_id':'p','quote':'17 July 1994'}
+    value={'entities':[{'id':'e','class_id':'Event','label':'Event','evidence':[evidence]}],
+        'object_facts':[],
+        'data_facts':[{'id':'d','subject':'e','predicate':'qualificationDate',
+            'value':'17 July 1994','evidence':[evidence]}],'issues':[]}
+    graph=expand_graph(value,source,schema,context)
+    fact=next(f for f in graph['data_facts'] if f['predicate']=='qualificationDate')
+    assert fact['value']=='1994-07-17'
+    assert graph['date_resolution_issues'][0]['effective_value']=='1994-07-17'
 
 
 def test_missing_unit_preserves_unverified_number_and_other_facts():

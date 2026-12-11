@@ -262,6 +262,7 @@ def review(client, prompt, source, question, reference, schema, record, requirem
     evidence_rejections=[]
     def normalize_reference(ref):
         if ref=='/schema/functions':return '/functions'
+        if ref=='/evaluation/reference_answer':return '/training_reference'
         match=re.fullmatch(r'/graph/(entities|object_facts|data_facts)/([A-Za-z][A-Za-z0-9_]*)',ref)
         if match:
             exact='graph:'+match.group(1)+':'+match.group(2)

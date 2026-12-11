@@ -91,6 +91,10 @@ def validate_context(value,source):
 
 def expand_graph(value,source,schema,context):
     graph,identity=normalize_graph_ids(value,schema,source['context_id'])
+    material=s.source_material(source)
+    evidence_audit=[]
+    for group in ('entities','object_facts','data_facts'):
+        evidence_audit.extend(s.repair_evidence_spacing(graph[group],material))
     units={u['id']:{k:v for k,v in u.items() if k!='id'} for u in context['units']}
     cells={c['alias']:c for c in unit_inputs(source)}
     by_source={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
@@ -135,13 +139,43 @@ def expand_graph(value,source,schema,context):
                               'parser':'quantulum3','unit':derived})
         facts.append(f)
     graph['data_facts']=facts
-    clean=quarantine_graph(graph,schema,s.source_material(source))
+    date_audit=[]
+    date_props={p['id']:p for p in schema['data_properties'] if p.get('datatype')=='date'}
+    for fact in graph['data_facts']:
+        if fact['predicate'] not in date_props:continue
+        from .grounding_v6 import canonical_date
+        canonical=canonical_date(fact['value'])
+        if canonical is not None and canonical!=fact['value']:
+            date_audit.append({'fact_id':fact['id'],'original_value':fact['value'],
+                'effective_value':canonical,'parser':'dateutil'})
+            fact['value']=canonical
+    clean=quarantine_graph(graph,schema,material)
     final_ids=canonicalize_fact_ids(clean,source['context_id'])
     for row in identity['id_map']:
         if row['kind']!='entity':row['generated_id']=final_ids.get(row['generated_id'],row['generated_id'])
     for row in audit:row['fact_id']=final_ids.get(row['fact_id'],row['fact_id'])
+    binding_report=deepcopy(identity['binding_report'])
+    extra_issues=[]
+    for issue in rejected:
+        severity='critical' if issue['kind']=='object_facts' else 'warning'
+        extra_issues.append({'code':'graph_schema_validation','severity':severity,
+            'kind':issue['kind'],'item_id':issue['item'].get('id'),
+            'message':issue['reason']})
+    binding_report['post_validation_quarantine_count']=len(rejected)
+    binding_report['evidence_repair_count']=len(evidence_audit)
+    binding_report['date_normalization_count']=len(date_audit)
+    binding_report['issues'].extend(extra_issues)
+    binding_report['critical_count']+=sum(row['severity']=='critical' for row in extra_issues)
+    binding_report['passed']=binding_report['critical_count']==0
     clean['quarantined'].extend(identity['quarantined_references']+rejected)
-    clean['identity_normalization']=identity;clean['unit_resolution_issues']=audit
+    clean['identity_normalization']={'strategy':identity['strategy'],
+        'binding_trace_count':len(identity.get('bindings',[])),
+        'id_map_count':len(identity.get('id_map',[])),
+        'quarantined_reference_count':len(identity.get('quarantined_references',[]))}
+    clean['unit_resolution_issues']=audit
+    clean['evidence_normalizations']=evidence_audit
+    clean['date_resolution_issues']=date_audit
+    clean['binding_report']=binding_report
     return clean
 
 
@@ -162,6 +196,7 @@ def build_graph(client,prompt,source,schema,cache):
     graph['construction_quality']={'schema_expressivity_observations':graph.get('issues',[]),
         'build_fidelity':{'entity_count':len(graph['entities']),'object_fact_count':len(graph['object_facts']),
             'data_fact_count':len(graph['data_facts']),'cited_source_count':len(cited),
-            'quarantined_count':len(graph.get('quarantined',[])),'binding_issues':graph['binding_issues']},
+            'quarantined_count':len(graph.get('quarantined',[])),'binding_issues':graph['binding_issues'],
+            'binding_report':graph.get('binding_report',{})},
         'interpretation':'Source citation counts are not completeness or semantic accuracy measurements; inspect missing concepts, qualifiers, identity and conflicts.'}
     return graph,key,{'request_key':unit_key,**context}

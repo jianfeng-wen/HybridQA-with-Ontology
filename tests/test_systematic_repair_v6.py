@@ -176,6 +176,8 @@ def test_judge_accepts_real_artifact_pointers_and_rejects_fake_paths(monkeypatch
         assert validator(d)
         d=diagnosis();d['issues'][0]['execution_refs']=['/schema/functions']
         assert validator(d)['issues'][0]['execution_refs']==['/functions']
+        d=diagnosis();d['issues'][0]['execution_refs']=['/evaluation/reference_answer']
+        assert validator(d)['issues'][0]['execution_refs']==['/training_reference']
         d=diagnosis();d['issues'][0]['execution_refs']=[
             '/trajectory/agent_trace/events/0/observation/parameter_extraction/slots/pay_record/value']
         assert validator(d)['issues'][0]['execution_refs']==[
@@ -204,6 +206,7 @@ def test_judge_accepts_real_artifact_pointers_and_rejects_fake_paths(monkeypatch
     rows=json.loads((tmp_path/'review/reference_normalizations.json').read_text())
     assert {row['requested_ref'] for row in rows} == {
         '/schema/functions',
+        '/evaluation/reference_answer',
         '/trajectory/agent_trace/events/0/observation/parameter_extraction/slots/pay_record/value',
         '/trajectory/agent_trace/events/0/observation/result/value',
         '/trajectory/agent_trace/events/0/observation/function_trace/0',

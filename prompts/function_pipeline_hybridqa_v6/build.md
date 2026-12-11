@@ -9,6 +9,7 @@ Build InstanceGraph JSON matching output_schema from the CURRENT full original t
 ## Identity and linking
 Use cell links plus passage wiki_id/linked_cells to attach paragraph facts to the correct table entity. A URI is an alignment clue, not permission to merge different entities or all mentions in one article. Reuse a business entity only when its identity is supported; separate conflicting entities, periods and scopes.
 Preserve exact full names in entity.label and declared name properties when the text establishes the full identity. Store abbreviations/former names in appropriate declared properties; do not leave only an abbreviation when a full-name query must resolve. Label presence does not replace a Schema property fact. Preserve meaningful capitalization/spelling in source values; do not silently invent runtime normalization.
+For a declared primary-key or name property populated from a table column, preserve the exact selected cell value as that property fact. A fuller legal/article name belongs in entity.label or a separately declared full-name property. Do not replace a table-sourced key fact with a linked-passage full name when no separate property is declared.
 
 ## Fact contracts
 - entities use declared class IDs. object_facts use ONLY declared object-property IDs, with entity IDs at subject/object and compatible endpoint types. A string-valued name property must NEVER be an object edge, including a self-edge.
@@ -26,5 +27,10 @@ Return only the declared JSON, with no extra audit fields or explanatory prose. 
 
 ## Qualified relation integrity
 When a year, amount, role or status belongs to a relationship between participants, represent that relationship as an event/association keyed by the participants and its time/scope. Do not attach participant-specific values to one shared category/object node. For example, an organization acquiring an asset in a year needs an acquisition event, not all acquisition years on the shared asset class. Preserve every fact and its exact source evidence. Repair RELATION_QUALIFIER_COLLISION by fixing Schema and rebuilding instances, never by first-value selection or flattening.
+
+## Reified association contract
+If an object property's declared domain is an association/event class rather than either participant class, first create an entity of that association class, then emit one object fact from that entity for every participant property. Never use an association participant property as a direct shorthand edge between the participant entities.
+For example, when `Association participantA -> A` and `Association participantB -> B` are declared, the valid shape is `associationEntity participantA aEntity` plus `associationEntity participantB bEntity`. A fact whose subject is `aEntity` and object is `bEntity` under either participant predicate violates the declared domain/range contract.
+Association entities need their own compact ID, class ID, label and exact source evidence. The two participant facts may reuse the same source evidence when one source row states the association. Do not invent a second participant. If Schema or source cannot identify both participants, report the issue rather than creating a partial association.
 
 Build independently from source and schema only; no question, reference answer, prior graph or targeted repair feedback. Cover source facts expressible in S, preserve participant/time/scope attribution, reconcile declared identities, retain alternatives and flag conflicts. List unrepresentable concepts in issues rather than inventing facts.

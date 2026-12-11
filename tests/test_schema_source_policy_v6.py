@@ -32,6 +32,15 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
     assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings'}
 
 
+def test_build_prompt_contains_stable_binding_contract():
+    prompt=(Path(__file__).resolve().parents[1]/'prompts/function_pipeline_hybridqa_v6/build.md').read_text(
+        encoding='utf-8')
+    assert 'Reified association contract' in prompt
+    assert 'preserve the exact selected cell value' in prompt
+    assert 'Do not replace a table-sourced key fact with a linked-passage full name' in prompt
+    assert 'no question, reference answer, prior graph or targeted repair feedback' in prompt
+
+
 def test_compact_graph_limits_aggregated_diagnostics():
     from fibo_hybridqa.source_units_hybridqa_v6 import CompactGraph
     value={'entities':[],'object_facts':[],'data_facts':[],'issues':['issue '+str(i) for i in range(33)]}

@@ -13,7 +13,9 @@ from fibo_hybridqa.frozen_function_agent import call_from_question
 from fibo_hybridqa.paper_function_agent_v6 import run_agent
 from fibo_hybridqa.owl_export_v4_policy import export_schema,export_graph
 from fibo_hybridqa.matching_policy_v6 import catalog
+from fibo_hybridqa.grounding_patterns_v6 import compose_grounding_context
 from fibo_hybridqa.graph_bindings_v4 import binding_issues
+from fibo_hybridqa.graph_quality_v6 import assess_graph_quality,freeze_readiness,graph_quality_passed
 from fibo_hybridqa.judge_v4 import (Diagnosis,Repair,validate_diagnosis,routes,acceptance_gate,runtime_blockers)
 from fibo_hybridqa.judge_v4 import execution_index
 from fibo_hybridqa.paper_acceptance_v1 import acceptance_gate
@@ -41,7 +43,7 @@ def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in
 
 
 def inference_protocol():
-    names=['candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','grounding_patterns_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
+    names=['candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','grounding_patterns_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','graph_quality_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
@@ -60,9 +62,17 @@ def validate_execution_references(value,execution):
     return value
 
 
+def apply_graph_quality(folder,schema,graph,coverage=None):
+    quality=assess_graph_quality(schema,graph,coverage)
+    graph['graph_quality']=quality
+    s.save(folder/'graph_quality.json',quality)
+    return quality
+
+
 def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cache,
-             feedback=None,fixed_proposal=None,requirements=None,base_graph=None,evidence_config=None):
+             feedback=None,fixed_proposal=None,requirements=None,coverage=None,base_graph=None,evidence_config=None):
     graph,key,units=build_graph(client,ps['build'],source,schema,cache)
+    apply_graph_quality(folder,schema,graph,coverage)
     s.save(folder/'source_units.json',units)
     s.save(folder/'graph.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**graph})
     export_graph(schema,graph,folder/'graph.ttl')
@@ -70,7 +80,7 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
         try:
             proposal,key=s.invoke(client,ps['compose'],{'question':q['question'],'schema':schema,'graph':graph,
                 'previous_functions':previous,'previous_feedback':feedback,'requirements':requirements,'answer_contract':answer_contract(),
-                'operator_contracts':catalog()},s.FunctionPatch,
+                'operator_contracts':catalog(),'grounding_context':compose_grounding_context(schema,coverage)},s.FunctionPatch,
                 lambda v:validate_portability(check_function_proposal(previous,v,schema,material),graph),cache)
         except ValueError as exc:
             tests=[{'function_id':'synthesis_failed','arguments':None,'purpose':'Current task program did not pass contract validation',
@@ -83,7 +93,8 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
             s.save(folder/'catalog_validation.json',{'acceptance_basis':'execution_only','proposal_error':str(exc),
                 'incompatible_retained_functions':rejected,'validated_function_ids':[f['id'] for f in retained]})
             s.save(folder/'functions.json',retained);s.save(folder/'agent_trace.json',trace);s.save(folder/'evaluation.json',metrics)
-            return {'graph':graph,'functions':retained,'tests':tests,'trace':trace,'metrics':metrics,'schema':schema,'source_units':units,'candidate_evidence':evidence_review}
+            return {'graph':graph,'functions':retained,'tests':tests,'trace':trace,'metrics':metrics,
+                    'schema':schema,'source_units':units,'candidate_evidence':evidence_review}
     else:proposal=check_function_proposal(previous,fixed_proposal,schema,material)
     validate_portability(proposal,graph)
     s.save(folder/'function_portability.json',portability_report(proposal,graph))
@@ -112,7 +123,10 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
 
 
 def failed_evaluation(folder,schema,functions,gold,metric,error,phase):
-    graph={'entities':[],'object_facts':[],'data_facts':[],'issues':[str(error)],'quarantined':[],'binding_issues':[]}
+    graph={'entities':[],'object_facts':[],'data_facts':[],'issues':[str(error)],'quarantined':[],
+           'binding_issues':[],'graph_quality':{'passed':False,'critical_count':1,
+           'issues':[{'code':'evaluation_validation_failure','severity':'critical',
+                      'message':str(error)[:800]}]}}
     trace={'events':[],'answer':None,'abstained':True,'support':[],'reason':phase,'error':str(error)[:2400]}
     tests=[{'function_id':phase,'arguments':None,'answers_question':True,'status':'failed','error':str(error)[:2400],'function_trace':[]}]
     metrics=score(trace,gold,metric)
@@ -235,7 +249,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             logical_ok=schema_logic(current,folder/'draft')
             if logical_ok:
                 initial=evaluate(client,ps,folder/'initial',q,source,current,functions,material,gold[q['id']],metric,output/'cache',
-                    requirements=requirements,feedback=partition(diagnoses[-1])['functions'] if diagnoses else None,evidence_config=evidence_config)
+                    requirements=requirements,coverage=coverage,
+                    feedback=partition(diagnoses[-1])['functions'] if diagnoses else None,evidence_config=evidence_config)
             else:
                 initial=failed_evaluation(folder/'initial',current,functions,gold[q['id']],metric,ValueError('Draft OWL logic not passed'),'schema_logic_failed')
             diagnosis=review_ontology(judge_client,ps['judge'],source,q['question'],gold[q['id']],current,
@@ -265,14 +280,15 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'function_tests':initial['tests'],'agent_trace':initial['trace'],'diagnosis':diagnosis,
                         'candidate_evidence':initial.get('candidate_evidence'),
                         'partitioned_suggestions':partition(diagnosis),
-                        'evaluation':initial['metrics'],'operator_contracts':catalog()},RequirementRepair,validate,output/'cache')
+                        'evaluation':initial['metrics'],'operator_contracts':catalog(),
+                        'grounding_context':compose_grounding_context(schema,coverage)},RequirementRepair,validate,output/'cache')
                     candidate_schema=policy.patch_schema(current,patch['schema_patch'],material,sampled_source(source))
                     s.save(folder/'schema_normalization_candidate.json',policy.normalization_notes(patch['schema_patch']));s.save(folder/'repair_patch.json',patch);s.save(folder/'schema_candidate.json',candidate_schema)
                     logical=schema_logic(candidate_schema,folder/'candidate')
                     if logical:
                         candidate=evaluate(client,ps,folder/'candidate',q,source,candidate_schema,initial['functions'],material,
                             gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],requirements=requirements,
-                            base_graph=initial['graph'],evidence_config=evidence_config)
+                            coverage=patch['requirement_coverage'],base_graph=initial['graph'],evidence_config=evidence_config)
                         regressions=replay_probes(candidate_schema,candidate['functions'],probes)
                         gate=acceptance_gate(current,candidate_schema,initial['graph'],candidate['graph'],initial['metrics'],candidate['metrics'],candidate['tests'],regressions,logical)
                         s.save(folder/'repair_gate.json',gate)
@@ -295,6 +311,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             if s.digest(final['schema'])!=s.digest(adopted_schema) or s.digest(final['functions'])!=s.digest(adopted_functions):
                 # Report the adopted kernel, not an unadopted candidate's answer.
                 actual_graph,key,units=build_graph(client,ps['build'],source,adopted_schema,output/'cache')
+                apply_graph_quality(folder/'adopted_evaluation',adopted_schema,actual_graph,coverage)
                 actual_trace=run_agent(client,ps['agent'],q['question'],adopted_schema,actual_graph,output/'cache',functions=adopted_functions)
                 s.save(folder/'adopted_reanswer.json',actual_trace)
                 final={**final,'schema':adopted_schema,'graph':actual_graph,'trace':actual_trace,
@@ -329,7 +346,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'function_tests':base_record['tests'],'agent_trace':base_record['trace'],
                         'diagnosis':final_diagnosis,'partitioned_suggestions':partition(final_diagnosis),
                         'candidate_evidence':base_record.get('candidate_evidence'),
-                        'evaluation':base_record['metrics'],'operator_contracts':catalog()},
+                        'evaluation':base_record['metrics'],'operator_contracts':catalog(),
+                        'grounding_context':compose_grounding_context(base_schema,coverage)},
                         RequirementRepair,validate_extra,output/'cache')
                     repair_phase='candidate_evaluation'
                     s.save(attempt_folder/'repair_patch.json',patch)
@@ -340,7 +358,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         continue
                     proposed=evaluate(client,ps,attempt_folder/'candidate',q,source,sc,base_functions,material,
                         gold[q['id']],metric,output/'cache',fixed_proposal=patch['function_patch'],
-                        requirements=requirements,base_graph=base_record['graph'], evidence_config=evidence_config)
+                        requirements=requirements,coverage=patch['requirement_coverage'],
+                        base_graph=base_record['graph'], evidence_config=evidence_config)
                     regressions=replay_probes(sc,proposed['functions'],probes)
                     gate=acceptance_gate(base_schema,sc,base_record['graph'],proposed['graph'],
                         base_record['metrics'],proposed['metrics'],proposed['tests'],regressions,True)
@@ -394,15 +413,23 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                 'candidate_evidence_status':(final.get('candidate_evidence') or {}).get('status','disabled'),
                 'candidate_evidence_decision':(final.get('candidate_evidence') or {}).get('decision',{}).get('status'),
                 'candidate_ranking_status':(final.get('candidate_evidence') or {}).get('ranking',{}).get('status'),
-                'committed_functions':len(functions)}
+                'committed_functions':len(functions),
+                'graph_quality_passed':graph_quality_passed(final['graph']),
+                'graph_quality_critical_issues':[
+                    issue['code'] for issue in (final['graph'].get('graph_quality') or {}).get('issues',[])
+                    if issue.get('severity')=='critical']}
             s.save(checkpoint,result);results.append(result)
             s.save(output/'schema_final.json',schema);s.save(output/'functions_final.json',functions)
             export_schema(schema,output/'schema_final.owl')
             s.save(output/'probes.json',probes)
+            runtime=runtime_blockers(diagnoses);freeze=freeze_readiness(functions,results,runtime)
             summary={'status':'completed' if len(results)==len(indices) else 'running','completed':len(results),'expected':len(indices),
                 'em':sum(r['final']['em'] for r in results)/len(results),'f1':sum(r['final']['f1'] for r in results)/len(results),
-                'functions':len(functions),'runtime_incidents':runtime_blockers(diagnoses),
-                'freeze_ready':bool(functions) and not runtime_blockers(diagnoses),
+                'functions':len(functions),'runtime_incidents':runtime,
+                'graph_quality_passed':all(r.get('graph_quality_passed',False) for r in results),
+                'rounds_with_graph_quality_failures':[
+                    r['sequence'] for r in results if not r.get('graph_quality_passed',False)],
+                'freeze_ready':freeze['ready'],'freeze_blockers':freeze['blockers'],
                 'ontology_review_passed':all(r.get('ontology_review_passed',False) for r in results),
                 'rounds_with_unresolved_blocking_faults':[r['sequence'] for r in results if not r.get('ontology_review_passed',False)],'results':results}
             s.save(output/'summary.json',summary)
@@ -414,7 +441,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
 
 def frozen_run(training,output,split):
     summary=read(training/'summary.json')
-    if summary['status']!='completed' or not summary['freeze_ready']:raise ValueError('Training incomplete or unresolved runtime blockers')
+    if summary['status']!='completed' or not summary['freeze_ready']:
+        raise ValueError('Training incomplete or freeze blockers remain: '+repr(summary.get('freeze_blockers')))
     schema=read(training/'schema_final.json');functions=read(training/'functions_final.json')
     output.mkdir(parents=True,exist_ok=True);ps=prompts();sources,questions,gold,metric=load_inputs(split)
     manifest={'schema_sha256':s.digest(schema),'functions_sha256':s.digest(functions),
@@ -432,15 +460,21 @@ def frozen_run(training,output,split):
             print(('REPLAY' if split=='train' else 'TEST')+' '+str(n),flush=True)
             try:
                 graph,key,units=build_graph(client,ps['build'],sources[q['context_id']],schema,output/'cache')
+                apply_graph_quality(folder,schema,graph,None)
                 s.save(folder/'source_units.json',units)
                 trace=run_agent(client,ps['agent'],q['question'],schema,graph,output/'cache',functions=functions)
             except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
-                graph={'entities':[],'object_facts':[],'data_facts':[],'issues':[str(exc)[:2400]],'quarantined':[],'binding_issues':[]}
+                graph={'entities':[],'object_facts':[],'data_facts':[],'issues':[str(exc)[:2400]],
+                       'quarantined':[],'binding_issues':[],
+                       'graph_quality':{'passed':False,'critical_count':1,
+                       'issues':[{'code':'frozen_validation_failure','severity':'critical',
+                                  'message':str(exc)[:800]}]}}
                 trace={'events':[],'answer':None,'abstained':True,'support':[],'reason':'frozen_validation_failure','error':str(exc)[:2400]}
             s.save(folder/'graph.json',{'context_id':q['context_id'],'schema_sha256':s.digest(schema),**graph})
             export_graph(schema,graph,folder/'graph.ttl');s.save(folder/'agent_trace.json',trace)
             result={'sequence':n,'question_id':q['id'],'context_id':q['context_id'],'question':q['question'],
-                'metrics':score(trace,gold[q['id']],metric)}
+                'metrics':score(trace,gold[q['id']],metric),
+                'graph_quality_passed':graph_quality_passed(graph)}
             s.save(folder/'result.json',result);results.append(result)
             if s.digest(schema)!=manifest['schema_sha256'] or s.digest(functions)!=manifest['functions_sha256']:raise RuntimeError('Frozen kernel mutation')
             s.save(output/'summary.json',{'status':'completed' if len(results)==len(questions) else 'running',

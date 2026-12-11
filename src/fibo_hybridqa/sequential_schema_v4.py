@@ -222,6 +222,33 @@ def check_evidence(items, material):
             raise ValueError('Evidence is not an exact original substring: '+e['source_id'])
 
 
+def evidence_spacing_variants(quote):
+    import unicodedata
+    value=unicodedata.normalize('NFKC',quote).strip()
+    values=[value,re.sub(r'[ \t]+',' ',value)]
+    values.append(re.sub(r'\s+([,.;:!?)\]])',r'\1',values[-1]))
+    values.append(re.sub(r'([(\[])\s+',r'\1',values[-1]))
+    return list(dict.fromkeys(v for v in values if v))
+
+
+def repair_evidence_spacing(items,material):
+    """Repair punctuation-adjacent whitespace only; never paraphrase evidence."""
+    audit=[]
+    for item in items:
+        for evidence in item.get('evidence',[]):
+            source=material.get(evidence.get('source_id'))
+            quote=evidence.get('quote','')
+            if source is None or not quote or quote in source:continue
+            repaired=next((value for value in evidence_spacing_variants(quote)
+                           if value in source),None)
+            if repaired is None:continue
+            evidence['quote']=repaired
+            audit.append({'item_id':item.get('id'),'source_id':evidence['source_id'],
+                'original_quote':quote,'effective_quote':repaired,
+                'change':'punctuation_adjacent_whitespace_only'})
+    return audit
+
+
 def check_schema(schema, material, allow_empty=False):
     schema = Schema.model_validate(schema).model_dump()
     entries = [x for values in schema.values() for x in values]
