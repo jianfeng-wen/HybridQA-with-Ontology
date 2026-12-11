@@ -89,13 +89,39 @@ def validate_context(value,source):
             'catalog_repairs':audit,'physical_mentions':mentions,'scalar_unit_id':scalar,'unknown_unit_id':unknown}
 
 
-def expand_graph(value,source,schema,context):
+def expand_graph(
+    value,source,schema,context,source_bindings=None,strict_predicate_kind=False
+):
     graph,identity=normalize_graph_ids(value,schema,source['context_id'])
     units={u['id']:{k:v for k,v in u.items() if k!='id'} for u in context['units']}
     cells={c['alias']:c for c in unit_inputs(source)}
-    by_source={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
+    if source_bindings is None:
+        by_source={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
+    else:
+        by_source=deepcopy(source_bindings)
     numeric={c['id']:number(c['raw_text']) for c in cells.values()}
     props={p['id']:p for p in schema['data_properties']};audit=[];rejected=[];facts=[]
+    object_properties={p['id'] for p in schema['object_properties']}
+    data_properties=set(props)
+    if strict_predicate_kind:
+        for fact in graph['object_facts']:
+            if fact['predicate'] in data_properties:
+                raise ValueError(
+                    'OBJECT_FACT_DATA_PROPERTY '+fact['predicate']
+                    +': this predicate is declared as a data property; emit a data_fact instead'
+                )
+        for fact in graph['data_facts']:
+            if fact['predicate'] in object_properties:
+                target=next(
+                    (p['range'] for p in schema['object_properties'] if p['id']==fact['predicate']),
+                    'target',
+                )
+                raise ValueError(
+                    'DATA_FACT_OBJECT_PROPERTY '+fact['predicate']
+                    +': this predicate is declared as an object property. Create a '
+                    +target+' entity for the literal target and emit an object_facts triple; '
+                    +'do not use a string data_fact.'
+                )
     for fact in graph['data_facts']:
         f=deepcopy(fact);ref=f.pop('unit_ref',None);p=props.get(f['predicate'])
         if not p or p['datatype'] not in ('integer','decimal'):

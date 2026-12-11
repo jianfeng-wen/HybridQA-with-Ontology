@@ -20,11 +20,14 @@ def read(path):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def probe(training):
+def probe(training, extra_probes=None):
     training = Path(training)
     schema = read(training / "schema_final.json")
     functions = read(training / "functions_final.json")
     probes = read(training / "probes.json")
+    for path in extra_probes or []:
+        value = read(path)
+        probes.extend(value.get("probes", value))
     rounds = []
     for path in sorted(training.glob("questions/*/graph_adopted.json")):
         graph = read(path)
@@ -69,9 +72,10 @@ def main():
         default=None,
         help="Defaults to a new file beside the training directory.",
     )
+    parser.add_argument("--extra-probes", type=Path, action="append", default=[])
     args = parser.parse_args()
     output = args.output or args.training.parent / "v7_function_registry_probe.json"
-    report = probe(args.training)
+    report = probe(args.training, args.extra_probes)
     s.save(output, report)
     print(
         json.dumps(

@@ -27,6 +27,17 @@ linked passage 分别分块；长 passage 在句界附近切分并保留 overlap
 `chunk_audit.coverage_complete=false` 表示有行或段落既未被引用，也没有明确
 记录 issue。这不会被包装成语义完整。
 
+确定性 merge 还处理三类跨 chunk 问题：
+
+- 同 class、同规范标签、同 wiki URI 的实体合并，并同步重写事实主语/宾语；
+- 实体标签与 Schema 单字段 string primary key 对齐时，物化 source-backed
+  主键 data fact；
+- 声明了 country 类数据属性时，仅从与实体相关且唯一出现国家的原文中物化
+  country fact。
+
+v7 chunk validator 会显式拒绝 object property 被写成 data fact，或 data
+property 被写成 object fact，并把应使用的目标 class/relation 反馈给模型重试。
+
 ## 函数目录
 
 默认 `FUNCTION_REGISTRY_MODE=current_graph`。每个新 Gt 都会用已有可重绑定测试
@@ -39,6 +50,10 @@ linked passage 分别分块；长 passage 在句界附近切分并保留 overlap
 
 最终 `function_registry_final.json` 只接受与最终函数定义哈希完全一致的最近一次
 成功执行凭据。
+
+每轮训练会保留初轮和最终候选轮的全部通过绑定测试，而不是只保存最后一轮。
+旧产物可用 `scripts/backfill_function_probes_v7.py` 从不可变
+`function_tests.json` 与配对 graph 回填测试凭据。
 
 ## 冻结门禁
 
@@ -60,3 +75,9 @@ D:\conda_envs\envs\fibo-hybridqa\python.exe scripts\probe_function_registry_v7.p
 
 第一条验证 35+15 的 cell/passage 覆盖与块大小；第二条在已保存训练图上重执行
 函数目录，不调用模型，也不使用 gold。
+
+固定 S/F 的诊断试跑入口：
+
+```powershell
+D:\conda_envs\envs\fibo-hybridqa\python.exe scripts\run_chunked_build_pilot_v7.py
+```

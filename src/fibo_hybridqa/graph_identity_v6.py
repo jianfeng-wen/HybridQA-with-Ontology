@@ -66,5 +66,9 @@ def canonicalize_fact_ids(graph,context_id):
             else:
                 evidence={s.digest(e):e for e in unique[fid]['evidence']+fact['evidence']}
                 unique[fid]['evidence']=list(evidence.values())
+                chunks=list(dict.fromkeys(
+                    unique[fid].get('chunk_ids',[])+fact.get('chunk_ids',[])
+                ))
+                if chunks:unique[fid]['chunk_ids']=chunks
         graph[group]=list(unique.values())
     return id_map

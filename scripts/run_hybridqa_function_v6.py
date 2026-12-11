@@ -189,6 +189,22 @@ def replay_probes(schema,functions,probes):
     return failures
 
 
+def execution_probes(q,source,gold,committed,test_sets):
+    """Keep validated bindings from every evaluated stage, not only the last one."""
+    results=[];seen=set()
+    for functions,tests,graph in test_sets:
+        for fn,test in accepted_execution_tests(functions,tests):
+            if committed.get(fn['id'])!=s.digest(fn):continue
+            arguments=test.get('parameter_extraction',{}).get('arguments',test['arguments'])
+            key=(fn['id'],s.digest(fn),json.dumps(arguments,sort_keys=True,ensure_ascii=False))
+            if key in seen:continue
+            seen.add(key)
+            results.append({'question_id':q['id'],'function_id':fn['id'],'definition_sha256':s.digest(fn),
+                'arguments':arguments,'value':test['result']['value'],'query':q['question'],
+                'source':source,'gold':gold[q['id']],'graph':graph})
+    return results
+
+
 from decimal import Decimal
 
 
@@ -427,13 +443,10 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             s.save(folder/'requirement_coverage_adopted.json',coverage_report(requirements,schema,coverage) if coverage else requirement_coverage)
             s.save(folder/'graph_adopted.json',{'context_id':source['context_id'],'schema_sha256':s.digest(schema),**final['graph']})
             export_graph(schema,final['graph'],folder/'graph_adopted.ttl')
-            new=[]
             committed={f['id']:s.digest(f) for f in functions}
-            for fn,test in accepted_execution_tests(final['functions'],final['tests']):
-                if committed.get(fn['id'])!=s.digest(fn):continue
-                new.append({'question_id':q['id'],'function_id':fn['id'],'definition_sha256':s.digest(fn),
-                    'arguments':test.get('parameter_extraction',{}).get('arguments',test['arguments']),'value':test['result']['value'],
-                    'query':q['question'],'source':source,'gold':gold[q['id']],'graph':final['graph']})
+            new=execution_probes(q,source,gold,committed,[
+                (initial.get('functions',[]),initial.get('tests',[]),initial.get('graph',final['graph'])),
+                (final.get('functions',[]),final.get('tests',[]),final.get('graph',final['graph']))])
             probes.extend(new);s.save(folder/'new_probes.json',new)
             record_function_registry(output,n,final.get('function_registry'))
             catalog_available=(final.get('function_registry') or {}).get('available_function_ids',[])

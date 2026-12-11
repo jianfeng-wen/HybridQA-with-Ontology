@@ -4,7 +4,11 @@ from pathlib import Path
 from . import sequential_schema_v4 as s
 from .chunk_audit_v7 import audit_chunked_graph
 from .graph_bindings_v4 import binding_issues
-from .graph_merge_v7 import merge_chunk_graphs
+from .graph_merge_v7 import (
+    materialize_primary_key_labels,
+    materialize_unique_country_from_evidence,
+    merge_chunk_graphs,
+)
 from .source_chunk_v7 import chunk_coverage, plan_source_chunks
 from .source_units_hybridqa_v6 import (
     CompactGraph,
@@ -67,14 +71,19 @@ def build_chunked_graph(client,prompt,source,schema,cache):
             },
             CompactGraph,
             lambda value, chunk_source=chunk['source']: expand_graph(
-                value, chunk_source, schema, context
+                value, chunk_source, schema, context, source_bindings,
+                strict_predicate_kind=True,
             ),
             cache,
         )
         graphs.append(current)
         keys.append(key)
 
-    graph,ledger=merge_chunk_graphs(graphs,[chunk['chunk_id'] for chunk in chunks])
+    graph,ledger=merge_chunk_graphs(
+        graphs,[chunk['chunk_id'] for chunk in chunks],source=source
+    )
+    ledger=materialize_primary_key_labels(graph,schema,source,ledger)
+    ledger=materialize_unique_country_from_evidence(graph,schema,source,ledger)
     chunk_audit=audit_chunked_graph(source,chunks,graphs,graph,ledger,keys)
     graph['merge_ledger']=ledger
     graph['chunk_audit']=chunk_audit

@@ -142,3 +142,31 @@ def test_registry_keeps_stale_function_but_withholds_it_from_agent():
     assert report["catalog_function_ids"] == [stale["id"]]
     assert report["available_function_ids"] == []
     assert "Stale schema dependencies" in report["receipts"][0]["error"]
+
+
+def test_execution_probe_capture_keeps_initial_stage_binding():
+    from pathlib import Path
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    import run_hybridqa_function_v6 as driver
+
+    schema, function = fixture()
+    current_graph = graph("player", "Bibo")
+    test = {
+        "function_id": function["id"],
+        "definition_sha256": s.digest(function),
+        "arguments": {"player": "player"},
+        "status": "passed",
+        "result": {"value": ["Bibo"]},
+    }
+    probes = driver.execution_probes(
+        {"id": "q", "question": "Who is the player?"},
+        {"context_id": "ctx"},
+        {"q": "Bibo"},
+        {function["id"]: s.digest(function)},
+        [( [function], [test], current_graph )],
+    )
+    assert len(probes) == 1
+    assert probes[0]["arguments"] == {"player": "player"}
+    assert probes[0]["graph"] == current_graph
