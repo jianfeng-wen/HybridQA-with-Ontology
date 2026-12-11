@@ -33,6 +33,7 @@ class CompactFact(DataFact):
 
 class CompactGraph(InstanceGraph):
     data_facts:list[CompactFact]
+    issues:list[str]=Field(default_factory=list,max_length=32)
 
 
 def validate_context(value,source):

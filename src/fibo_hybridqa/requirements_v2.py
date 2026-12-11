@@ -33,7 +33,7 @@ class Coverage(s.Strict):
     requirement_id: str
     status: Literal['covered', 'unsupported']
     schema_ids: list[str] = Field(default_factory=list)
-    reason: str
+    reason: str = Field(min_length=1, max_length=1000)
 
 
 class Draft(s.Strict):

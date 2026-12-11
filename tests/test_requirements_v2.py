@@ -5,6 +5,7 @@ import pytest
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.requirements_v2 import (validate_requirements, validate_draft,
     coverage_report, validate_portability, analyze)
+from fibo_hybridqa.requirements_v6 import validate_with_evidence_feedback
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
 import run_hybridqa_function_v2 as driver
@@ -27,6 +28,17 @@ def test_requirement_evidence_and_query_slots_are_grounded():
         validate_requirements(r,'Who scored 110 goals?',{'cell':'Player'})
     r['needs'].append(deepcopy(r['needs'][0]))
     with pytest.raises(ValueError,match='unique'):validate_requirements(r,'109',{'cell':'Player'})
+
+
+def test_unique_exact_quote_corrects_typoed_source_id_but_rejects_ambiguous_quote():
+    r=requirements();r['needs'][0]['evidence'][0]['source_id']='cell-typo'
+    rows=[]
+    checked=validate_with_evidence_feedback(r,'Who scored 109 goals?',{'cell':'Player goals nickname'},rows)
+    assert checked['needs'][0]['evidence'][0]['source_id']=='cell'
+    assert rows[0]['requested_source_id']=='cell-typo' and rows[0]['effective_source_id']=='cell'
+    r=requirements();r['needs'][0]['evidence'][0]['source_id']='cell-typo'
+    with pytest.raises(ValueError,match='multiple sources'):
+        validate_with_evidence_feedback(r,'Who scored 109 goals?',{'a':'Player','b':'Player'},[])
 
 
 def test_coverage_rejects_missing_wrong_kind_and_false_completeness():

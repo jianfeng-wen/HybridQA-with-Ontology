@@ -103,7 +103,7 @@ class FunctionPatch(Strict):
     upsert:list[FunctionDef]=Field(default_factory=list)
     remove_ids:list[str]=Field(default_factory=list)
     tests:list[FunctionTest]=Field(default_factory=list)
-    rationale:str
+    rationale:str=Field(min_length=1,max_length=2000)
 
 
 def template_types(function,schema=None):

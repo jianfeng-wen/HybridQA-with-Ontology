@@ -78,7 +78,7 @@ class Patch(Strict):
     data_properties_upsert: list[DataDef] = Field(default_factory=list)
     constraints_upsert: list[ConstraintDef] = Field(default_factory=list)
     remove_ids: list[str] = Field(default_factory=list)
-    rationale: str
+    rationale: str = Field(min_length=1, max_length=3000)
 
 
 class Entity(Strict):

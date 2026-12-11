@@ -9,7 +9,8 @@ import run_hybridqa_function_v6 as train
 import evaluate_schema_generalization_v6 as frozen
 
 
-def run(output,train_indices,holdout_indices,split='train',repairs=3):
+def run(output,train_indices,holdout_indices,split='train',repairs=3,
+        allow_engineering_update=False):
     sources,questions,_,_=load_inputs('train')
     eval_sources,eval_questions,_,_=load_inputs(split)
     for indices,pool in ((train_indices,questions),(holdout_indices,eval_questions)):
@@ -23,9 +24,16 @@ def run(output,train_indices,holdout_indices,split='train',repairs=3):
           'repair_budget':repairs,'protocol':train.inference_protocol(),
           'policy':'training Judge sees gold; Build source+S only; heldout kernel frozen'}
     if (output/'plan.json').exists() and read(output/'plan.json')!=plan:
-        raise ValueError('Experiment plan changed; choose a new directory')
+        old=read(output/'plan.json')
+        old_settings={k:v for k,v in old.items() if k!='protocol'}
+        new_settings={k:v for k,v in plan.items() if k!='protocol'}
+        if not allow_engineering_update or old_settings!=new_settings:
+            raise ValueError('Experiment plan changed; choose a new directory')
+        s.save(output/'plan_revisions'/(s.digest(old)+'.json'),old)
     s.save(output/'plan.json',plan)
-    train.train(output/'train',train_indices,max_joint_repairs=repairs,round_observer=RoundAudit(output/'train'))
+    train.train(output/'train',train_indices,max_joint_repairs=repairs,
+                round_observer=RoundAudit(output/'train'),
+                allow_engineering_update=allow_engineering_update)
     frozen.run(output/'train',output/'holdout',split,holdout_indices)
 
 
@@ -34,5 +42,7 @@ if __name__=='__main__':
     p.add_argument('--train-indices',type=int,nargs='+',required=True)
     p.add_argument('--holdout-indices',type=int,nargs='+',required=True)
     p.add_argument('--holdout-split',choices=['train','test'],default='train')
-    p.add_argument('--repair-budget',type=int,choices=range(1,6),default=3);a=p.parse_args()
-    run(a.output,a.train_indices,a.holdout_indices,a.holdout_split,a.repair_budget)
+    p.add_argument('--repair-budget',type=int,choices=range(1,6),default=3)
+    p.add_argument('--resume-engineering-fix',action='store_true');a=p.parse_args()
+    run(a.output,a.train_indices,a.holdout_indices,a.holdout_split,a.repair_budget,
+        a.resume_engineering_fix)

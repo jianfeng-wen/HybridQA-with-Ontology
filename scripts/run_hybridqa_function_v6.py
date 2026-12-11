@@ -179,8 +179,11 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'candidate_evidence':evidence_config or {'enabled':False},'build_policy':'schema_source_only_v2','judge_reference_policy':'training_gold_diagnostic_only_v1'}
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
-        old_settings={k:v for k,v in old_manifest.items() if k!='implementation'}
-        new_settings={k:v for k,v in manifest.items() if k!='implementation'}
+        # Explicit engineering recovery may revise code and prompt text while
+        # preserving the declared task, data, model and repair budget.
+        ignored={'implementation','prompt_hashes'}
+        old_settings={k:v for k,v in old_manifest.items() if k not in ignored}
+        new_settings={k:v for k,v in manifest.items() if k not in ignored}
         if not allow_engineering_update or old_settings!=new_settings or (EXPERIMENT/'test/manifest.json').exists():
             raise ValueError('Changed protocol; choose a fresh output directory')
         s.save(output/'implementation_revisions'/(s.digest(old_manifest)+'.json'),old_manifest)

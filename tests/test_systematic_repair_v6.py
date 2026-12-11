@@ -161,23 +161,56 @@ def test_proxy_is_application_scoped_for_both_protocols():
 
 def test_judge_accepts_real_artifact_pointers_and_rejects_fake_paths(monkeypatch,tmp_path):
     schema,graph=fixture();fn=function()
-    record={'graph':graph,'functions':[],'function_candidates':[fn],'tests':[],
-            'trace':{'events':[]},'metrics':{}}
+    record={'graph':graph,'functions':[],'function_candidates':[fn],
+            'tests':[{'function_id':fn['id'],'arguments':{},'answers_question':True,'status':'passed',
+                      'result':{'trace':[{'step_id':'club','operator':'lookup_entities','value':{}}]}}],
+            'trace':{'events':[
+                {'turn':1,'observation':{'value':1,'trace':[{'step_id':'lookup'}],'parameter_extraction':{
+                    'query_extraction':{'slots':{'pay_record':{'value':'record'}}}}}},
+                {'turn':2,'action':{'action':'finish'},'observation':{}}]},'metrics':{}}
     def invoke(client,prompt,payload,model,validator,cache):
         model_schema=model.model_json_schema()
-        choices=model_schema['$defs']['PacketIssue']['properties']['execution_refs']['items']['enum']
-        assert 'agent_trace' in choices
-        assert '/trajectory/agent_trace/events/0/observation/result/value' not in choices
+        assert 'execution_refs' in model_schema['$defs']['Issue']['properties']
+        assert 'agent_trace' in payload['review_contract']['execution_refs']
+        d=diagnosis();d['issues'][0]['execution_refs']=['/trajectory/function_tests/0/result/trace/0']
+        assert validator(d)
+        d=diagnosis();d['issues'][0]['execution_refs']=['/schema/functions']
+        assert validator(d)['issues'][0]['execution_refs']==['/functions']
+        d=diagnosis();d['issues'][0]['execution_refs']=[
+            '/trajectory/agent_trace/events/0/observation/parameter_extraction/slots/pay_record/value']
+        assert validator(d)['issues'][0]['execution_refs']==[
+            '/trajectory/agent_trace/events/0/observation/parameter_extraction/query_extraction/slots/pay_record/value']
+        d=diagnosis();d['issues'][0]['execution_refs']=['/trajectory/agent_trace/events/0/observation/result/value']
+        assert validator(d)['issues'][0]['execution_refs']==['/trajectory/agent_trace/events/0/observation/value']
+        d=diagnosis();d['issues'][0]['execution_refs']=['/trajectory/agent_trace/events/0/observation/function_trace/0']
+        assert validator(d)['issues'][0]['execution_refs']==['/trajectory/agent_trace/events/0/observation/trace/0']
+        d=diagnosis();d['issues'][0]['execution_refs']=['/trajectory/agent_trace/events/1/observation/function_trace/0']
+        assert validator(d)['issues'][0]['execution_refs']==['/trajectory/agent_trace/events/0/observation/trace/0']
         d=diagnosis();d['issues'][0]['execution_refs']=['/trajectory/function_candidates/0/steps/0']
         assert validator(d)
         d['issues'][0]['execution_refs']=['/trajectory/function_candidates/99/steps/0']
         with pytest.raises(ValueError,match='unknown execution_refs'):validator(d)
         d['issues'][0]['execution_refs']=['/review_contract/reference_policy']
         with pytest.raises(ValueError,match='unknown execution_refs'):validator(d)
+        d=diagnosis();d['issues'][0]['execution_refs']=['/graph/data_facts/d']
+        assert validator(d)['issues'][0]['execution_refs']==['graph:data_facts:d']
+        d=diagnosis();d['issues'][0]['execution_refs']=['agent_trace']
+        d['issues'][0]['evidence']=[{'source_id':'missing','quote':'not in material'}]
+        assert validator(d)['issues'][0]['evidence']==[]
         d['issues'][0]['execution_refs']=['graph:data_facts:d']
         return validator(d),'key'
     monkeypatch.setattr(s,'invoke',invoke)
     assert review(None,'',{},'Question',{},schema,record,{}, {},{'text':'Teams'},tmp_path/'cache',tmp_path/'review')
+    rows=json.loads((tmp_path/'review/reference_normalizations.json').read_text())
+    assert {row['requested_ref'] for row in rows} == {
+        '/schema/functions',
+        '/trajectory/agent_trace/events/0/observation/parameter_extraction/slots/pay_record/value',
+        '/trajectory/agent_trace/events/0/observation/result/value',
+        '/trajectory/agent_trace/events/0/observation/function_trace/0',
+        '/trajectory/agent_trace/events/1/observation/function_trace/0',
+        '/graph/data_facts/d'}
+    rejected=json.loads((tmp_path/'review/evidence_rejections.json').read_text())
+    assert rejected[0]['reason']=='unknown_source_id'
 
 
 def test_cached_program_rejected_by_new_validator_is_repaired(tmp_path):

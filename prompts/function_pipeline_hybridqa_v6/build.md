@@ -4,7 +4,7 @@ Build InstanceGraph JSON matching output_schema from the CURRENT full original t
 - Process ALL original table rows and ALL substantive linked passages. Extract every source-supported business entity, relationship and literal attribute expressible by Schema, not just example rows or a representative subset. There is no preset entity/fact count cap.
 - A linked article is evidence about business entities, not itself a business entity. Do not substitute article nodes, URLs or document links for the facts expressed by its text. Keep source addressing in evidence. If Schema contains provenance-only definitions, report the boundary problem in issues rather than populate document bookkeeping.
 - Read paragraph clauses for business facts: identity/aliases, dates, roles, former names, comparisons, definitions and typed relationships as applicable to Schema. An entity with a label but missing the name/property used by a function is incomplete.
-- For each source row/passage, check what its supported Schema predicates require. Record specific unextracted facts and source addresses in issues. If a needed meaning has no Schema predicate, report that gap; never invent a predicate or silently claim coverage.
+- For each source row/passage, check what its supported Schema predicates require. If a needed meaning has no Schema predicate, report that gap; never invent a predicate or silently claim coverage.
 
 ## Identity and linking
 Use cell links plus passage wiki_id/linked_cells to attach paragraph facts to the correct table entity. A URI is an alignment clue, not permission to merge different entities or all mentions in one article. Reuse a business entity only when its identity is supported; separate conflicting entities, periods and scopes.
@@ -22,7 +22,7 @@ For numeric facts, preserve the REPORTED magnitude and use unit_ref from source_
 Materialize Schema primary_key and period_path properties, with scope/basis distinctions. A node name is not a value fact.
 
 ## Feedback and completion
-Return only the declared JSON, with no extra audit fields or explanatory prose.
+Return only the declared JSON, with no extra audit fields or explanatory prose. Keep `issues` to at most 32 concise, deduplicated observations. Aggregate repeated row-level or season-level patterns into one item with a representative source_id or a small source range; do not emit one item per row, year, passage or conflict. Use issues for material Schema gaps, identity failures and systemic source conflicts, not as a second fact inventory.
 
 ## Qualified relation integrity
 When a year, amount, role or status belongs to a relationship between participants, represent that relationship as an event/association keyed by the participants and its time/scope. Do not attach participant-specific values to one shared category/object node. For example, an organization acquiring an asset in a year needs an acquisition event, not all acquisition years on the shared asset class. Preserve every fact and its exact source evidence. Repair RELATION_QUALIFIER_COLLISION by fixing Schema and rebuilding instances, never by first-value selection or flattening.

@@ -111,6 +111,28 @@ def test_structured_repair_contract_validates_targets_and_partitions():
         validate_review(invalid, {'text': 'Teams'}, {'agent_trace': {}}, schema, [])
 
 
+def test_single_matching_suggestion_links_equivalent_blocking_issue():
+    schema, _ = fixture()
+    value = diagnosis()
+    coverage = deepcopy(value['issues'][0])
+    coverage.update(id='i2', category='function_coverage', target_id=None)
+    value['issues'].append(coverage)
+    checked = validate_review(value, {'text': 'Teams'}, {'agent_trace': {}}, schema, [])
+    suggestion = checked['suggestions'][0]
+    assert suggestion['issue_ids'] == ['i1', 'i2']
+    assert any(note.startswith('ISSUE_LINK_NORMALIZED:') for note in suggestion['validation_notes'])
+
+
+def test_unique_explicit_but_different_kind_suggestion_is_retained_for_repair_review():
+    schema, _ = fixture()
+    value = diagnosis()
+    value['issues'][0].update(category='function', target_id='lookup')
+    value['suggestions'][0].update(target_kind='entity_type', target_id='Team', action='modify')
+    checked = validate_review(value, {'text': 'Teams'}, {'agent_trace': {}}, schema, [])
+    assert any(note.startswith('ISSUE_TARGET_KIND_REVIEW:')
+               for note in checked['suggestions'][0]['validation_notes'])
+
+
 def test_budget_exhaustion_is_not_reported_as_judge_pass():
     d = diagnosis()
     assert stop_receipt(d, 1, 1)['stop_reason'] == 'iteration_budget_exhausted'

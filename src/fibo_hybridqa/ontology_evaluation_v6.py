@@ -1,4 +1,5 @@
 """Post-Eval OaK-style review, structured repair partitioning and stop receipts."""
+import re
 from typing import Literal
 from pydantic import Field
 from . import sequential_schema_v4 as s
@@ -55,7 +56,8 @@ def repair_targets(schema, functions, candidates):
     return rows
 
 
-def validate_review(value, material, execution, schema, functions, candidates=(), obligations=()):
+def validate_review(value, material, execution, schema, functions, candidates=(), obligations=(),
+                    evidence_normalizations=None, evidence_rejections=None):
     value = OntologyDiagnosis.model_validate(value).model_dump()
     for issue in value['issues']:
         unknown=set(issue['execution_refs'])-execution.keys()
@@ -64,20 +66,51 @@ def validate_review(value, material, execution, schema, functions, candidates=()
             nearby={key:get_close_matches(key,execution.keys(),n=3,cutoff=.3) for key in sorted(unknown)}
             raise ValueError('Issue '+issue['id']+': unknown execution_refs '+str(nearby)+
                              '. Use exact listed keys or valid JSON Pointers into the supplied artifacts.')
+        kept_evidence=[]
         for evidence in issue['evidence']:
             source_id, quote = evidence['source_id'], evidence['quote']
+            original=material.get(source_id)
+            if original is None:
+                matches=[candidate for candidate,text in material.items() if quote in text]
+                if len(matches)==1:
+                    evidence['source_id']=matches[0]
+                    if evidence_normalizations is not None:
+                        evidence_normalizations.append({'issue_id':issue['id'],'requested_source_id':source_id,
+                            'effective_source_id':matches[0],'quote':quote,'kernel_changed':False})
+                    source_id=matches[0];original=material[source_id]
+                elif len(matches)>1:
+                    if evidence_rejections is None:
+                        raise ValueError('Issue '+issue['id']+': source_id='+source_id+
+                            ' is absent and the exact quote matches multiple sources: '+repr(matches)+
+                            '. Choose the correct original source_id.')
+                    if evidence_rejections is not None:
+                        evidence_rejections.append({'issue_id':issue['id'],'source_id':source_id,'quote':quote,
+                            'reason':'ambiguous_exact_quote','matching_source_ids':matches})
+                    continue
             if source_id not in material:
-                destination = ('Use execution_refs=["'+source_id+'"] and remove this item from evidence.'
-                               if source_id in execution else
-                               'Use an exact key from review_contract.original_source_ids for evidence, '
-                               'or a key from execution_index in execution_refs.')
-                raise ValueError('Issue '+issue['id']+': source_id='+source_id+
-                                 ' is not an original source ID. '+destination+
-                                 ' Do not quote serialized graph records as original text.')
+                if evidence_rejections is None:
+                    destination = ('Use execution_refs=["'+source_id+'"] and remove this item from evidence.'
+                                   if source_id in execution else
+                                   'Use an exact key from review_contract.original_source_ids for evidence, '
+                                   'or a key from execution_index in execution_refs.')
+                    raise ValueError('Issue '+issue['id']+': source_id='+source_id+
+                                     ' is not an original source ID. '+destination+
+                                     ' Do not quote serialized graph records as original text.')
+                if evidence_rejections is not None:
+                    evidence_rejections.append({'issue_id':issue['id'],'source_id':source_id,'quote':quote,
+                        'reason':'unknown_source_id','matching_source_ids':[]})
+                continue
             if not quote.strip() or quote not in material[source_id]:
-                raise ValueError('Issue '+issue['id']+': quote is not a verbatim substring of source_id='
-                                 +source_id+'. Copy the original wording exactly, without adding labels, '
-                                 'normalizing dates or inventing punctuation. For graph/execution values use execution_refs.')
+                if evidence_rejections is None:
+                    raise ValueError('Issue '+issue['id']+': quote is not a verbatim substring of source_id='
+                                     +source_id+'. Copy the original wording exactly, without adding labels, '
+                                     'normalizing dates or inventing punctuation. For graph/execution values use execution_refs.')
+                if evidence_rejections is not None:
+                    evidence_rejections.append({'issue_id':issue['id'],'source_id':source_id,'quote':quote,
+                        'reason':'non_verbatim_quote','matching_source_ids':[]})
+                continue
+            kept_evidence.append(evidence)
+        issue['evidence']=kept_evidence
     validate_diagnosis(value, material, execution)
     for obligation in obligations:
         if not obligation['blocks_answer_path']:continue
@@ -124,11 +157,37 @@ def validate_review(value, material, execution, schema, functions, candidates=()
             suggestion['validation_notes'].append('ACTION_NORMALIZED: requested add for existing '+suggestion['target_kind']+' '+suggestion['target_id']+'; effective suggestion action is modify. This normalizes a declarative repair intent only; no kernel artifact has been changed. Repair must still produce and validate a complete patch.')
         if suggestion['action'] != 'delete' and not suggestion['delta']:
             raise ValueError('Add/modify suggestions require a concrete definition delta')
+    missing_links=[]
     for issue in value['issues']:
         if issue['blocking'] and issue['category'] in ('schema', 'function', 'function_coverage'):
             allowed = {'entity_type', 'relation_type'} if issue['category'] == 'schema' else {'function'}
-            if not any(issue['id'] in v['issue_ids'] and v['target_kind'] in allowed for v in value['suggestions']):
-                raise ValueError('Blocking schema/function issues require a structured repair suggestion of the correct target kind')
+            linked=[v for v in value['suggestions']
+                    if issue['id'] in v['issue_ids'] and v['target_kind'] in allowed]
+            if linked:continue
+            explicit=[v for v in value['suggestions'] if issue['id'] in v['issue_ids']]
+            if len(explicit)==1:
+                candidate=explicit[0]
+                candidate['validation_notes'].append(
+                    'ISSUE_TARGET_KIND_REVIEW: issue '+issue['id']+' is categorized as '
+                    +issue['category']+' but its only explicit repair suggestion targets '
+                    +candidate['target_kind']+' '+candidate['target_id']+'. Repair must verify '
+                    'whether the diagnosis category or target should be treated as a graph/schema '
+                    'build issue before changing the kernel.')
+                continue
+            candidates=[v for v in value['suggestions'] if v['target_kind'] in allowed
+                        and (not issue.get('target_id') or v['target_id']==issue['target_id'])]
+            if len(candidates)==1:
+                candidate=candidates[0]
+                candidate['issue_ids'].append(issue['id'])
+                candidate['validation_notes'].append(
+                    'ISSUE_LINK_NORMALIZED: the single '+issue['category']+' repair suggestion for '
+                    +candidate['target_id']+' was also the unambiguous repair route for issue '
+                    +issue['id']+'. Definitions and kernel artifacts are unchanged.')
+                continue
+            missing_links.append(issue['id'])
+    if missing_links:
+        raise ValueError('Blocking schema/function issues require a structured repair suggestion of the correct target kind; unresolved issue_ids='
+                         +repr(sorted(missing_links))+'. Return one explicit target or make one correct-kind suggestion unambiguous.')
     return value
 
 
@@ -194,9 +253,52 @@ def review(client, prompt, source, question, reference, schema, record, requirem
                      value_audit, material, catalog(), repair_targets(schema, record['functions'], record.get('function_candidates', [])),reference=reference)
     s.save(folder / 'function_semantic_audit.json', semantic_audit)
     s.save(folder / 'graph_value_observations.json', value_audit)
+    reference_normalizations=[]
+    evidence_normalizations=[]
+    evidence_rejections=[]
+    def normalize_reference(ref):
+        if ref=='/schema/functions':return '/functions'
+        match=re.fullmatch(r'/graph/(entities|object_facts|data_facts)/([A-Za-z][A-Za-z0-9_]*)',ref)
+        if match:
+            exact='graph:'+match.group(1)+':'+match.group(2)
+            if exact in execution:return exact
+        match=re.fullmatch(r'/trajectory/agent_trace/events/(\d+)/observation/result(/.*)?',ref)
+        if match:
+            return ('/trajectory/agent_trace/events/'+match.group(1)
+                    +'/observation'+(match.group(2) or ''))
+        match=re.fullmatch(r'/trajectory/agent_trace/events/(\d+)/observation/function_trace(/.*)?',ref)
+        if match:
+            return ('/trajectory/agent_trace/events/'+match.group(1)
+                    +'/observation/trace'+(match.group(2) or ''))
+        match=re.fullmatch(r'/trajectory/agent_trace/events/(\d+)/observation/parameter_extraction/(slots|resolutions|request_keys|categorical_candidates|normalizations)(/.*)?',ref)
+        if match:
+            return ('/trajectory/agent_trace/events/'+match.group(1)
+                    +'/observation/parameter_extraction/query_extraction/'+match.group(2)
+                    +(match.group(3) or ''))
+        return ref
     def validate_packet(value):
         indexed=dict(execution)
+        def unique_event_pointer(ref):
+            match=re.fullmatch(r'/trajectory/agent_trace/events/\d+(/.*)',ref)
+            if not match:return ref
+            from jsonpointer import resolve_pointer,JsonPointerException
+            candidates=[]
+            for index in range(len(payload['trajectory']['agent_trace']['events'])):
+                candidate='/trajectory/agent_trace/events/'+str(index)+match.group(1)
+                try:resolve_pointer(payload,candidate)
+                except (JsonPointerException,KeyError,IndexError,TypeError,ValueError):continue
+                candidates.append(candidate)
+            return candidates[0] if len(candidates)==1 else ref
         for issue in value['issues']:
+            normalized=[]
+            for ref in issue['execution_refs']:
+                mapped=normalize_reference(ref)
+                mapped=unique_event_pointer(mapped)
+                if mapped!=ref:
+                    reference_normalizations.append({'issue_id':issue['id'],'requested_ref':ref,
+                        'effective_ref':mapped,'kernel_changed':False})
+                normalized.append(mapped)
+            issue['execution_refs']=normalized
             for ref in issue['execution_refs']:
                 if not ref.startswith('/'):continue
                 if ref.split('/',2)[1] not in ('schema','graph','functions','trajectory','evaluation','training_reference'):continue
@@ -204,18 +306,16 @@ def review(client, prompt, source, question, reference, schema, record, requirem
                 try:indexed[ref]=resolve_pointer(payload,ref)
                 except (JsonPointerException,KeyError,IndexError,TypeError,ValueError):pass
         checked=validate_review(value,material,indexed,schema,record['functions'],
-                               record.get('function_candidates',[]),obligations)
+                               record.get('function_candidates',[]),obligations,
+                               evidence_normalizations,evidence_rejections)
         return checked
-    from pydantic import create_model,Field
-    from typing import Literal
-    from .judge_v4 import Issue
-    addresses=payload['review_contract']['execution_refs']
-    choices=tuple(sorted(set(addresses)|set(addresses.values()),key=lambda ref:(not ref.startswith(('agent:','test:')),len(ref),ref)))
-    reference_type=Literal[choices]
-    packet_issue=create_model('PacketIssue',__base__=Issue,execution_refs=(list[reference_type],Field(default_factory=list)))
-    packet_diagnosis=create_model('PacketDiagnosis',__base__=OntologyDiagnosis,issues=(list[packet_issue],...))
     try:
-        diagnosis, key = s.invoke(client, prompt, payload, packet_diagnosis,
+        # The review contract lists common shortcut keys, but any concrete
+        # pointer that resolves inside the supplied artifacts is also valid.
+        # A fixed Literal would reject those paths before validate_packet can
+        # resolve and verify them. validate_review still rejects every path
+        # that does not exist in the current packet.
+        diagnosis, key = s.invoke(client, prompt, payload, OntologyDiagnosis,
                                   validate_packet,cache)
     except s.ModelResponseValidationError as exc:
         s.save(folder / 'review_failure.json', {'status': 'review_protocol_failed',
@@ -223,12 +323,25 @@ def review(client, prompt, source, question, reference, schema, record, requirem
             'error_type': type(exc).__name__, 'request_key': exc.request_key,
             'response_cache_path': exc.cache_path, 'scores_are_partial': True})
         raise
+    unique_normalizations={}
+    for row in reference_normalizations:
+        unique_normalizations[(row['issue_id'],row['requested_ref'],row['effective_ref'])]=row
+    s.save(folder / 'reference_normalizations.json',list(unique_normalizations.values()))
+    s.save(folder / 'evidence_source_normalizations.json',evidence_normalizations)
+    s.save(folder / 'evidence_rejections.json',evidence_rejections)
     s.save(folder / 'judge_model_diagnosis.json', diagnosis)
     s.save(folder / 'suggestion_action_normalizations.json', [
         {'target_kind':item['target_kind'],'target_id':item['target_id'],'requested_action':'add',
          'effective_action':item['action'],'kernel_changed':False,
          'notes':[note for note in item['validation_notes'] if note.startswith('ACTION_NORMALIZED:')]}
         for item in diagnosis['suggestions'] if any(note.startswith('ACTION_NORMALIZED:') for note in item['validation_notes'])])
+    s.save(folder / 'issue_link_normalizations.json', [
+        {'target_kind':item['target_kind'],'target_id':item['target_id'],'kernel_changed':False,
+         'notes':[note for note in item['validation_notes']
+                  if note.startswith(('ISSUE_LINK_NORMALIZED:','ISSUE_TARGET_KIND_REVIEW:'))]}
+        for item in diagnosis['suggestions']
+        if any(note.startswith(('ISSUE_LINK_NORMALIZED:','ISSUE_TARGET_KIND_REVIEW:'))
+               for note in item['validation_notes'])])
     diagnosis, deterministic_issues=apply_evidence_obligations(diagnosis,record.get('candidate_evidence'))
     s.save(folder / 'deterministic_evidence_obligations.json',deterministic_issues)
     s.save(folder / 'ontology_evaluation.json', {'version': 'oak-step4-training-reference-v3', 'judge_request_key': key,
