@@ -21,6 +21,22 @@ entries.
   cannot reuse.
 - `reason`: required for `not_modeled` (for example a merged header, a footnote, a
   decorative column, or no business meaning). One short sentence.
+- `cardinality`: `single` or `multi`. Declare `multi` when the cells of that column
+  usually hold several values — a list, a range, or several years/names separated by
+  comma, semicolon, slash, dash or "and". A thousands separator (`54,208`) is one
+  number, not a list.
+- `role`: when the same header appears more than once, or two headers describe the
+  same kind of thing, give every occurrence a distinct short role label and model them
+  with different properties. Leave empty for a unique column.
+- `addressable`: required when `cardinality` is `multi`; state how each value stays
+  individually queryable (for example "one fact per year", or "an association record
+  keyed by club and year"). A question may filter on a single member, so a joined
+  string is not addressable.
+
+Also check the question's constants: every year, ordinal (`58th`), number, month or
+quoted phrase in the question should be reachable from a column you dispositioned. If a
+constant only appears inside a multi-value cell, that column must be `multi` with an
+`addressable` description, otherwise the filter cannot be expressed.
 
 Rules:
 

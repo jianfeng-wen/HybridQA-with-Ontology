@@ -97,6 +97,51 @@ def test_duplicate_and_unknown_columns_are_rejected():
     assert any("'Club' has no ledger entry" in error for error in report['errors'])
 
 
+def test_multi_value_column_must_be_declared_multi_and_addressable():
+    schema = {'classes': [{'id': 'Club', 'parents': [], 'primary_key': [['clubName']]}],
+              'object_properties': [],
+              'data_properties': [{'id': 'clubName', 'domain': 'Club', 'datatype': 'string'},
+                                  {'id': 'clubWinningYears', 'domain': 'Club',
+                                   'datatype': 'string'}]}
+    source = {'table': {'header_rows': [0], 'cells': [
+        {'id': 'c0', 'row': 0, 'column': 0, 'raw_text': 'Club'},
+        {'id': 'c1', 'row': 0, 'column': 1, 'raw_text': 'Winning years'},
+        {'id': 'c2', 'row': 1, 'column': 0, 'raw_text': 'Alpha FC'},
+        {'id': 'c3', 'row': 1, 'column': 1, 'raw_text': '1960, 1963'}]}}
+    ledger = [
+        {'column': 'Club', 'disposition': 'identity', 'element_ids': ['clubName'],
+         'cardinality': 'single'},
+        {'column': 'Winning years', 'disposition': 'data_property',
+         'element_ids': ['clubWinningYears'], 'cardinality': 'single'}]
+    report = validate_ledger(ledger, schema, source)
+    assert any('cardinality must be multi' in error for error in report['errors'])
+    ledger[1]['cardinality'] = 'multi'
+    report = validate_ledger(ledger, schema, source)
+    assert any('needs an addressable description' in error for error in report['errors'])
+    ledger[1]['addressable'] = 'one fact per year keyed by the club'
+    assert validate_ledger(ledger, schema, source)['ok']
+
+
+def test_repeated_header_needs_distinct_roles():
+    schema, source = world()
+    source['table']['cells'].append({'id': 'c7', 'row': 0, 'column': 4, 'raw_text': 'Home ground'})
+    base = [
+        {'column': 'Club', 'disposition': 'identity', 'element_ids': ['clubName']},
+        {'column': 'Founded year', 'disposition': 'data_property', 'element_ids': ['clubFoundedYear']},
+        {'column': 'Notes', 'disposition': 'not_modeled', 'element_ids': [], 'reason': 'x'}]
+    without_roles = base + [
+        {'column': 'Home ground', 'disposition': 'object_property', 'element_ids': ['homeGround']},
+        {'column': 'Home ground', 'disposition': 'object_property', 'element_ids': ['homeGround']}]
+    report = validate_ledger(without_roles, schema, source)
+    assert any('role_distinction' in error for error in report['errors'])
+    with_roles = base + [
+        {'column': 'Home ground', 'disposition': 'object_property', 'element_ids': ['homeGround'],
+         'role': 'current'},
+        {'column': 'Home ground', 'disposition': 'object_property', 'element_ids': ['homeGround'],
+         'role': 'historical'}]
+    assert validate_ledger(with_roles, schema, source)['ok']
+
+
 def test_cross_check_flags_a_claim_the_schema_cannot_support():
     schema, source = world()
     ledger = [{'column': 'Founded year', 'disposition': 'data_property',

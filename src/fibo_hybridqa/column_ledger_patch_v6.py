@@ -19,6 +19,9 @@ class ColumnDisposition(s.Strict):
     disposition: Literal['identity', 'data_property', 'object_property', 'not_modeled']
     element_ids: list[str] = Field(default_factory=list)
     reason: str = ''
+    cardinality: Literal['single', 'multi'] = 'single'
+    role: str = ''
+    addressable: str = ''
 
 
 class LedgerPatch(ScopedPatch):
@@ -100,10 +103,54 @@ def validate_ledger(ledger, schema, source):
             errors.append(f'column {name!r} is dispositioned more often than it appears')
         else:
             errors.append(f'ledger names a column that is not in the table: {name!r}')
+    errors += _cardinality_and_role_errors(ledger, source)
     return {'ok': not errors, 'errors': errors, 'warnings': warnings,
             'missing': missing, 'extra': extra,
             'counts': {state: sum(1 for item in ledger if item.get('disposition') == state)
                        for state in DISPOSITIONS}}
+
+
+def _cardinality_and_role_errors(ledger, source):
+    """Domain-free checks: multi-value columns must be addressable, roles distinct."""
+    from .schema_invariants_v6 import cardinality, roles
+    errors = []
+    declared = {}
+    for entry in ledger:
+        declared.setdefault(str(entry.get('column', '')).strip(), []).append(entry)
+    for row in cardinality(source):
+        entries = declared.get(row.header) or []
+        if not entries:
+            continue
+        for entry in entries:
+            if row.cardinality == 'multi' and entry.get('cardinality') == 'single':
+                errors.append(f'column {row.header!r}: {row.multi}/{row.rows} cells hold several '
+                              f'values, so cardinality must be multi (example {row.example!r})')
+            if entry.get('cardinality') == 'multi' and not str(entry.get('addressable') or '').strip():
+                errors.append(f'column {row.header!r}: multi needs an addressable description')
+    for group in roles(source):
+        header_names = [str(item['header']) for item in _headers_for(source, group['columns'])]
+        for name in dict.fromkeys(header_names):
+            needed = header_names.count(name)
+            candidates = declared.get(name) or []
+            if len(candidates) < needed:
+                continue  # column coverage is reported by the caller's checks
+            labels = [str(entry.get('role') or '').strip() for entry in candidates[:needed]]
+            if any(not label for label in labels):
+                errors.append(f'role_distinction: column {name!r} appears {needed} times and needs '
+                              f'a non-empty role on every occurrence')
+            elif len(set(labels)) < len(labels):
+                errors.append(f'role_distinction: repeated column {name!r} must have distinct '
+                              f'roles, got {labels}')
+    return errors
+
+
+def _headers_for(source, columns):
+    rows = {}
+    for cell in source['table']['cells']:
+        rows.setdefault(cell['row'], {})[cell['column']] = cell['raw_text']
+    header_rows = set(source['table'].get('header_rows', []))
+    headers = rows[min(header_rows)] if header_rows else {}
+    return [{'column': column, 'header': str(headers.get(column, ''))} for column in columns]
 
 
 def ledger_feedback(report):

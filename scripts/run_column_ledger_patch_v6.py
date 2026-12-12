@@ -99,9 +99,12 @@ def main():
             report = value['report']
             ledger = value['ledger']
             cross = cross_check(ledger, schema, source)
+            from fibo_hybridqa.schema_invariants_v6 import invariants
+            invariants_record = invariants(schema, source, question['question'], ledger)
             record.update({'request_key': key,
                            'patch': value['patch'], 'repeated_events': value['events'],
                            'ledger': ledger, 'ledger_report': report, 'cross_check': cross,
+                           'invariants': invariants_record,
                            'schema_sha256': s.digest(schema), 'status': 'ledger_complete'})
             s.save(folder / 'schema.json', schema)
         except Exception as exc:  # noqa: BLE001 - recorded, not scored
@@ -120,6 +123,8 @@ def main():
         'failed': [row['n'] for row in rows if row['status'] == 'patch_failed'],
         'cross_disagreements': {str(row['n']): row['cross_check']['disagreements']
                                 for row in rows if row.get('cross_check')},
+        'invariant_violations': {str(row['n']): [v['invariant'] for v in row.get('invariants', {}).get('violations', [])]
+                                 for row in rows},
         'dispositions': {str(row['n']): row.get('ledger_report', {}).get('counts')
                          for row in rows},
         'rows': rows,
