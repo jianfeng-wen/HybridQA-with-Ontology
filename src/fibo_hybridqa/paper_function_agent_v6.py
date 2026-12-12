@@ -2,6 +2,7 @@
 from copy import deepcopy
 from decimal import Decimal,InvalidOperation
 from pathlib import Path
+import re
 from typing import Literal
 from pydantic import Field
 from . import sequential_schema_v4 as s
@@ -104,6 +105,30 @@ def _numeric_equal(value,number):
     except InvalidOperation:return False
 
 
+EXCLUSIVE_CUES=re.compile(r'\b(only|sole|unique|exactly one)\b',re.I)
+
+
+def exclusive_multi_value_policy(question,answer,observations):
+    if not EXCLUSIVE_CUES.search(question):return {'applied':False}
+    candidates=[]
+    for value in leaves([row['value'] for row in observations]):
+        if value is None:continue
+        normalized=str(value)
+        if normalized not in candidates:candidates.append(normalized)
+    if len(candidates)<=1:return {'applied':True,'candidate_count':len(candidates),
+        'status':'unique'}
+    selected=answer.get('value')
+    values=selected if isinstance(selected,list) else [selected]
+    normalized={str(value) for value in values}
+    complete=normalized==set(candidates)
+    if answer.get('kind')!='list' or not complete:
+        raise ContractError('AMBIGUOUS_MULTIPLE_VALUES',
+            'Exclusive wording conflicts with multiple observed values; do not select one. '
+            'Return the complete observed list or abstain with the ambiguity evidence.')
+    return {'applied':True,'candidate_count':len(candidates),
+        'status':'all_values_surfaced'}
+
+
 def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None):
     library={f['id']:f for f in functions or []};events=[];results={};attempts={}
     frozen_schema=s.digest(schema);frozen_functions=s.digest(functions or [])
@@ -142,14 +167,21 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
                     raise ContractError('EMPTY_RESULT','Empty tool output is a valid observation, not a grounded task answer; inspect filters or abstain')
                 support=sorted({fid for r in observations for fid in r['fact_ids']})
                 if not support:raise ContractError('NO_EVIDENCE','Finish has no grounded source evidence')
-                if action.answer is not None:answer=grounded_answer(action.answer.model_dump(),observations)
+                ambiguity={'applied':False}
+                if action.answer is not None:
+                    answer=grounded_answer(action.answer.model_dump(),observations)
+                    ambiguity=exclusive_multi_value_policy(
+                        question,answer,observations)
                 elif len(ids)==1:
                     if observations[0]['kind']=='records':
                         raise ContractError('HELPER_ONLY','Entity records must be passed to another function; select a scalar answer first')
                     answer=s.Answer.model_validate({'kind':observations[0]['kind'],'value':observations[0]['value']}).model_dump()
+                    ambiguity=exclusive_multi_value_policy(
+                        question,answer,observations)
                 else:raise ContractError('ANSWER','Specify an observed answer when finishing from multiple results')
                 return {'events':events,'answer':answer,'abstained':False,'support':support,
-                    'support_result_ids':ids,'answer_functions':sorted({r['function_id'] for r in observations})}
+                    'support_result_ids':ids,'answer_functions':sorted({r['function_id'] for r in observations}),
+                    'ambiguity_policy':ambiguity}
             else:return {'events':events,'answer':None,'abstained':True,'support':[],'reason':action.reason or 'insufficient_evidence'}
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
             rejected_actions+=1

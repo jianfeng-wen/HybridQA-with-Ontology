@@ -5,12 +5,27 @@
       "question_id": "hybridqa:train:027bdff563ffda91",
       "status": "corpus_unsupported_in_released_package",
       "optimization_target": false,
+      "metric_policy": "exclude_from_optimization_metrics",
       "scope": "released HybridQA QA plus WikiTables-WithLinks package",
       "reason": "The original question exists, but none of the 25 released linked passages contains average first-team pay or the GBP 10m/USD 13.8m threshold fact. Prepared context preserves all released passages exactly.",
       "evidence": [
         "outputs/q13_source_fact_audit_20261212_v1/summary.json",
         "outputs/q13_source_chain_audit_20261212_v1/audit.json",
         "docs/q13_source_chain_audit_zh.md"
+      ]
+    },
+    {
+      "question_id": "hybridqa:train:3328b65cda1b542f",
+      "status": "question_source_conflict",
+      "optimization_target": false,
+      "metric_policy": "exclude_from_source_conflict_metrics",
+      "scope": "released HybridQA question plus its original table and linked passage",
+      "reason": "The question asks for the only time Sampdoria won the Cup Winners' Cup and Gold is 1990, while the released table row lists 1989, 1990 and 1995. The source conflict cannot be resolved without choosing the passage over the table or using Gold.",
+      "evidence": [
+        "outputs/build_hardening_replay_18_20261212_a_v1/003/graph.json",
+        "outputs/auto_decomposition_agent_12_after_hardened_graph_rerun_20261212_v1/003/baseline_agent_trace.json",
+        "outputs/auto_decomposition_agent_12_after_hardened_graph_rerun_20261212_v1/003/decomposed_agent_trace.json",
+        "docs/build_repeatability_agent_12_zh.md"
       ]
     }
   ]

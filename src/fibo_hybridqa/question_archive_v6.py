@@ -5,7 +5,8 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
 DEFAULT_REGISTRY=ROOT/'configs/question_archive_v1.json'
-ALLOWED_STATUSES={'corpus_unsupported_in_released_package'}
+ALLOWED_STATUSES={'corpus_unsupported_in_released_package','question_source_conflict'}
+ALLOWED_METRIC_POLICIES={'exclude_from_optimization_metrics','exclude_from_source_conflict_metrics'}
 
 
 def validate_registry(value):
@@ -19,6 +20,8 @@ def validate_registry(value):
             raise ValueError('Unsupported archive status: '+str(row.get('status')))
         if row.get('optimization_target') is not False:
             raise ValueError('Archived unsupported questions cannot be optimization targets')
+        if row.get('metric_policy') not in ALLOWED_METRIC_POLICIES:
+            raise ValueError('Unsupported archive metric policy: '+str(row.get('metric_policy')))
         if not row.get('reason','').strip() or not row.get('evidence'):
             raise ValueError('Archive entry needs a reason and evidence')
     return value
@@ -34,3 +37,14 @@ def archive_index(path=DEFAULT_REGISTRY):
 
 def archived_question_ids(path=DEFAULT_REGISTRY):
     return set(archive_index(path))
+
+
+def metric_excluded_question_ids(scope,path=DEFAULT_REGISTRY):
+    index=archive_index(path)
+    if scope=='raw_all':return set()
+    if scope=='optimization_eligible':
+        return {question_id for question_id,row in index.items()
+            if row.get('metric_policy')=='exclude_from_optimization_metrics'}
+    if scope=='source_conflict_controlled':
+        return set(index)
+    raise ValueError('Unknown metric scope: '+str(scope))

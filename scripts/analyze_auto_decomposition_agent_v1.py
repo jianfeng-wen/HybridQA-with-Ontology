@@ -2,6 +2,12 @@
 import argparse
 import json
 from pathlib import Path
+import sys
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'src'))
+
+from fibo_hybridqa.metric_scope_v6 import select_rows
 
 
 def read(path):
@@ -61,9 +67,15 @@ def main():
     parser.add_argument('--results',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--exclude',type=int,nargs='*',default=[])
+    parser.add_argument('--scope',choices=('raw_all','optimization_eligible',
+        'source_conflict_controlled'),default='raw_all')
     args=parser.parse_args()
     root=args.results.parent
     rows=read(args.results)['results'];excluded=set(args.exclude)
+    if args.scope!='raw_all':
+        scoped,scope=select_rows(rows,args.scope)
+        archived_sequences={row['sequence'] for row in rows if row not in scoped}
+        excluded|=archived_sequences
     all_metrics=summary(rows,set())
     controlled_metrics=summary(rows,excluded)
     trace=trace_summary(root,rows)

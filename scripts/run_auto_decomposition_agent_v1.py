@@ -106,7 +106,8 @@ def run(output,graph_root,source_train,auto_results,indices=None):
                     folder/'cache',functions=[case['helper'],case['downstream']])
                 baseline_metrics=score(baseline_trace,gold[question['id']],metric)
                 decomposed_metrics=score(decomposed_trace,gold[question['id']],metric)
-                row={'sequence':n,'status':'completed','function_id':case['function_id'],
+                row={'sequence':n,'question_id':question['id'],'status':'completed',
+                    'function_id':case['function_id'],
                     'boundary':case['boundary'],'probe':probe,
                     'baseline_value':baseline['value'],'decomposed_value':decomposed['value'],
                     'function_equivalent':equivalent(baseline['value'],decomposed['value']),
@@ -126,7 +127,8 @@ def run(output,graph_root,source_train,auto_results,indices=None):
                 print(f"DONE {n} function_eq={row['function_equivalent']} "
                       f"agent_eq={row['agent_answer_equal']}",flush=True)
             except Exception as exc:
-                row={'sequence':n,'status':'failed','function_id':case['function_id'],
+                row={'sequence':n,'question_id':question['id'],'status':'failed',
+                    'function_id':case['function_id'],
                     'boundary':case['boundary'],'error_type':type(exc).__name__,
                     'error':str(exc)[:2000]}
                 print(f"FAILED {n} {type(exc).__name__}",flush=True)

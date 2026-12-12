@@ -156,3 +156,7 @@ outputs/auto_decomposition_18_after_build_hardening_a_20261212_v1
 outputs/auto_decomposition_agent_12_after_hardened_graph_rerun_20261212_v1
 outputs/auto_decomposition_agent_12_analysis_20261212_v1
 ```
+
+快照 ID、源冲突统计口径、故障注入工程指标和歧义输出策略见
+`docs/snapshot_fault_ambiguity_v1_zh.md`。最终 P0 v3 位于
+`outputs/build_p0_frozen_v3_20261212_final`。

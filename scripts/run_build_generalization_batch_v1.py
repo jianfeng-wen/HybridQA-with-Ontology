@@ -14,6 +14,7 @@ from run_prompt_cleanup_pilot_v1 import save
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.graph_policy_v6 import build_graph
 from fibo_hybridqa.graph_quality_v6 import assess_graph_quality,concept_path_probes
+from fibo_hybridqa.build_snapshot_v6 import bind_manifest
 from fibo_hybridqa.model_client_v4 import ModelClient
 from fibo_hybridqa.question_archive_v6 import archived_question_ids
 
@@ -63,11 +64,11 @@ def prepare(output,source_train,indices):
             'source_units_sha256':s.digest(context),
             'association_probe_count':len(concept_path_probes(schema,coverage)),
             'question_text_sent_to_build':False,'gold_sent_to_build':False})
-    manifest={'version':'build-generalization-batch-v1','created_at':datetime.now().astimezone().isoformat(),
+    manifest=bind_manifest({'version':'build-generalization-batch-v1','created_at':datetime.now().astimezone().isoformat(),
         'source_train':str(source_train),'indices':indices,'scope':'Units -> Build -> binding/path quality only',
         'question_or_gold_sent_to_build':False,'compose_agent_repair_judge_executed':False,
         'model_roles':model_roles(),'implementation_sha256':implementation_hashes(),
-        'archived_question_ids':sorted(archived),'rows':rows}
+        'archived_question_ids':sorted(archived),'rows':rows})
     path=output/'batch_manifest.json'
     if path.exists() and json.loads(path.read_text(encoding='utf-8'))!=manifest:
         raise ValueError('Batch protocol changed; choose a new output directory')
@@ -107,7 +108,8 @@ def finish_metrics(results):
 
 def report(output,manifest,results):
     metrics=finish_metrics(results)
-    save(output/'results.json',{'metrics':metrics,'results':results})
+    save(output/'results.json',{'snapshot_id':manifest.get('snapshot_id'),
+        'metrics':metrics,'results':results})
     lines=['# 小批量建图普适性验证','',f"样本：{len(results)} 题；只执行 Units、Build、binding/path quality。",
         '问题和 Gold 均未进入 Build。','','## 汇总','',
         f"- Build 成功：{metrics['completed']}/{metrics['selected']}",
@@ -173,6 +175,7 @@ def run(output,source_train,indices):
                     quality=assess_graph_quality(schema,graph,coverage);graph['graph_quality']=quality
                     save(graph_path,graph);save(folder/'graph_quality.json',quality)
                     row=summarize_graph(n,question,group,previous.get('build_request_key',''),graph,quality)
+                    row['build_snapshot_id']=manifest['snapshot_id']
                     save(result_path,row);results.append(row)
                     print('RECOMPUTE '+str(n),flush=True);continue
             print('BUILD '+str(n),flush=True)
@@ -184,6 +187,7 @@ def run(output,source_train,indices):
                 save(folder/'binding_report.json',graph.get('binding_report',{}))
                 save(folder/'graph_quality.json',quality)
                 row=summarize_graph(n,question,group,key,graph,quality)
+                row['build_snapshot_id']=manifest['snapshot_id']
                 save(result_path,row);results.append(row)
                 print('DONE '+str(n)+' objects='+str(row['object_facts'])+' probes='+
                     str(row['passed_probe_count'])+'/'+str(row['probe_count']),flush=True)

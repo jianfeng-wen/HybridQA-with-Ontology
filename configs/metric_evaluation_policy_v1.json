@@ -1,0 +1,17 @@
+{
+  "version": "metric-evaluation-policy-v1",
+  "policies": {
+    "raw_all": {
+      "exclude_optimization_targets": false,
+      "exclude_source_conflicts": false
+    },
+    "optimization_eligible": {
+      "exclude_optimization_targets": true,
+      "exclude_source_conflicts": false
+    },
+    "source_conflict_controlled": {
+      "exclude_optimization_targets": true,
+      "exclude_source_conflicts": true
+    }
+  }
+}
