@@ -43,6 +43,18 @@ def _stem(token):
     return token[:-1] if len(token) > 4 and token.endswith('s') and not token.endswith('ss') else token
 
 
+def _lexically_related(left, right):
+    """Equal stems, or a shared prefix of at least four characters.
+
+    The prefix rule keeps derivation pairs together ("qualified" vs
+    "qualification") without merging unrelated short words.
+    """
+    if left == right:
+        return True
+    shorter = min(len(left), len(right))
+    return shorter >= 4 and left[:4] == right[:4]
+
+
 def _strong(header_norm, tokens, prop):
     """Match whole word tokens on the property id/label, ignoring generic words.
 
@@ -51,7 +63,7 @@ def _strong(header_norm, tokens, prop):
     """
     meaningful = {_stem(token) for token in tokens if token not in STOPWORDS and len(token) >= 3}
     candidates = {_stem(token) for token in _id_tokens(prop)}
-    return bool(meaningful & candidates)
+    return any(_lexically_related(left, right) for left in meaningful for right in candidates)
 
 
 def identity_properties(schema):

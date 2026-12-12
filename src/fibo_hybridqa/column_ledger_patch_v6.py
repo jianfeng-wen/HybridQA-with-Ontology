@@ -1,0 +1,144 @@
+"""Column-ledger contract for question-guided Schema patches.
+
+The patch must say what happened to every table column. This module defines the
+output record and validates it against the patched Schema, so a column that was
+silently skipped becomes a hard error instead of an unanswerable question later.
+"""
+from collections import Counter
+from typing import Literal
+
+from pydantic import Field
+
+from . import sequential_schema_v4 as s
+from .event_scope_v6 import ScopedPatch
+from .extraction_coverage_v6 import table_view
+
+
+class ColumnDisposition(s.Strict):
+    column: str
+    disposition: Literal['identity', 'data_property', 'object_property', 'not_modeled']
+    element_ids: list[str] = Field(default_factory=list)
+    reason: str = ''
+
+
+class LedgerPatch(ScopedPatch):
+    column_ledger: list[ColumnDisposition] = Field(default_factory=list)
+
+
+DISPOSITIONS = ('identity', 'data_property', 'object_property', 'not_modeled')
+
+
+def element_kinds(schema):
+    kinds = {element['id']: kind for kind in ('classes', 'object_properties', 'data_properties')
+             for element in schema.get(kind, [])}
+    identity = {pid for cls in schema.get('classes', [])
+                for path in cls.get('primary_key', []) for pid in path}
+    return kinds, identity
+
+
+def header_columns(source):
+    """Headers of every non-empty column, in table order.
+
+    Column 0 is not assumed to be a row label: competition tables use it for
+    "Season" or "Rank", and the ledger must disposition it like any other column.
+    A repeated header ("Runners-up" twice) stays a separate column occurrence.
+    """
+    view = table_view(source)
+    return [(column, str(header)) for column, header in sorted(view['headers'].items())
+            if str(header).strip()]
+
+
+def validate_ledger(ledger, schema, source):
+    """Check the ledger covers every column and cites real, kind-compatible ids.
+
+    Columns are compared as a multiset of header names, because a table may repeat
+    a header ("Runners-up" appears twice in some league tables); each occurrence
+    still needs its own entry. Returns a record instead of raising so the caller
+    can feed the errors back as patch feedback.
+    """
+    errors, warnings = [], []
+    kinds, identity = element_kinds(schema)
+    expected = Counter(header for _column, header in header_columns(source))
+    declared = Counter()
+    for entry in ledger:
+        name = str(entry.get('column', '')).strip()
+        declared[name] += 1
+        disposition = entry.get('disposition')
+        ids = list(entry.get('element_ids') or [])
+        reason = str(entry.get('reason') or '').strip()
+        if disposition not in DISPOSITIONS:
+            errors.append(f'{name!r}: unknown disposition {disposition!r}')
+            continue
+        if disposition == 'not_modeled':
+            if not reason:
+                errors.append(f'{name!r}: not_modeled needs a reason')
+            if ids:
+                errors.append(f'{name!r}: not_modeled must not cite element ids')
+        else:
+            if not ids:
+                errors.append(f'{name!r}: {disposition} needs at least one element id')
+            for element in ids:
+                if element not in kinds:
+                    if element in {c['id'] for c in schema.get('classes', [])}:
+                        errors.append(f'{name!r}: {element!r} is a class; object_property must '
+                                      'cite the object property that links it')
+                    else:
+                        errors.append(f'{name!r}: unknown Schema element {element!r}')
+                    continue
+                if disposition == 'object_property' and kinds[element] != 'object_properties':
+                    errors.append(f'{name!r}: {element!r} is not an object property')
+                if disposition == 'data_property' and kinds[element] != 'data_properties':
+                    errors.append(f'{name!r}: {element!r} is not a data property')
+                if disposition == 'identity' and element not in identity:
+                    errors.append(f'{name!r}: {element!r} is not part of a declared primary key')
+    missing = list((expected - declared).elements())
+    extra = list((declared - expected).elements())
+    for header in missing:
+        errors.append(f'column {header!r} has no ledger entry')
+    for name in extra:
+        if name in expected:
+            errors.append(f'column {name!r} is dispositioned more often than it appears')
+        else:
+            errors.append(f'ledger names a column that is not in the table: {name!r}')
+    return {'ok': not errors, 'errors': errors, 'warnings': warnings,
+            'missing': missing, 'extra': extra,
+            'counts': {state: sum(1 for item in ledger if item.get('disposition') == state)
+                       for state in DISPOSITIONS}}
+
+
+def ledger_feedback(report):
+    """One compact feedback block for a rejected patch attempt."""
+    lines = list(report['errors'])[:20]
+    if report['warnings']:
+        lines += ['warning: ' + warning for warning in report['warnings'][:5]]
+    return '\n'.join(lines)
+
+
+def cross_check(ledger, schema, source, graph=None):
+    """Compare the declared ledger with the deterministic column classifier.
+
+    A definite model claim is not a disagreement just because the classifier sees
+    several lexical candidates: the classifier cannot choose, the model must.
+    Only two cases are hard disagreements: a claim the Schema cannot support at
+    all, and a column declared unused while a candidate clearly exists.
+    """
+    from .column_ledger_v6 import ledger as classify
+    classified = {entry.header: entry for entry in classify(schema, source, graph)}
+    disagreements, notes = [], []
+    declared = {str(entry['column']).strip(): entry for entry in ledger}
+    for header, entry in classified.items():
+        claim = declared.get(header)
+        if claim is None:
+            continue
+        claimed = claim['disposition']
+        actual = entry.disposition
+        if claimed == 'not_modeled' and actual != 'unclassified':
+            disagreements.append({'column': header, 'declared': claimed, 'observed': actual,
+                                  'matched': entry.matched})
+        elif claimed in ('identity', 'data_property', 'object_property') and actual == 'unclassified':
+            disagreements.append({'column': header, 'declared': claimed, 'observed': actual,
+                                  'matched': entry.matched})
+        elif claimed != 'not_modeled' and actual == 'ambiguous':
+            notes.append({'column': header, 'declared': claimed, 'candidates': entry.matched})
+    return {'disagreements': disagreements, 'notes': notes,
+            'agree': not disagreements}
