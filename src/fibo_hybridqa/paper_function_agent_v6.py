@@ -80,8 +80,12 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
                  'verified_query_suggestions':suggestions}
 
 
+ANSWER_METADATA={'id','type','primary_key','_primary_key','_primary_key_owner',
+                 '_support_ids','_quantity_issues','_unverified_properties'}
+
+
 def leaves(value):
-    if isinstance(value,dict):return [x for v in value.values() for x in leaves(v)]
+    if isinstance(value,dict):return [x for k,v in value.items() if k not in ANSWER_METADATA for x in leaves(v)]
     if isinstance(value,list):return [x for v in value for x in leaves(v)]
     return [value]
 
@@ -130,7 +134,122 @@ def exclusive_multi_value_policy(question,answer,observations):
         'status':'all_values_surfaced'}
 
 
-def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None):
+class ProgramAction(Action):
+    action:Literal['call_function','run_program','finish','abstain']
+    steps:list[dict]=Field(default_factory=list,max_length=12)
+    parameters:list[dict]=Field(default_factory=list,max_length=8)
+    output_kind:Literal['records','list','numeric','text']='list'
+
+
+def temporary_program(action,schema):
+    from .function_models_v4 import Parameter,FunctionStep,template_types
+    from .oak_runtime_v6 import PUBLIC
+    params=[Parameter.model_validate(p).model_dump() for p in action.parameters]
+    steps=[FunctionStep.model_validate(v).model_dump() for v in action.steps]
+    if not steps or len({p['name'] for p in params})!=len(params):
+        raise ValueError('Need steps and unique parameters')
+    for p in params:
+        if not p['required'] or p['default'] is not None or p['kind'] in ('fact','schema_element'):
+            raise ValueError('Only required query or observed parameters')
+        if not p['slot'] and p['name'] not in action.arguments:
+            raise ValueError('Bind non-slot parameters to prior results')
+    def ref(v):
+        return isinstance(v,dict) and ('$step' in v or '$param' in v)
+    def check_ids(v):
+        if isinstance(v,dict):
+            for k,x in v.items():
+                if k in ('entity_ids','start_entity_ids','anchor_ids') and not (
+                    ref(x) or isinstance(x,list) and x and all(map(ref,x))):
+                    raise ValueError('IDs require references: use {"$step":...}, or a declared '
+                        'parameter bound with {"$result":"resultN"} in arguments; literal IDs are never invented')
+                check_ids(x)
+        elif isinstance(v,list):
+            for x in v:check_ids(x)
+    # Convert only whole, typed entity collections. Preserve every candidate.
+    wired=[]
+    producers={}
+    reserved={x['id'] for x in steps}|{p['name'] for p in params}
+    for step in steps:
+        a=step['arguments']
+        if step['operator']=='traverse_relations':
+            a.setdefault('include_starting_entities',False)
+        targets=[(a,'start_entity_ids')] if step['operator']=='traverse_relations' else []
+        if step['operator']=='filter_relation_connected':
+            if not isinstance(a['conditions'],list):raise ValueError('Expected conditions list')
+            targets.extend((c,'anchor_ids') for c in a['conditions'] if isinstance(c,dict))
+        for obj,key in targets:
+            v=obj.get(key)
+            if (isinstance(v,dict) and set(v)<={'$step','path','field'}
+                    and v.get('path')==['entities'] and v.get('field','id')=='id'
+                    and producers.get(v.get('$step')) in PUBLIC
+                    and producers[v['$step']] not in ('aggregate_values','project_properties')):
+                sid='wireIds'+str(len(wired))
+                while sid in reserved:sid+='x'
+                reserved.add(sid)
+                wired.append(FunctionStep(id=sid,operator='select_ids',
+                    arguments={'items':{'$step':v['$step']}}).model_dump())
+                obj[key]={'$step':sid}
+        producers[step['id']]=step['operator']
+        wired.append(step)
+        if len(wired)>32:raise ValueError('Program too long after ID conversion')
+    steps=wired
+    for step in steps:
+        op=step['operator']
+        a=step['arguments']
+        if op not in (*PUBLIC,'select_ids','column_values','select_value') or step['expression'] or step['parameter']:
+            raise ValueError('Unsupported temporary operator')
+        for k in ('items','entities'):
+            if k in a and not ref(a[k]):raise ValueError('Rows require a reference')
+        if a.get('missing_value') is not None:raise ValueError('No invented missing values')
+        check_ids(a)
+    kind=action.output_kind
+    last=steps[-1]
+    projection=None
+    if last['operator']=='project_properties' and kind in ('records','list'):
+        fields=last['arguments'].get('property_names')
+        if not isinstance(fields,list) or not fields or not all(isinstance(f,str) for f in fields):
+            raise ValueError('Projection needs a non-empty property_names list of schema properties')
+        if len(fields)==1:
+            # One field keeps the established scalar-list adapter.
+            sid='projectedValues'
+            while sid in reserved:sid+='x'
+            steps.append(FunctionStep(id=sid,operator='column_values',
+                arguments={'items':{'$step':last['id']},'field':fields[0]}).model_dump())
+            kind='list'
+        else:
+            # Several fields stay row-aligned intermediate records: every projected row
+            # keeps its own entity identity and provenance instead of flattening columns
+            # into one answer list. A later program selects one field for a scalar list.
+            kind='records'
+            projection={'fields':list(fields)}
+    if len(steps)>32:raise ValueError('Program too long')
+    fn=dict(id='temporary_'+s.digest([steps,params,action.output_kind]),description='Read-only query',
+            label='Temporary query',typed_projection=True,parameters=params,steps=steps,output_step=steps[-1]['id'],
+            output_kind=kind,answer_ready=kind!='records',evidence=[],
+            projection_note=projection)
+    template_types(fn,schema)
+    return fn
+
+
+def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None,*,mode='frozen',neighborhood=False):
+    if mode not in ('frozen','operators','hybrid'):raise ValueError('Unknown inference mode')
+    if mode=='operators':functions=[]
+    model=Action
+    if mode!='frozen':
+        from .operator_contracts import catalog
+        model=ProgramAction
+        prompt=prompt.replace('ONLY through F','through F or run_program').replace(
+            'If F cannot supply','If neither F nor run_program can supply').replace(
+            'if no callable producer exists','if no function or program can produce it')
+        prompt+='\n'+(Path(__file__).resolve().parents[2]/'prompts/frozen_program_v6.md').read_text(encoding='utf-8')
+
+    hints=None
+    if neighborhood:
+        from .neighborhood_v6 import Neighborhood
+        from .graph_policy_v6 import enrich
+        hints=Neighborhood(enrich(schema,graph))
+        prompt+="""
+Use local_neighborhood for planning only, never as answer evidence. Rows are [direction from observed node, predicate, adjacent class, distinct neighbor count]. Prefer present edges that match the question roles. On an empty traversal keep the successful prefix and change the first failed hop, not later steps. Incoming reaches the relation subject. Inspect the reached class in Schema for the next outgoing role. Do not repeat failed_traversals with identical starts, direction and predicates. Truncated summaries are partial. Never infer a unique answer from counts."""
     library={f['id']:f for f in functions or []};events=[];results={};attempts={}
     successful_calls={}
     frozen_schema=s.digest(schema);frozen_functions=s.digest(functions or [])
@@ -139,17 +258,23 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
         payload={'question':question,'schema':schema_view(schema),'schema_sha256':frozen_schema,
             'function_library_sha256':frozen_functions,'functions':[function_spec(f) for f in library.values()],
             'results':results,'recent_steps':events[-5:],'remaining_turns':max_turns-turn}
-        try:response,key=s.invoke(client,prompt,payload,Action,lambda v:v,Path(cache)/'agent')
+        if mode!='frozen':payload.update(mode=mode,operators=catalog())
+        if hints and hints.current:
+            payload['local_neighborhood']=dict(hints.current,failed_traversals=hints.failed[-8:])
+        try:response,key=s.invoke(client,prompt,payload,model,lambda v:v,Path(cache)/'agent')
         except ValueError as exc:
             return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'agent_protocol_error','error':str(exc)}
-        action=Action.model_validate(response)
+        action=model.model_validate(response)
         event={'turn':turn+1,'action':response,'request_key':key,'schema_sha256':frozen_schema,
                'function_library_sha256':frozen_functions};events.append(event)
         fn=None;binding=None
         try:
-            if action.action=='call_function':
-                if action.function_id not in library:raise ContractError('FUNCTION_UNAVAILABLE',str(action.function_id))
-                fn=library[action.function_id]
+            if action.action in ('call_function','run_program'):
+                if action.action=='run_program':
+                    fn=temporary_program(action,schema)
+                else:
+                    if action.function_id not in library:raise ContractError('FUNCTION_UNAVAILABLE',str(action.function_id))
+                    fn=library[action.function_id]
                 args,binding=bind_arguments(client,question,fn,schema,graph,cache,action.arguments,results)
                 signature=s.digest([fn['id'],args]);attempts[signature]=attempts.get(signature,0)+1
                 if signature in successful_calls:
@@ -204,5 +329,10 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
                 return {'events':events,'answer':None,'abstained':True,'support':[],
                         'reason':'rejected_action_budget','remaining_kernel_gap':str(exc)[:1000]}
         finally:
+            if hints and fn and binding:
+                obs=event.get('observation',{})
+                trace=obs.get('trace') or obs.get('function_trace')
+                if trace:
+                    hints.observe(fn,binding['arguments'],trace)
             if s.digest(schema)!=frozen_schema or s.digest(functions or [])!=frozen_functions:raise RuntimeError('Frozen kernel mutation')
     return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'function_turn_budget'}

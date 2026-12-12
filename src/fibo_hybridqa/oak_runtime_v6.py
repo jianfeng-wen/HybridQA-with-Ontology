@@ -308,6 +308,63 @@ class FunctionExecutionError(ValueError):
     partial_trace=[]
 
 
+def typed_projection_inputs(args, op, schema, adaptations):
+    """Restrict entity rows by declared domain, never by result value."""
+    key = 'entities' if op == 'project_properties' else 'items'
+    fields = args.get('property_names') if key == 'entities' else [args.get('field')]
+    domains = {p['domain'] for p in schema.get('data_properties', []) if p['id'] in fields}
+    rows = args[key]
+    if isinstance(rows, dict):
+        rows = rows.get('entities')
+    if not domains or not isinstance(rows, list):
+        return
+    kept = [r for r in rows if not isinstance(r, dict) or not r.get('type')
+            or any(api().subclass(r['type'], domain, schema) for domain in domains)]
+    if len(kept) != len(rows):
+        adaptations.append(dict(code='projection_domain_filter', domains=sorted(domains),
+                                before=len(rows), after=len(kept)))
+        args[key] = kept
+
+
+RECORD_METADATA = ('id', 'type', 'primary_key', '_primary_key', '_primary_key_owner',
+                   '_support_ids', '_quantity_issues', '_unverified_properties')
+
+
+def record_view(value, entities):
+    """Expose every row as an entity record carrying id, type and properties.
+
+    A projection keeps its fields at row level, so wrapping them into properties
+    preserves row identity, provenance and row alignment. Columns are never
+    flattened or reordered into a shared answer list.
+    """
+    if isinstance(value, dict) and 'entities' in value:
+        value = value['entities']
+    if not isinstance(value, list):
+        raise ValueError('Records output must be an entity collection')
+    records = []
+    for row in value:
+        if not isinstance(row, dict) or not {'id', 'type'} <= row.keys():
+            raise ValueError('Records output requires id, type and properties')
+        if 'properties' in row:
+            record = row
+            if not isinstance(record['properties'], dict):
+                raise ValueError('Records output requires id, type and properties')
+        else:
+            record = {'id': row['id'], 'type': row['type'],
+                      'primary_key': deepcopy(row.get('primary_key', {})),
+                      '_support_ids': list(row.get('_support_ids') or ['entity:' + str(row['id'])]),
+                      'properties': {k: v for k, v in row.items() if k not in RECORD_METADATA}}
+            for key in ('_quantity_issues', '_unverified_properties'):
+                if key in row:
+                    record[key] = deepcopy(row[key])
+        if record['id'] not in entities:
+            raise ValueError('Records output contains an unknown entity ID')
+        if entities[record['id']]['class_id'] != record['type']:
+            raise ValueError('Records output type disagrees with current graph identity')
+        records.append(record)
+    return records
+
+
 def run_function(function, arguments, schema, graph, observed=None, prepared=False):
     if not prepared:
         from .graph_policy_v6 import enrich
@@ -386,6 +443,8 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
         try:
             op, sid = step['operator'], step['id']
             args = resolve(step.get('arguments', {}), arguments, values)
+            if function.get('typed_projection') and op in ('project_properties','column_values','select_value'):
+                typed_projection_inputs(args, op, schema, output_adaptations)
             support = set()
             operand_ids = set()
             if op == 'lookup_fact':
@@ -540,12 +599,7 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
     try:
         value = values[sid]
         if function['output_kind']=='records':
-            if isinstance(value,dict) and 'entities' in value:value=value['entities']
-            if not isinstance(value,list):raise ValueError('Records output must be an entity collection')
-            for record in value:
-                if not isinstance(record,dict) or not {'id','type','properties'}<=record.keys():
-                    raise ValueError('Records output requires id, type and properties')
-                if record['id'] not in entities:raise ValueError('Records output contains an unknown entity ID')
+            value=record_view(value,entities)
             if function.get('answer_ready',True):raise ValueError('Records output cannot be an answer-ready function')
         elif function['output_kind'] == 'numeric':
             if isinstance(value, bool) or not Decimal(str(value)).is_finite(): raise ValueError('Numeric output must be finite scalar')
@@ -560,6 +614,11 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
                 raise ValueError('MISSING_VALUE: Answer-ready values cannot be null/blank; repair graph coverage or refine the property')
         empty = value == []
         if not proofs[sid] and not empty: raise ValueError('Output has no source-fact dependency')
+        if function.get('projection_note'):
+            output_adaptations.append({'code':'projection_rows_kept',
+                'fields':list(function['projection_note'].get('fields',[])),
+                'note':'Several projected fields stay row-aligned intermediate records; '
+                       'select one field in a later program to answer with a scalar list.'})
         return {'value': value, 'kind': function['output_kind'], 'fact_ids': sorted(proofs[sid]),
                 'function_id': function['id'], 'answer_ready': function.get('answer_ready',True), 'trace': trace,
                 'empty': empty, 'evidence_status': 'empty_observation' if empty else 'source_backed',

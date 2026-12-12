@@ -19,6 +19,9 @@ progress.md
 __pycache__/
 *.egg-info/
 .pytest_cache/
+.idea/
+work/
+CURRENT_HANDOFF.md
 outputs/*
 data/*
 !outputs/.gitkeep
