@@ -31,13 +31,24 @@ def role_environment(role):
     return env
 
 def model_roles():
-    return {role:{'model':role_environment(role)['OPENAI_MODEL'],
-        'base_url':role_environment(role).get('OPENAI_BASE_URL'),
-        'max_output_tokens':role_environment(role)['LLM_MAX_TOKENS'],
-        'request_timeout_seconds':role_environment(role).get('LLM_REQUEST_TIMEOUT_SECONDS','300'),
-        'transport_attempts':role_environment(role).get('LLM_TRANSPORT_ATTEMPTS','3'),
-        'transport_route':'explicit_http_proxy' if role_environment(role).get('LLM_HTTP_PROXY') else 'default',
-        'thinking':role_environment(role).get('LLM_THINKING','provider_default')} for role in ('main','judge')}
+    result={}
+    for role in ('main','judge'):
+        env=role_environment(role)
+        protocol=env.get('LLM_PROTOCOL','auto')
+        if protocol=='auto':
+            protocol='anthropic' if '/anthropic' in env.get('OPENAI_BASE_URL','') else 'openai'
+        result[role]={'model':env['OPENAI_MODEL'],
+            'base_url':env.get('OPENAI_BASE_URL'),
+            'protocol':protocol,
+            'max_output_tokens':env['LLM_MAX_TOKENS'],
+            'temperature':0,
+            'streaming':True,
+            'response_format':'json_object' if protocol=='openai' else None,
+            'request_timeout_seconds':env.get('LLM_REQUEST_TIMEOUT_SECONDS','300'),
+            'transport_attempts':env.get('LLM_TRANSPORT_ATTEMPTS','3'),
+            'transport_route':'explicit_http_proxy' if env.get('LLM_HTTP_PROXY') else 'default',
+            'thinking':env.get('LLM_THINKING','provider_default')}
+    return result
 
 def answer_contract():
     return {'benchmark':'HybridQA official normalized text EM / token-overlap F1; NO TAT-QA scale-aware scoring.',

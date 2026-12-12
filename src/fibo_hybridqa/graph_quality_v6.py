@@ -12,6 +12,10 @@ def _covered_ids(coverage):
 def concept_path_probes(schema,coverage=None):
     """Describe only association-class participant edges required by covered concepts."""
     covered=_covered_ids(coverage)
+    # An error/empty coverage object is not evidence that every Schema association
+    # is required. Only an omitted coverage argument enables the conservative
+    # "all association classes" fallback.
+    if coverage is not None and not covered:return []
     classes={c['id']:c for c in schema.get('classes',[])}
     probes=[]
     for class_id,association in classes.items():
@@ -37,6 +41,9 @@ def assess_graph_quality(schema,graph,coverage=None):
     entities={e['id']:e for e in graph.get('entities',[])}
     probes=[]
     issues=[]
+    if isinstance(coverage,dict) and (coverage.get('error') or coverage.get('all_required_covered') is False):
+        issues.append({'code':'requirements_coverage_unverified','severity':'warning',
+            'message':'Requirement-to-Schema coverage is unavailable; association path probes were not inferred from the full Schema.'})
     for probe in concept_path_probes(schema,coverage):
         association_ids=[eid for eid,entity in entities.items()
                          if s.subclass(entity['class_id'],probe['association_class'],schema)]
@@ -68,6 +75,11 @@ def assess_graph_quality(schema,graph,coverage=None):
                 'property_ids':[edge['property_id'] for edge in probe['edges']],
                 'message':'No association instance has every covered participant edge.'})
     binding=graph.get('binding_report') or {}
+    omissions=graph.get('schema_boundary_omissions') or []
+    if omissions:
+        issues.append({'code':'schema_boundary_omissions','severity':'warning',
+            'count':len(omissions),
+            'message':'Source facts with unresolved domain/range semantics were omitted from the graph and must be treated as Schema expressivity limits.'})
     covered_objects={p['id']:p for p in schema.get('object_properties',[])
                      if p['id'] in _covered_ids(coverage)}
     probe_by_property={edge['property_id']:probe for probe in probes

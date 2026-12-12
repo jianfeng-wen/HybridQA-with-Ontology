@@ -14,6 +14,7 @@ For a declared primary-key or name property populated from a table column, prese
 ## Fact contracts
 - entities use declared class IDs. object_facts use ONLY declared object-property IDs, with entity IDs at subject/object and compatible endpoint types. A string-valued name property must NEVER be an object edge, including a self-edge.
 - data_facts use ONLY declared data-property IDs, with compatible subject type and literal datatype. Distinguish a list of genuinely separate values from an unresolved identity/scope conflict; preserve source distinctions rather than arbitrarily taking one.
+- Before emitting any fact, compare the subject entity's exact class with the property domain and, for object facts, compare the target with the range. Never attach a property to a different class merely because the property label is semantically close. If no domain/range-compatible property exists, omit the fact and report the Schema boundary in issues; do not create a mismatched subject or coerce the object into the wrong class.
 - Each entity/fact has one short exact evidence quote (normally under 60 characters) and an existing source_id. Use compact IDs and JSON; do not repeat descriptions or full paragraphs.
 - Extract explicit facts once in their supported direction. Respect declared equivalent/inverse/superproperty and subclass axioms; the executor computes closure. Axiom declarations are not evidence for invented values or missing source facts.
 - Schema constraints do not license fabricated facts. Report contradictions or ambiguity honestly.

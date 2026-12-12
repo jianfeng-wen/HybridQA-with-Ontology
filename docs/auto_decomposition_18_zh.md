@@ -103,3 +103,7 @@ operator 从 11 降到 10，仍是一个很深的下游函数。因此“成功�
 3. Build 稳定后，对 12 个成功拆分题运行 baseline/decomposed Agent 对照，确认工程收益
    是否能传导到答案与错误定位。
 4. 再根据结果决定是否投入 Compose 两阶段；在此之前不扩大自动拆分机制。
+
+后续统一协议 A/B、Build 硬化重放和 12 题 Agent 对照见
+`docs/build_repeatability_agent_12_zh.md`。结论是 Build critical 已稳定清零，但无歧义
+11 题上分解前后 EM/F1 完全一致，当前收益主要是可解释性和单函数复杂度下降。

@@ -168,6 +168,7 @@ def expand_graph(value,source,schema,context):
     binding_report['critical_count']+=sum(row['severity']=='critical' for row in extra_issues)
     binding_report['passed']=binding_report['critical_count']==0
     clean['quarantined'].extend(identity['quarantined_references']+rejected)
+    clean['schema_boundary_omissions']=deepcopy(identity.get('schema_boundary_omissions',[]))
     clean['identity_normalization']={'strategy':identity['strategy'],
         'binding_trace_count':len(identity.get('bindings',[])),
         'id_map_count':len(identity.get('id_map',[])),

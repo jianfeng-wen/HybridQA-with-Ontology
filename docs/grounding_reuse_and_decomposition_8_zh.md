@@ -61,6 +61,10 @@ Q23、Q24 的 downstream 仍是 pipeline，因此没有产生简单模式。
 `docs/auto_decomposition_18_zh.md`。该报告补充了 12 个可拆分函数的最长步数与
 substantive operator 降幅，但不替代这里的 8 题 Agent 端到端对照。
 
+统一 Build 协议和新的 12 题 Agent 对照见
+`docs/build_repeatability_agent_12_zh.md`：排除源冲突 Q3 后，11 个无歧义题两臂 EM/F1
+完全一致；decomposed 的调用和 trace 事件更多，尚无运行效率收益。
+
 ## 决策
 
 - Repair-side 拆分机制在 8 题上保持结构和执行稳定。

@@ -105,6 +105,40 @@ def test_ambiguous_entity_references_are_quarantined_not_guessed():
     assert len(graph['entities'])==2 and not graph['data_facts'] and audit['quarantined_references']
 
 
+def test_existing_entity_with_wrong_property_domain_is_omitted_as_schema_boundary_warning():
+    schema={'classes':[{'id':'Person','parents':[],'primary_key':[]},
+                       {'id':'Organization','parents':[],'primary_key':[]}],
+            'object_properties':[],'data_properties':[{'id':'name','domain':'Person'}]}
+    evidence={'source_id':'p','quote':'Organization name'}
+    value={'entities':[
+        {'id':'person','class_id':'Person','label':'Person','evidence':[evidence]},
+        {'id':'org','class_id':'Organization','label':'Organization','evidence':[evidence]}],
+        'object_facts':[],
+        'data_facts':[{'id':'f','subject':'org','predicate':'name','value':'Organization','evidence':[evidence]}],
+        'issues':[]}
+    graph,audit=normalize_graph_ids(value,schema,'context')
+    assert not graph['data_facts']
+    assert not audit['quarantined_references']
+    assert audit['binding_report']['critical_count']==0
+    assert audit['binding_report']['schema_boundary_omission_count']==1
+    assert audit['schema_boundary_omissions'][0]['code']=='domain_range_mismatch'
+
+
+def test_unavailable_requirement_coverage_does_not_infer_all_schema_associations():
+    schema={'classes':[{'id':'Title','parents':[],'primary_key':[['titleClub'],['titleSeason']]},
+                       {'id':'Club','parents':[],'primary_key':[]},
+                       {'id':'Season','parents':[],'primary_key':[]}],
+        'object_properties':[{'id':'titleClub','domain':'Title','range':'Club'},
+                             {'id':'titleSeason','domain':'Title','range':'Season'}],
+        'data_properties':[]}
+    coverage={'error':'requirements not mapped','all_required_covered':False,'checks':[]}
+    graph={'entities':[],'object_facts':[],'data_facts':[],
+        'binding_report':{'critical_count':0,'issues':[]}}
+    quality=assess_graph_quality(schema,graph,coverage)
+    assert quality['probe_count']==0 and quality['critical_count']==0
+    assert quality['issues'][0]['code']=='requirements_coverage_unverified'
+
+
 def test_shorthand_reification_uses_normalized_labels_and_typed_participants():
     schema={'classes':[
                 {'id':'Club','parents':[],'primary_key':[['clubName']]},

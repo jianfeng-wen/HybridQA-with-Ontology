@@ -5,6 +5,16 @@ import unicodedata
 from . import sequential_schema_v4 as s
 
 
+class _TypedClassMismatch(ValueError):
+    def __init__(self,requested,candidate,actual_class,target_class):
+        super().__init__('Entity class mismatch for '+str(requested)+': '+actual_class+
+                         ' is not a '+target_class)
+        self.requested=requested
+        self.candidate=candidate
+        self.actual_class=actual_class
+        self.target_class=target_class
+
+
 def normalized_reference(value):
     text=unicodedata.normalize('NFKC',str(value)).casefold()
     return ''.join(char for char in text if char.isalnum())
@@ -55,8 +65,9 @@ def normalize_graph_ids(value,schema,context_id):
             ('normalized',set(aliases.get(('normalized',normalized_reference(old)),set()))),
         ]
     def resolve(old,target=None):
-        ambiguous=[]
+        ambiguous=[];existing=set()
         for strategy,candidates in candidate_sets(old):
+            existing.update(candidates)
             if target:
                 candidates={i for i in candidates if s.subclass(canonical[i]['class_id'],target,schema)}
             if len(candidates)==1:return next(iter(candidates)),strategy
@@ -65,6 +76,9 @@ def normalize_graph_ids(value,schema,context_id):
         suffix=' for '+str(target) if target else ''
         if ambiguous:
             raise ValueError('Ambiguous entity reference '+str(old)+suffix+': '+repr(sorted(set(ambiguous))))
+        if target and len(existing)==1:
+            candidate=next(iter(existing))
+            raise _TypedClassMismatch(old,candidate,canonical[candidate]['class_id'],target)
         raise ValueError('Unknown entity reference '+str(old)+suffix)
     def reify_shorthand(fact):
         p=props.get(fact['predicate'])
@@ -114,6 +128,20 @@ def normalize_graph_ids(value,schema,context_id):
         if details:row.update(details)
         rejected.append({'kind':group,'item':item,'reason':message,'code':code,'severity':severity})
         return row
+    omissions=[]
+    def omit(error,group,item):
+        row={'code':'domain_range_mismatch','severity':'warning','kind':group,
+             'item_id':item.get('id'),'predicate':item.get('predicate'),
+             'requested':error.requested,'resolved_entity_id':error.candidate,
+             'actual_class':error.actual_class,'expected_class':error.target_class,
+             'message':str(error),
+             'interpretation':'Schema cannot represent this source fact coherently; the fact was omitted without entering the graph.'}
+        binding_issues.append(row)
+        omissions.append({'kind':group,'item':item,'reason':str(error),
+            'code':'domain_range_mismatch','severity':'warning',
+            'resolved_entity_id':error.candidate,'actual_class':error.actual_class,
+            'expected_class':error.target_class})
+        return row
     binding_issues=[]
     for group,prefix in [('object_facts','O_'),('data_facts','D_')]:
         unique={}
@@ -136,6 +164,13 @@ def normalize_graph_ids(value,schema,context_id):
                     bindings.append({'kind':group,'fact_id':fact['id'],'role':'object',
                         'requested':fact['object'],'resolved':f['object'],
                         'target_class':p.get('range'),'strategy':object_strategy})
+            except _TypedClassMismatch as exc:
+                repaired=reify_shorthand(fact) if group=='object_facts' and not derived else None
+                if repaired:
+                    queue.extend((item,True) for item in repaired)
+                    continue
+                omit(exc,group,fact)
+                continue
             except ValueError as exc:
                 repaired=reify_shorthand(fact) if group=='object_facts' and not derived else None
                 if repaired:
@@ -160,10 +195,11 @@ def normalize_graph_ids(value,schema,context_id):
     strategy_counts=Counter(row['strategy'] for row in bindings)
     report={'version':'typed-reference-binding-v1',
         'strategy_order':['model_id','label','normalized_name'],
-        'reference_count':len(bindings)+len(rejected),
+        'reference_count':len(bindings)+len(rejected)+len(omissions),
         'resolved_reference_count':sum(row['resolved'] is not None for row in bindings),
         'resolved_by_strategy':dict(sorted(strategy_counts.items())),
         'quarantined_reference_count':len(rejected),
+        'schema_boundary_omission_count':len(omissions),
         'repaired_reification_count':len(repairs),
         'issues':binding_issues,
         'repairs':repairs,
@@ -171,6 +207,7 @@ def normalize_graph_ids(value,schema,context_id):
         'passed':not any(row.get('severity')=='critical' for row in binding_issues)}
     return graph,{'id_map':audit,'bindings':bindings,'binding_report':report,
         'quarantined_references':rejected,
+        'schema_boundary_omissions':omissions,
         'strategy':'typed class-scoped model-id/label/normalized-name; deterministic shorthand reification; fact content hash'}
 
 

@@ -85,6 +85,8 @@ def finish_metrics(results):
     association_instances=sum(row.get('association_instance_count',0) for row in completed)
     complete_instances=sum(row.get('complete_instance_count',0) for row in completed)
     critical_questions=sum(row.get('critical_count',0)>0 for row in completed)
+    omission_count=sum(row.get('schema_boundary_omission_count',0) for row in completed)
+    coverage_unverified=sum(row.get('requirements_coverage_unverified',False) for row in completed)
     return {
         'selected':len(results),'completed':len(completed),
         'build_success_rate':len(completed)/len(results) if results else None,
@@ -98,6 +100,8 @@ def finish_metrics(results):
         'association_instance_count':association_instances,
         'complete_association_instance_count':complete_instances,
         'association_completion_rate':complete_instances/association_instances if association_instances else None,
+        'schema_boundary_omission_count':omission_count,
+        'requirements_coverage_unverified_question_count':coverage_unverified,
     }
 
 
@@ -111,13 +115,16 @@ def report(output,manifest,results):
         f"- critical 题数：{metrics['critical_question_count']}/{metrics['completed']}",
         f"- 路径探针通过率：{metrics['passed_probe_count']}/{metrics['probe_count']}",
         f"- 关联实例完整率：{metrics['complete_association_instance_count']}/{metrics['association_instance_count']}",
+        f"- Schema 边界省略：{metrics['schema_boundary_omission_count']}",
+        f"- Requirements coverage 未验证题数：{metrics['requirements_coverage_unverified_question_count']}",
         '','## 逐题','',
-        '| 序号 | 类型 | 状态 | 实体 | 对象事实 | 数据事实 | 隔离 | critical | 探针 |',
-        '|---:|---|---|---:|---:|---:|---:|---:|---:|']
+        '| 序号 | 类型 | 状态 | 实体 | 对象事实 | 数据事实 | 隔离 | 边界省略 | critical | 探针 |',
+        '|---:|---|---|---:|---:|---:|---:|---:|---:|---:|']
     for row in results:
         lines.append(f"| {row['sequence']} | {row['group']} | {row['status']} | {row.get('entities','-')} | "
             f"{row.get('object_facts','-')} | {row.get('data_facts','-')} | {row.get('quarantine_item_count','-')} | "
-            f"{row.get('critical_count','-')} | {row.get('passed_probe_count','-')}/{row.get('probe_count','-')} |")
+            f"{row.get('schema_boundary_omission_count','-')} | {row.get('critical_count','-')} | "
+            f"{row.get('passed_probe_count','-')}/{row.get('probe_count','-')} |")
     (output/'report_zh.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     return metrics
 
@@ -127,6 +134,8 @@ def summarize_graph(n,question,group,key,graph,quality):
     for issue in graph.get('quarantined',[]):
         kind=issue.get('kind','unknown');quarantine_counts[kind]=quarantine_counts.get(kind,0)+1
     probe_rows=quality.get('probes',[])
+    coverage_unverified=any(issue.get('code')=='requirements_coverage_unverified'
+        for issue in quality.get('issues',[]))
     return {'sequence':n,'question_id':question['id'],'group':group,
         'status':'completed','build_request_key':key,
         'entities':len(graph['entities']),'object_facts':len(graph['object_facts']),
@@ -134,6 +143,8 @@ def summarize_graph(n,question,group,key,graph,quality):
         'quarantine_counts':quarantine_counts,'retained_item_count':
         len(graph['entities'])+len(graph['object_facts'])+len(graph['data_facts']),
         'critical_count':quality.get('critical_count',0),
+        'schema_boundary_omission_count':len(graph.get('schema_boundary_omissions',[])),
+        'requirements_coverage_unverified':coverage_unverified,
         'probe_count':quality.get('probe_count',0),
         'passed_probe_count':quality.get('passed_probe_count',0),
         'association_instance_count':sum(p.get('association_instance_count',0) for p in probe_rows),

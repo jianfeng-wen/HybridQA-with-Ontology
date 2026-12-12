@@ -36,6 +36,7 @@ def test_build_prompt_contains_stable_binding_contract():
     prompt=(Path(__file__).resolve().parents[1]/'prompts/function_pipeline_hybridqa_v6/build.md').read_text(
         encoding='utf-8')
     assert 'Reified association contract' in prompt
+    assert 'Never attach a property to a different class' in prompt
     assert 'preserve the exact selected cell value' in prompt
     assert 'Do not replace a table-sourced key fact with a linked-passage full name' in prompt
     assert 'no question, reference answer, prior graph or targeted repair feedback' in prompt
