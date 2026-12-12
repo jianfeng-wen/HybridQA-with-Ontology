@@ -73,14 +73,18 @@ def main():
              '同一冻结内核（Schema base + 函数库）下，只改变测试期的 Schema 条件与工具访问；'
              '第 7 臂为无 Schema/图/工具的直接回答。所有输入、摘要与逐题结果均落盘，可追溯。', '',
              '## 零、结论摘要', '',
-             (f"- 直接回答臂（无 Schema/图/工具）答对 {count('direct')}/15；最好的结构化臂 "
-              f"`{best_structured}` 答对 {count(best_structured)}/15。")
+             (f"- 直接回答臂（无 Schema/图/工具）答对 {count('direct')}/"
+              f"{per_arm.get('direct', {}).get('questions', 0)}；最好的结构化臂 "
+              f"`{best_structured}` 答对 {count(best_structured)}/"
+              f"{per_arm[best_structured]['questions']}。")
              if best_structured else '- 结构化臂缺失',
              f"- Schema 效应（扩展 − 冻结）：函数库+算子 {delta('ext_both', 'frozen_both')}；"
              f"仅算子 {delta('ext_operators', 'frozen_operators')}；仅函数库 {delta('ext_functions', 'frozen_functions')}。",
              f"- 工具效应（仅函数库 → 加入算子程序）：扩展 Schema {delta('ext_both', 'ext_functions')}；"
              f"冻结 Schema {delta('frozen_both', 'frozen_functions')}。",
-             f"- 仅函数库在两种 Schema 下分别答对 {count('ext_functions')}/15、{count('frozen_functions')}/15，"
+             f"- 仅函数库在两种 Schema 下分别答对 {count('ext_functions')}/"
+             f"{per_arm.get('ext_functions', {}).get('questions', 0)}、{count('frozen_functions')}/"
+             f"{per_arm.get('frozen_functions', {}).get('questions', 0)}，"
              f"弃答 {per_arm.get('ext_functions', {}).get('abstained', '—')}、"
              f"{per_arm.get('frozen_functions', {}).get('abstained', '—')} 题。", '',
              '## 一、设置', '',

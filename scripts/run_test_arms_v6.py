@@ -149,6 +149,75 @@ def build_condition(client, n, question, source, material, base, condition, outp
     return row
 
 
+def build_extended_ledger(client, n, question, source, material, base, output, retries=1):
+    """Extended condition with the column/literal ledger, build audit and one repair."""
+    import run_column_ledger_patch_v6 as patch_driver
+    import run_overlay_ledger_v6 as ledger_flow
+    from fibo_hybridqa.column_ledger_patch_v6 import LedgerPatch
+    from fibo_hybridqa.extraction_coverage_v6 import audit
+    folder = output / 'inputs' / 'extended' / f'{n:03d}'
+    folder.mkdir(parents=True, exist_ok=True)
+    sample = d.sampled_source(source)
+    clauses = repeated_date_clauses(question['question'], source)
+    cache = folder / 'cache'
+    ledger_text = ledger_flow.LEDGER_PROMPT.read_text(encoding='utf-8')
+    prompt = overlay.patch_prompt(d.prompts()) + '\n\n' + ledger_text
+    validator = patch_driver.build_validator(base, material, sample, source, clauses,
+                                             question['question'])
+    payload = {'previous_schema': base, 'sampled_source': sample,
+               'question': question['question'], 'required_event_evidence': clauses}
+    attempts, coverage, final = [], None, None
+    for attempt in range(retries + 1):
+        text = prompt if attempt == 0 else prompt + (
+            '\n\nThe build audit of the previous attempt found these gaps. Keep every decision '
+            'that already works and fix them:\n' + ledger_flow.gap_feedback(coverage))
+        value, key = s.invoke(client, text, payload, LedgerPatch, validator,
+                              cache / f'attempt{attempt}')
+        schema, events = value['schema'], value['events']
+        frozen_folder = output / 'inputs' / 'frozen' / f'{n:03d}'
+        reuse = (s.digest(schema) == s.digest(base)
+                 and (frozen_folder / 'graph.json').exists())
+        if reuse:
+            graph = read(frozen_folder / 'graph.json')
+            units = read(frozen_folder / 'units.json') if (frozen_folder / 'units.json').exists() else {}
+        else:
+            graph, _key, units = d.build_graph(client, overlay.build_prompt(d.prompts()), source,
+                                               schema, cache / f'attempt{attempt}' / 'build')
+            if events:
+                graph = split_scoped_events(graph, events, source)
+        coverage = audit(schema, source, graph, ledger=value['ledger'])
+        attempts.append({'attempt': attempt, 'request_key': key, 'ledger': value['ledger'],
+                         'constant_ledger': value['constants'],
+                         'ledger_report': value['report'],
+                         'verdict': coverage['verdict'], 'reasons': coverage['reasons']})
+        final = {'schema': schema, 'graph': graph, 'units': units, 'events': events,
+                 'patch': value['patch'], 'ledger': value['ledger'],
+                 'constants': value['constants'], 'coverage': coverage}
+        if coverage['verdict'] != 'fail':
+            break
+    s.save(folder / 'schema.json', final['schema'])
+    s.save(folder / 'graph.json', final['graph'])
+    s.save(folder / 'units.json', final['units'])
+    s.save(folder / 'patch.json', {'patch': final['patch'], 'repeated_events': final['events']})
+    s.save(folder / 'ledger.json', {'column_ledger': final['ledger'],
+                                    'constant_ledger': final['constants']})
+    s.save(folder / 'coverage.json', final['coverage'])
+    s.save(folder / 'attempts.json', attempts)
+    known = {group: {element['id'] for element in base.get(group, [])}
+             for group in ('classes', 'object_properties', 'data_properties')}
+    row = {'condition': 'extended', 'schema_sha256': s.digest(final['schema']),
+           'graph_sha256': s.digest(final['graph']),
+           'entities': len(final['graph']['entities']),
+           'facts': len(final['graph']['data_facts']) + len(final['graph']['object_facts']),
+           'reused_frozen_graph': bool(reuse), 'attempts': len(attempts),
+           'audit_verdict': final['coverage']['verdict'],
+           'audit_reasons': final['coverage']['reasons'],
+           'added': {group: sum(1 for element in final['patch'][group + '_upsert']
+                                if element['id'] not in known[group]) for group in known}}
+    s.save(folder / 'build.json', row)
+    return row
+
+
 def answer_arm(arm, n, question, gold, metric, functions, output):
     """One agent arm on one question, reusing the built Schema/Graph of its condition."""
     condition, mode = ARMS[arm]
@@ -210,7 +279,7 @@ def direct_arm(n, question, source, gold, metric, output):
     return result
 
 
-def manifest(output, split, indices, functions, base):
+def manifest(output, split, indices, functions, base, holdout=None):
     protocol = d.inference_protocol()
     return {'experiment': 'seven-arm test-time matrix',
             'split': split, 'indices': indices, 'turns': TURNS,
@@ -219,7 +288,7 @@ def manifest(output, split, indices, functions, base):
             'schema_conditions': {'frozen': 'frozen base Schema, graph rebuilt with the current build prompt',
                                   'extended': 'question-guided additive patch, then graph rebuilt the same way'},
             'kernel': {'schema_sha256': s.digest(base), 'functions_sha256': s.digest(functions),
-                       'source': str(HOLDOUT),
+                       'source': str(holdout or HOLDOUT),
                        'note': 'Kernel produced by the earlier training run; current runtime reproduces all '
                                '57 stored training probes unchanged (work/verify_training_kernel.py).'},
             'code_sha256': protocol['code_sha256'], 'prompts': protocol['prompts'],
@@ -303,11 +372,14 @@ def summarize(output):
 def run(args):
     split = args.split
     sources, questions, gold, metric = load_inputs(split)
-    base = read(HOLDOUT / 'schema_frozen.json')
-    functions = read(HOLDOUT / 'functions_frozen.json')
+    holdout = args.holdout or HOLDOUT
+    base = read(holdout / 'schema_frozen.json')
+    functions = read(holdout / 'functions_frozen.json')
     output = args.output
     output.mkdir(parents=True, exist_ok=True)
-    data = manifest(output, split, args.indices, functions, base)
+    data = manifest(output, split, args.indices, functions, base, holdout)
+    data['column_ledger'] = bool(args.ledger)
+    data['ledger_retries'] = int(args.ledger_retries)
     path = output / 'manifest.json'
     if path.exists():
         old = read(path)
@@ -347,8 +419,12 @@ def run(args):
             rows = {}
             try:
                 for condition in conditions:
-                    rows[condition] = build_condition(client, n, question, source, material, base,
-                                                      condition, output)
+                    if args.ledger and condition == 'extended':
+                        rows[condition] = build_extended_ledger(client, n, question, source,
+                                                                 material, base, output, args.ledger_retries)
+                    else:
+                        rows[condition] = build_condition(client, n, question, source, material,
+                                                          base, condition, output)
             finally:
                 client.close()
             return rows
@@ -421,7 +497,12 @@ def main():
                         default='all')
     parser.add_argument('--arms', nargs='+', choices=[arm for arm in ARMS], default=None)
     parser.add_argument('--conditions', nargs='+', choices=['frozen', 'extended'], default=None)
+    parser.add_argument('--ledger', action='store_true',
+                        help='use the column/literal ledger contract plus the build audit for the extended condition')
+    parser.add_argument('--ledger-retries', type=int, default=1, dest='ledger_retries')
     parser.add_argument('--workers', type=int, default=3)
+    parser.add_argument('--holdout', type=Path, default=None,
+                        help='frozen kernel directory holding schema_frozen.json and functions_frozen.json')
     args = parser.parse_args()
     if len(set(args.indices)) != len(args.indices):
         parser.error('Duplicate index')

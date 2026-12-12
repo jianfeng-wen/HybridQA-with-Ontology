@@ -24,7 +24,13 @@ def load_inputs(split='train'):
     return sources,questions,gold,official_metric_functions(METRIC)
 
 def role_environment(role):
+    import os
     env=dict(dotenv_values(ROOT/('.env.judge' if role=='judge' else '.env')))
+    # Explicit escape hatch for a broken local proxy: HYBRIDQA_DISABLE_PROXY=1 makes
+    # every role connect directly. model_roles() records the choice as
+    # transport_route='default', so such a run stays distinguishable from the
+    # historical explicit-proxy runs.
+    if os.environ.get('HYBRIDQA_DISABLE_PROXY')=='1':env.pop('LLM_HTTP_PROXY',None)
     env['LLM_MAX_TOKENS']=env.get('LLM_MAX_TOKENS') or ('6000' if role=='judge' else '65536')
     if int(env['LLM_MAX_TOKENS'])<1:raise ValueError('LLM_MAX_TOKENS must be positive')
     if not env.get('OPENAI_API_KEY'):raise ValueError('Missing '+role+' credentials')
