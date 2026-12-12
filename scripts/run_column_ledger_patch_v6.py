@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.column_ledger_patch_v6 import (LedgerPatch, cross_check, header_columns,
-                                                 ledger_feedback, validate_ledger)
+                                                 ledger_feedback, validate_constants, validate_ledger)
 from fibo_hybridqa.event_scope_v6 import repeated_date_clauses, validate_scopes
 from fibo_hybridqa.model_client_v4 import ModelClient
 from experiment_data_hybridqa_v1 import ROOT, load_inputs, read, role_environment
@@ -21,7 +21,7 @@ HOLDOUT = ROOT / 'outputs/schema_generalization_full35_test15_seed20261210_v1/ho
 LEDGER_PROMPT = ROOT / 'prompts/schema_column_ledger_v6.md'
 
 
-def build_validator(base, material, sample, source, clauses):
+def build_validator(base, material, sample, source, clauses, question=''):
     """Patch contract plus the ledger contract, both enforced before the patch is used."""
     existing = {element['id']: element for group in base.values() for element in group}
 
@@ -37,6 +37,7 @@ def build_validator(base, material, sample, source, clauses):
         proposal = deepcopy(proposal)
         events = proposal.pop('repeated_events', [])
         ledger = proposal.pop('column_ledger', [])
+        constants = proposal.pop('constant_ledger', [])
         if clauses and not events:
             raise ValueError('Multiple dated roles found; declare the independent event and '
                              'repeated_events composite key.')
@@ -59,7 +60,12 @@ def build_validator(base, material, sample, source, clauses):
         report = validate_ledger(ledger, schema, source)
         if not report['ok']:
             raise ValueError('Column ledger rejected: ' + ledger_feedback(report))
+        constant_report = (validate_constants(constants, schema, source, question)
+                           if question else {'ok': True, 'errors': [], 'unavailable': []})
+        if not constant_report['ok']:
+            raise ValueError('Constant ledger rejected: ' + '; '.join(constant_report['errors'][:10]))
         return {'patch': proposal, 'events': events, 'ledger': ledger,
+                'constants': constants, 'constant_report': constant_report,
                 'schema': schema, 'report': report}
     return check
 
@@ -107,7 +113,8 @@ def main():
                                    'question': question['question'],
                                    'required_event_evidence': clauses},
                                   LedgerPatch,
-                                  build_validator(base, material, sample, source, clauses),
+                                  build_validator(base, material, sample, source, clauses,
+                                                   question['question']),
                                   folder)
             schema = value['schema']
             report = value['report']
@@ -118,6 +125,8 @@ def main():
             record.update({'request_key': key,
                            'patch': value['patch'], 'repeated_events': value['events'],
                            'ledger': ledger, 'ledger_report': report, 'cross_check': cross,
+                           'constants': value['constants'],
+                           'constant_report': value['constant_report'],
                            'invariants': invariants_record,
                            'schema_sha256': s.digest(schema), 'status': 'ledger_complete'})
             s.save(folder / 'schema.json', schema)

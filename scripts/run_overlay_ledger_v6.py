@@ -42,6 +42,8 @@ def build_once(client, prompt, payload, validator, cache, source):
         graph = split_scoped_events(graph, events, source)
     return {'schema': schema, 'graph': graph, 'units': units, 'events': events,
             'patch': value['patch'], 'ledger': value['ledger'], 'report': value['report'],
+            'constants': value.get('constants', []),
+            'constant_report': value.get('constant_report', {}),
             'request_key': key}
 
 
@@ -86,7 +88,8 @@ def main():
         attempts, coverage, final = [], None, None
         status = 'answered'
         try:
-            validator = patch_driver.build_validator(base, material, sample, source, clauses)
+            validator = patch_driver.build_validator(base, material, sample, source, clauses,
+                                                       question['question'])
             payload = {'previous_schema': base, 'sampled_source': sample,
                        'question': question['question'], 'required_event_evidence': clauses}
             for attempt in range(args.retries + 1):
@@ -115,20 +118,39 @@ def main():
             s.save(folder / 'units.json', final['units'])
             s.save(folder / 'attempts.json', attempts)
             s.save(folder / 'coverage.json', coverage)
-            trace = run_agent(client, d.prompts()['agent'], question['question'],
-                              deepcopy(final['schema']), deepcopy(final['graph']),
-                              folder / 'cache' / 'agent', max_turns=TURNS,
-                              functions=deepcopy(functions), mode='hybrid', neighborhood=True)
-            s.save(folder / 'trace.json', trace)
-            metrics = score(trace, gold[question['id']], metric)
-            result = {'n': n, 'question_id': question['id'], 'status': status,
-                      'metrics': metrics, 'turns': len(trace.get('events', [])),
-                      'abstained': bool(trace.get('abstained')), 'reason': trace.get('reason'),
-                      'attempts': len(attempts), 'audit_verdict': coverage['verdict'],
-                      'audit_reasons': coverage['reasons'],
-                      'schema_sha256': s.digest(final['schema']),
-                      'graph_sha256': s.digest(final['graph']),
-                      'ledger': final['ledger']}
+            s.save(folder / 'constant_ledger.json', final['constants'])
+            unavailable = (final.get('constant_report') or {}).get('unavailable') or []
+            if unavailable:
+                # A constant that occurs nowhere in the corpus cannot be answered:
+                # abstain now instead of spending eight agent turns.
+                result = {'n': n, 'question_id': question['id'],
+                          'status': 'unanswerable_constant',
+                          'metrics': {'em': 0.0, 'f1': 0.0, 'reference_kind': 'hybridqa',
+                                      'answer': None, 'abstained': True,
+                                      'score_kind': 'constant_unavailable'},
+                          'turns': 0, 'abstained': True,
+                          'reason': 'constant not present in the table or linked text: ' +
+                                    ', '.join(str(item) for item in unavailable),
+                          'attempts': len(attempts), 'audit_verdict': coverage['verdict'],
+                          'audit_reasons': coverage['reasons'],
+                          'schema_sha256': s.digest(final['schema']),
+                          'graph_sha256': s.digest(final['graph']),
+                          'ledger': final['ledger'], 'constants': final['constants']}
+            else:
+                trace = run_agent(client, d.prompts()['agent'], question['question'],
+                                  deepcopy(final['schema']), deepcopy(final['graph']),
+                                  folder / 'cache' / 'agent', max_turns=TURNS,
+                                  functions=deepcopy(functions), mode='hybrid', neighborhood=True)
+                s.save(folder / 'trace.json', trace)
+                metrics = score(trace, gold[question['id']], metric)
+                result = {'n': n, 'question_id': question['id'], 'status': status,
+                          'metrics': metrics, 'turns': len(trace.get('events', [])),
+                          'abstained': bool(trace.get('abstained')), 'reason': trace.get('reason'),
+                          'attempts': len(attempts), 'audit_verdict': coverage['verdict'],
+                          'audit_reasons': coverage['reasons'],
+                          'schema_sha256': s.digest(final['schema']),
+                          'graph_sha256': s.digest(final['graph']),
+                          'ledger': final['ledger'], 'constants': final['constants']}
         except Exception as exc:  # noqa: BLE001 - recorded, not scored
             result = {'n': n, 'question_id': question['id'], 'status': 'failed',
                       'error_type': type(exc).__name__, 'error': str(exc)[:1600],
@@ -143,7 +165,8 @@ def main():
                'failed': [row['n'] for row in rows if row['status'] == 'failed'],
                'em': sum(row.get('metrics', {}).get('em', 0) for row in rows) / len(rows),
                'f1': sum(row.get('metrics', {}).get('f1', 0) for row in rows) / len(rows),
-               'audit_verdicts': {str(row['n']): row.get('audit_verdict') for row in rows},
+               'unanswerable': [row['n'] for row in rows if row['status'] == 'unanswerable_constant'],
+            'audit_verdicts': {str(row['n']): row.get('audit_verdict') for row in rows},
                'attempts': {str(row['n']): row.get('attempts') for row in rows},
                'resolved_by_repair': [row['n'] for row in rows
                                       if row.get('attempts', 0) > 1

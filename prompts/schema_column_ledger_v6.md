@@ -40,6 +40,26 @@ quoted phrase in the question should be reachable from a column you dispositione
 constant only appears inside a multi-value cell, that column must be `multi` with an
 `addressable` description, otherwise the filter cannot be expressed.
 
+## Question constant ledger (mandatory)
+
+Output one `constant_ledger` entry for every year, ordinal, number, month or quoted
+phrase that appears in the question:
+
+- `constant`: the constant as written.
+- `source`: where it lives and how it is carried
+  - `table_column` — it occurs in a table cell and the column that holds it is in your
+    `column_ledger`;
+  - `linked_text` — it does not occur in the table but does occur in the linked text;
+    add the class/property that will carry the passage fact (an edition, event or
+    association record is typical) and cite it in `element_ids`;
+  - `unavailable` — it occurs neither in the table nor in the linked text. Explain why
+    in `reason`; the run will then abstain instead of guessing.
+- `element_ids`: the Schema ids that carry the constant (required unless `unavailable`).
+- `reason`: required for `unavailable`.
+
+Never claim `linked_text` for something that only appears in the table, and never claim
+`table_column` for something that only appears in the linked text.
+
 Rules:
 
 - Do not skip a column. A column that is neither modeled nor explicitly rejected is an

@@ -112,8 +112,14 @@ def roles(source):
     return groups
 
 
+QUESTION_WORDS = {'what', 'which', 'who', 'whom', 'whose', 'where', 'when', 'why', 'how',
+                  'is', 'are', 'was', 'were', 'do', 'does', 'did', 'the', 'a', 'an',
+                  'in', 'on', 'at', 'of', 'for', 'to', 'from', 'by', 'with', 'and', 'or'}
+PROPER_NOUN = re.compile(r'\b([A-Z][a-z]{2,}(?:\s+[A-Z][a-z]{2,})*)\b')
+
+
 def question_constants(question):
-    """Constants a reader would use to filter rows: years, ordinals, numbers, quotes, months."""
+    """Constants a reader would use to filter rows: values, dates and named entities."""
     text = str(question)
     found, seen = [], set()
 
@@ -130,6 +136,9 @@ def question_constants(question):
         add(match.group(0), 'ordinal')
     for match in NUMBER.finditer(text):
         value = match.group(0).strip()
+        tail = text[match.end():match.end() + 2].lower()
+        if tail in ('st', 'nd', 'rd', 'th'):
+            continue  # already captured as an ordinal such as "12th"
         if value.lower() in {item['value'].lower() for item in found}:
             continue
         if YEAR.fullmatch(value):
@@ -141,6 +150,14 @@ def question_constants(question):
     for month in MONTHS:
         if re.search(r'\b' + month + r'\b', lowered):
             add(month, 'month')
+    for match in PROPER_NOUN.finditer(text):
+        phrase = match.group(1).strip()
+        words = phrase.split()
+        if words[0].lower() in QUESTION_WORDS:
+            continue
+        if phrase.lower() in MONTHS:
+            continue
+        add(phrase, 'name')
     return found
 
 
@@ -166,6 +183,41 @@ def constant_columns(source, question):
         results.append({**constant, 'columns': hits,
                         'status': 'cell_match' if hits else 'absent',
                         'only_inside_multi_value_cell': bool(hits) and multi_only})
+    return results
+
+
+def constant_sources(source, question):
+    """Where each question constant actually occurs: a table cell, linked text, or nowhere.
+
+    A constant that only lives in the linked text still has to become a queryable
+    Schema element; a constant that occurs nowhere means the corpus cannot answer the
+    question, so the pipeline should abstain instead of spending turns.
+    """
+    rows, header_rows, data_rows = rows_of(source)
+    headers = rows[min(header_rows)] if header_rows else {}
+    passages = [(paragraph['id'], paragraph['text']) for paragraph in source['paragraphs']]
+    results = []
+    for constant in question_constants(question):
+        needle = constant['value'].lower()
+        columns, passage_ids = [], []
+        for column, header in sorted(headers.items()):
+            cells = [str(rows[row].get(column, '')) for row in data_rows]
+            matched = [cell for cell in cells if needle in cell.lower()]
+            if matched:
+                columns.append({'column': column, 'header': str(header), 'cells': len(matched),
+                                'multi_valued_cells': sum(1 for cell in matched
+                                                          if len(split_values(cell)) >= 2)})
+        for passage_id, text in passages:
+            if needle in str(text).lower():
+                passage_ids.append(passage_id)
+        if columns:
+            status = 'table_cell'
+        elif passage_ids:
+            status = 'linked_text'
+        else:
+            status = 'absent'
+        results.append({**constant, 'columns': columns, 'passage_ids': passage_ids,
+                        'status': status})
     return results
 
 

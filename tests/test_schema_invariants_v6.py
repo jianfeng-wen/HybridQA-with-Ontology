@@ -44,6 +44,23 @@ def test_roles_detect_duplicate_headers():
     assert [3, 4] in [group['columns'] for group in groups]
 
 
+def test_constant_sources_separate_cells_passages_and_absent():
+    from fibo_hybridqa.schema_invariants_v6 import constant_sources
+    source = {'table': {'header_rows': [0], 'cells': [
+        {'id': 'c0', 'row': 0, 'column': 0, 'raw_text': 'Club'},
+        {'id': 'c1', 'row': 0, 'column': 1, 'raw_text': 'Founded year'},
+        {'id': 'c2', 'row': 1, 'column': 0, 'raw_text': 'Alpha FC'},
+        {'id': 'c3', 'row': 1, 'column': 1, 'raw_text': '1900'}],
+        },
+        'paragraphs': [{'id': 'p1', 'text': 'The 12th edition was played in April 2004.'}]}
+    found = {item['value']: item for item in constant_sources(
+        source, 'Which club from 1900 won the 12th edition in April 2004 and 1899 ?')}
+    assert found['1900']['status'] == 'table_cell'
+    assert found['12th']['status'] == 'linked_text'
+    assert found['april']['status'] == 'linked_text'
+    assert found['1899']['status'] == 'absent'
+
+
 def test_question_constants_cover_years_ordinals_numbers_and_months():
     values = {item['value'] for item in question_constants(
         'Which club won the 58th season in 1960 and again in April 2004 with 42 % ?')}

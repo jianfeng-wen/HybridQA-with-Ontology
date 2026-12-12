@@ -142,6 +142,32 @@ def test_repeated_header_needs_distinct_roles():
     assert validate_ledger(with_roles, schema, source)['ok']
 
 
+def test_constant_ledger_must_match_where_the_constant_occurs():
+    from fibo_hybridqa.column_ledger_patch_v6 import validate_constants
+    schema = {'classes': [{'id': 'Club', 'parents': [], 'primary_key': [['clubName']]},
+                          {'id': 'Edition', 'parents': []}],
+              'object_properties': [],
+              'data_properties': [{'id': 'clubName', 'domain': 'Club', 'datatype': 'string'},
+                                  {'id': 'editionLabel', 'domain': 'Edition',
+                                   'datatype': 'string'}]}
+    source = {'table': {'header_rows': [0], 'cells': [
+        {'id': 'c0', 'row': 0, 'column': 0, 'raw_text': 'Club'},
+        {'id': 'c1', 'row': 1, 'column': 0, 'raw_text': 'Alpha FC'}]},
+        'paragraphs': [{'id': 'p1', 'text': 'They won the 12th edition.'}]}
+    question = 'Which club won the 12th edition and what happened in 1899 ?'
+    good = [{'constant': '12th', 'source': 'linked_text', 'element_ids': ['editionLabel']},
+            {'constant': '1899', 'source': 'unavailable', 'reason': 'not in the corpus'}]
+    report = validate_constants(good, schema, source, question)
+    assert report['ok'], report['errors']
+    assert report['unavailable'] == ['1899']
+    wrong = [{'constant': '12th', 'source': 'table_column', 'element_ids': ['editionLabel']},
+             {'constant': '1899', 'source': 'linked_text', 'element_ids': ['editionLabel']}]
+    report = validate_constants(wrong, schema, source, question)
+    assert not report['ok']
+    assert any('only occurs in the linked text' in error for error in report['errors'])
+    assert any('does not occur in the table or linked text' in error for error in report['errors'])
+
+
 def test_cross_check_flags_a_claim_the_schema_cannot_support():
     schema, source = world()
     ledger = [{'column': 'Founded year', 'disposition': 'data_property',
