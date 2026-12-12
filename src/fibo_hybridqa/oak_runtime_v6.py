@@ -189,9 +189,10 @@ def _quantity_issue(rows, field):
                     str((issue.get('unit') or {}).get('unit','missing')))
 
 
-def dispatch(operator, arguments, schema, graph):
-    from .graph_policy_v6 import enrich
-    graph=enrich(schema,graph)
+def dispatch(operator, arguments, schema, graph, prepared=False, adapted=None):
+    if not prepared:
+        from .graph_policy_v6 import enrich
+        graph=enrich(schema,graph)
     if operator not in PUBLIC:
         raise ValueError('Unknown OAK operator: '+str(operator))
     args = deepcopy(arguments)
@@ -203,7 +204,7 @@ def dispatch(operator, arguments, schema, graph):
         for field in fields:
             kinds={f['unit']['unit'] for f in graph['data_facts'] if f['subject'] in selected and f['predicate']==field and (f.get('unit') or {}).get('kind')=='physical'}
             if len(kinds)>1:raise ValueError('Physical units differ for '+str(field)+'; conversion required')
-    adapted = graph_adapter(schema, graph)
+    if adapted is None:adapted = graph_adapter(schema, graph)
     classes = {c['id'] for c in schema['classes']}
     predicates = {p['id'] for p in schema['object_properties']}
     dprops = {p['id'] for p in schema['data_properties']} | {'name'}
@@ -307,9 +308,11 @@ class FunctionExecutionError(ValueError):
     partial_trace=[]
 
 
-def run_function(function, arguments, schema, graph, observed=None):
-    from .graph_policy_v6 import enrich
-    graph=enrich(schema,graph)
+def run_function(function, arguments, schema, graph, observed=None, prepared=False):
+    if not prepared:
+        from .graph_policy_v6 import enrich
+        graph=enrich(schema,graph)
+    prepared_adapter=graph_adapter(schema,graph) if prepared else None
     s = api()
     specs = {p['name']: p for p in function['parameters']}
     arguments=deepcopy(arguments)
@@ -483,7 +486,8 @@ def run_function(function, arguments, schema, graph, observed=None):
                 items = args['items']
                 value = [r['id'] for r in (items['entities'] if isinstance(items, dict) else items)]
             else:
-                value, support = dispatch(op, args, schema, graph)
+                value, support = dispatch(op, args, schema, graph,
+                    prepared=prepared, adapted=prepared_adapter)
                 if op=='project_properties' and isinstance(value,list):
                     fields=args.get('property_names',[])
                     for row in value:

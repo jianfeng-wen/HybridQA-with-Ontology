@@ -25,3 +25,15 @@ def test_output_adaptations_are_collected_in_semantic_audit():
     assert row['output_audit'][0]['code']=='entity_label_fallback'
     assert row['output_audit_counts']=={'entity_label_fallback':1}
     assert row['findings'][0]['code']=='ENTITY_LABEL_FALLBACK'
+
+
+def test_mixed_verified_and_unknown_filter_rows_keep_verified_candidates():
+    from fibo_hybridqa.operator_contracts import call
+    graph={'entities':[],'relations':[]}
+    result=call('filter_numeric',{'entities':[
+        {'id':'a','type':'Thing','properties':{'capacity':100},
+         '_support_ids':['a'],'_unverified_properties':['capacity']},
+        {'id':'b','type':'Thing','properties':{'capacity':100},
+         '_support_ids':['b']}],
+        'conditions':[{'field':'capacity','equals':100}]},graph)
+    assert [row['id'] for row in result['entities']]==['b']

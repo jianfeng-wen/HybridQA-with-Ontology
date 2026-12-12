@@ -147,7 +147,13 @@ def call(operator, arguments, graph):
     if 'entities' in args:args['entities']=rows(args['entities'],identity=True)
     if operator in ('project_properties','filter_numeric'):
         fields=args['property_names'] if operator=='project_properties' else [c['field'] for c in args['conditions']]
-        if any(set(fields)&set(r.get('_unverified_properties',[])) for r in args['entities']):
+        unverified=[r for r in args['entities']
+            if set(fields)&set(r.get('_unverified_properties',[]))]
+        if unverified and operator=='filter_numeric':
+            verified=[r for r in args['entities']
+                if not set(fields)&set(r.get('_unverified_properties',[]))]
+            if verified:args['entities']=verified
+        if unverified and (operator=='project_properties' or not args['entities']):
             from .output_policy_v6 import unit_unknown_policy
             policy=unit_unknown_policy()
             issues=[issue for r in args['entities'] for issue in r.get('_quantity_issues',[])

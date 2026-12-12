@@ -21,10 +21,10 @@ def _equivalent(left,right):
     return value(left)==value(right)
 
 
-def _candidate(function,record,schema,graph,library_ids):
+def candidate_for_record(function,record,schema,graph,library_ids,prepared=False):
     arguments=_arguments(record)
     if arguments is None:return None
-    try:baseline=run_function(function,arguments,schema,graph)
+    try:baseline=run_function(function,arguments,schema,graph,prepared=prepared)
     except (ValueError,KeyError,TypeError,IndexError,ArithmeticError):return None
     if not baseline['value']:return None
     candidates=[]
@@ -40,11 +40,11 @@ def _candidate(function,record,schema,graph,library_ids):
         helper_args={key:value for key,value in arguments.items() if key in helper_names}
         downstream_names={p['name'] for p in downstream['parameters']}-{'input_records'}
         try:
-            helper_result=run_function(helper,helper_args,schema,graph)
+            helper_result=run_function(helper,helper_args,schema,graph,prepared=prepared)
             if not helper_result['value']:continue
             downstream_args={'input_records':helper_result['value'],
                 **{key:value for key,value in arguments.items() if key in downstream_names}}
-            downstream_result=run_function(downstream,downstream_args,schema,graph)
+            downstream_result=run_function(downstream,downstream_args,schema,graph,prepared=prepared)
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError):continue
         if not _equivalent(baseline['value'],downstream_result['value']):continue
         helper_pattern=classify_grounding(helper);downstream_pattern=classify_grounding(downstream)
@@ -73,7 +73,7 @@ def decompose_admitted(library,records,schema,graph,material,client,question,cac
             and record.get('definition_sha256')==s.digest(function)]
         chosen=None
         for record in accepted:
-            candidate=_candidate(function,record,schema,graph,set(current))
+            candidate=candidate_for_record(function,record,schema,graph,set(current))
             if candidate and (chosen is None or
                     (candidate['simple_pattern_count'],candidate['step_reduction'])>
                     (chosen['simple_pattern_count'],chosen['step_reduction'])):

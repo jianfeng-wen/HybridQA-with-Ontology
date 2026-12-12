@@ -96,5 +96,5 @@ python scripts/run_p0_regression_gate_v1.py
 
 - 自动拆分只做一层 records 边界，不进行递归拆分；
 - 故障定位是程序化算子定位，不宣称等同人工调试秒数；
-- 跨题共享图谱和开发模式耗时对比尚未启动；
+- 跨题共享图谱与开发模式成本代理见 `docs/shared_domain_reuse_23_zh.md`；
 - Compose 主流程没有改动，仍不进入两阶段生成。
