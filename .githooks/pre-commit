@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+if [ -n "${FIBO_PYTHON:-}" ]; then
+  PYTHON="$FIBO_PYTHON"
+elif [ -x "/d/conda_envs/envs/fibo-hybridqa/python.exe" ]; then
+  PYTHON="/d/conda_envs/envs/fibo-hybridqa/python.exe"
+else
+  PYTHON="python"
+fi
+
+"$PYTHON" -m pytest tests -q
+"$PYTHON" scripts/run_p0_regression_gate_v1.py

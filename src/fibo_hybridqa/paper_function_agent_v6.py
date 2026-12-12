@@ -11,6 +11,7 @@ from .schema_function_agent_v5 import schema_view,function_spec
 from .operator_contracts import ContractError
 from .oak_runtime_v6 import run_function
 from .function_semantic_audit_v6 import empty_result_diagnostic
+from .function_failure_diagnosis_v6 import diagnose_failure
 
 
 class Action(s.Strict):
@@ -131,6 +132,7 @@ def exclusive_multi_value_policy(question,answer,observations):
 
 def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None):
     library={f['id']:f for f in functions or []};events=[];results={};attempts={}
+    successful_calls={}
     frozen_schema=s.digest(schema);frozen_functions=s.digest(functions or [])
     rejected_actions=0
     for turn in range(max_turns):
@@ -150,11 +152,16 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
                 fn=library[action.function_id]
                 args,binding=bind_arguments(client,question,fn,schema,graph,cache,action.arguments,results)
                 signature=s.digest([fn['id'],args]);attempts[signature]=attempts.get(signature,0)+1
+                if signature in successful_calls:
+                    raise ContractError('REUSE_EXISTING_RESULT',
+                        'This function and argument set already succeeded as '+
+                        successful_calls[signature]+'; bind that result instead of querying again')
                 if attempts[signature]>2:raise ContractError('NO_PROGRESS','Repeated identical function and arguments; choose another action')
                 result=run_function(fn,args,schema,graph)
                 prior={b['source_result_id'] for b in binding['result_bindings']}
                 result['fact_ids']=sorted(set(result['fact_ids'])|{fid for rid in prior for fid in results[rid]['fact_ids']})
                 rid='result'+str(turn+1);results[rid]=result
+                successful_calls[signature]=rid
                 event['observation']={'result_id':rid,**result,'parameter_extraction':binding}
                 rejected_actions=0
                 if result['value']==[]:
@@ -187,6 +194,8 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
             rejected_actions+=1
             event['observation']={'error':str(exc)[:1800],'error_type':getattr(exc,'code',type(exc).__name__),
                                   'function_trace':getattr(exc,'partial_trace',[])}
+            if fn is not None:
+                event['observation']['failure_diagnosis']=diagnose_failure(fn,exc)
             if binding is not None:
                 event['observation']['parameter_extraction']=binding
                 event['observation']['empty_result_diagnostic']=empty_result_diagnostic(

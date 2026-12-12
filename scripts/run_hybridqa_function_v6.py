@@ -20,6 +20,7 @@ from fibo_hybridqa.judge_v4 import (Diagnosis,Repair,validate_diagnosis,routes,a
 from fibo_hybridqa.judge_v4 import execution_index
 from fibo_hybridqa.paper_acceptance_v1 import acceptance_gate
 from fibo_hybridqa.function_catalog_policy_v6 import (check_proposal,exercise as execute_tests,select_catalog,compatible_catalog)
+from fibo_hybridqa.auto_decomposition_catalog_v6 import decompose_admitted
 from fibo_hybridqa.function_catalog_policy_v6 import accepted_execution_tests
 from fibo_hybridqa.ontology_evaluation_v6 import review as review_ontology, partition, stop_receipt, suggestion_application
 from experiment_data_hybridqa_v1 import ROOT,EXPERIMENT,PREPARED,load_inputs,score,read,sha,role_environment,model_roles,answer_contract
@@ -109,8 +110,12 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
     s.save(folder/'test_fixture_rebindings.json',fixture_rebindings)
     records=execute_tests(client,q['question'],schema,graph,library,tests,cache)
     available,catalog_report=select_catalog(previous,proposal,library,records,schema,material)
+    available,records,auto_decomposition=decompose_admitted(
+        available,records,schema,graph,material,client,q['question'],cache)
+    catalog_report['auto_decomposition']=auto_decomposition
     s.save(folder/'function_candidates.json',library)
     s.save(folder/'catalog_validation.json',catalog_report)
+    s.save(folder/'auto_decomposition.json',auto_decomposition)
     s.save(folder/'function_patch.json',proposal);s.save(folder/'functions.json',available)
     s.save(folder/'function_tests.json',{'tests':records,'available_function_ids':[f['id'] for f in available]})
     trace=run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=available)

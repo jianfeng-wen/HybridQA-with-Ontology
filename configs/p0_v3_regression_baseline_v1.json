@@ -1,0 +1,32 @@
+{
+  "version": "p0-v3-regression-baseline-v1",
+  "snapshot_id": "BS_91291da643489661d6af7af0e1774926",
+  "build": {
+    "selected": 18,
+    "critical_question_count": 0,
+    "path_probe_count": 10,
+    "passed_probe_count": 10,
+    "max_quarantine_a": 2,
+    "max_quarantine_b": 4
+  },
+  "agent": {
+    "controlled_questions": 11,
+    "baseline_em": 0.45454545454545453,
+    "decomposed_em": 0.45454545454545453,
+    "baseline_f1": 0.49090909090909096,
+    "decomposed_f1": 0.49090909090909096,
+    "function_equivalent": 11,
+    "agent_answer_equal": 11
+  },
+  "fault_injection": {
+    "effective_comparisons": 57,
+    "min_search_space_reduction": 0.44937343358395976,
+    "min_localization_step_reduction": 0.24239766081871347
+  },
+  "ambiguity_smoke": {
+    "question_sequence": 3,
+    "completed": 1,
+    "agent_answer_equal": 1,
+    "requires_both_abstained": true
+  }
+}
