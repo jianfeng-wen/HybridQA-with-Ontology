@@ -72,14 +72,56 @@ def test_need_checks_flag_required_need_without_instances():
     assert [gap['requirement_id'] for gap in gaps] == ['n1']
 
 
-def test_verdict_fails_on_provable_gap_and_warns_on_self_report():
+def test_ledger_column_checks_trust_the_declared_ids():
+    from fibo_hybridqa.extraction_coverage_v6 import ledger_column_checks
+    schema = {'classes': [{'id': 'Club', 'parents': []}], 'object_properties': [],
+              'data_properties': [{'id': 'clubFoundedYear', 'domain': 'Club',
+                                   'datatype': 'integer', 'label': 'founded year'}]}
+    source = {'table': {'header_rows': [0], 'cells': [
+        {'id': 'c0', 'row': 0, 'column': 0, 'raw_text': 'Club'},
+        {'id': 'c1', 'row': 0, 'column': 1, 'raw_text': 'Founded year'},
+        {'id': 'c2', 'row': 0, 'column': 2, 'raw_text': 'Mascot'},
+        {'id': 'c3', 'row': 1, 'column': 0, 'raw_text': 'Alpha FC'}]}}
+    graph = {'entities': [{'id': 'c_alpha', 'class_id': 'Club'}],
+             'object_facts': [], 'data_facts': []}
+    ledger = [
+        {'column': 'Founded year', 'disposition': 'data_property',
+         'element_ids': ['clubFoundedYear']},
+        {'column': 'Mascot', 'disposition': 'not_modeled', 'reason': 'row label only'}]
+    checks = {check.header: check for check in ledger_column_checks(ledger, schema, source, graph)}
+    assert checks['Founded year'].status == 'property_without_facts'
+    assert checks['Mascot'].status == 'not_modeled'
+    assert checks['Club'].status == 'no_property'  # column missing from the ledger
+
+
+def test_unrequested_dropped_edge_warns_instead_of_failing():
+    from fibo_hybridqa.extraction_coverage_v6 import audit
+    schema, source = world()
+    graph = {'entities': [{'id': 'c_alpha', 'class_id': 'Club'},
+                          {'id': 's_one', 'class_id': 'Stadium'}],
+             'object_facts': [], 'data_facts': [
+                 {'id': 'd1', 'subject': 'c_alpha', 'predicate': 'clubFoundedYear', 'value': '1900'}]}
+    record = audit(schema, source, graph)
+    assert record['verdict'] == 'warn'
+    # the same edge becomes blocking once a column or need asks for it
+    ledger = [{'column': 'Home ground', 'disposition': 'object_property',
+               'element_ids': ['homeGround']}]
+    record = audit(schema, source, graph, ledger=ledger)
+    assert record['verdict'] == 'fail'
+
+
+def test_verdict_fails_on_provable_column_gap():
     schema, source = world()
     graph = {'entities': [{'id': 'c_alpha', 'class_id': 'Club'},
                           {'id': 's_one', 'class_id': 'Stadium'}],
              'object_facts': [], 'data_facts': [], 'issues': []}
     record = audit(schema, source, graph)
     assert record['verdict'] == 'fail'
-    assert any('dropped' in reason or 'no fact' in reason for reason in record['reasons'])
+    assert any('no fact' in reason or 'no matching Schema property' in reason
+               for reason in record['reasons'])
+
+
+def test_self_reported_granularity_issue_warns():
     schema, source = world()
     graph = {'entities': [{'id': 'c_alpha', 'class_id': 'Club'}],
              'object_facts': [], 'data_facts': [

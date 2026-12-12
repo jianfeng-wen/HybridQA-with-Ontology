@@ -108,6 +108,51 @@ def column_checks(schema, source, graph):
     return checks
 
 
+def ledger_column_checks(ledger, schema, source, graph):
+    """Check the columns the patch declared, using its own element ids.
+
+    This is the check to run when a ledger exists: the patch stated what each column
+    should become, so the audit only asks whether those elements carry facts.
+    """
+    view = table_view(source)
+    headers = {str(header) for _column, header in
+               [(column, text) for column, text in sorted(view['headers'].items())]}
+    data_counts = Counter(fact['predicate'] for fact in graph.get('data_facts', []))
+    edge_counts = Counter(fact['predicate'] for fact in graph.get('object_facts', []))
+    kinds = {element['id']: kind for kind in ('classes', 'object_properties', 'data_properties')
+             for element in schema.get(kind, [])}
+    checks = []
+    declared = {str(entry.get('column', '')).strip(): entry for entry in ledger}
+    for header in sorted(headers - set(declared)):
+        if header:
+            checks.append(ColumnCheck(header=header, status='no_property',
+                                      detail='the ledger does not mention this column'))
+    for header, entry in declared.items():
+        if header not in headers:
+            continue
+        disposition = entry.get('disposition')
+        if disposition == 'not_modeled':
+            checks.append(ColumnCheck(header=header, status='not_modeled',
+                                      detail=str(entry.get('reason') or '')))
+            continue
+        ids = list(entry.get('element_ids') or [])
+        unknown = [element for element in ids if element not in kinds]
+        facts = sum(data_counts.get(element, 0) + edge_counts.get(element, 0) for element in ids)
+        if unknown:
+            status = 'unknown_element'
+            detail = 'ledger cites ids absent from the Schema: ' + ', '.join(unknown)
+        elif facts:
+            status, detail = 'covered', ''
+        else:
+            status = 'property_without_facts'
+            detail = 'the declared elements carry no fact in this graph'
+        checks.append(ColumnCheck(header=header, candidates=ids,
+                                  facts={element: data_counts.get(element, 0) +
+                                         edge_counts.get(element, 0) for element in ids},
+                                  status=status, detail=detail))
+    return checks
+
+
 def relation_checks(schema, graph):
     """Flag object properties whose two endpoint classes exist but that carry no edge."""
     entities = graph.get('entities', [])
@@ -168,17 +213,31 @@ def classify_issues(graph):
     return {'count': len(graph.get('issues', []) or []), 'by_kind': dict(by_kind), 'samples': samples}
 
 
-def verdict(columns, relations, needs, issues):
-    """Fail only on provable gaps; warn on the self-reported ones."""
-    reasons = []
+def verdict(columns, relations, needs, issues, anchored=None):
+    """Fail only on provable gaps; warn on the self-reported ones.
+
+    ``anchored`` is the set of element ids the patch itself declared for a column or
+    that a required need maps to. A relation with both endpoints but no edge only
+    fails when it is anchored there; otherwise nothing in the task asked for it, so
+    it is a warning instead of a repair trigger.
+    """
+    reasons, warnings = [], []
     for check in columns:
         if check.status == 'property_without_facts':
             reasons.append(f'column {check.header!r}: property exists but no fact')
         elif check.status == 'no_property':
             reasons.append(f'column {check.header!r}: no matching Schema property')
+        elif check.status == 'unknown_element':
+            reasons.append(f'column {check.header!r}: {check.detail}')
     dropped = [check.property_id for check in relations if check.status == 'dropped_edge']
-    if dropped:
-        reasons.append('object properties with both endpoints but no edge: ' + ', '.join(dropped[:6]))
+    anchored = set(anchored or ())
+    blocking = [prop for prop in dropped if prop in anchored]
+    if blocking:
+        reasons.append('declared relations with both endpoints but no edge: ' + ', '.join(blocking[:6]))
+    ignored = [prop for prop in dropped if prop not in anchored]
+    if ignored:
+        warnings.append('object properties with endpoints but no edge (not requested by any '
+                        'column or need): ' + ', '.join(ignored[:8]))
     if needs:
         reasons.append('required needs without instances: ' +
                        ', '.join(gap['requirement_id'] for gap in needs))
@@ -186,17 +245,28 @@ def verdict(columns, relations, needs, issues):
         return 'fail', reasons
     if issues['by_kind'].get('wrong_granularity') or issues['by_kind'].get('missing_predicate') \
             or issues['by_kind'].get('dropped_fact'):
-        return 'warn', [f"build issues report {issues['by_kind']}"]
-    return 'pass', []
+        return 'warn', [f"build issues report {issues['by_kind']}"] + warnings
+    return ('warn', warnings) if warnings else ('pass', [])
 
 
-def audit(schema, source, graph, decision=None):
+def audit(schema, source, graph, decision=None, ledger=None):
     """Full deterministic audit record for one question."""
-    columns = column_checks(schema, source, graph)
+    if ledger:
+        columns = ledger_column_checks(ledger, schema, source, graph)
+    else:
+        columns = column_checks(schema, source, graph)
     relations = relation_checks(schema, graph)
     needs = need_checks(decision, schema, graph) if decision else []
     issues = classify_issues(graph)
-    level, reasons = verdict(columns, relations, needs, issues)
+    anchored = {element for entry in (ledger or [])
+                for element in (entry.get('element_ids') or [])}
+    for gap in needs:
+        anchored.update(gap.get('schema_ids') or [])
+    if decision:
+        for check in decision.get('checks', []):
+            if check.get('status') == 'covered':
+                anchored.update(check.get('schema_ids') or [])
+    level, reasons = verdict(columns, relations, needs, issues, anchored)
     return {
         'verdict': level,
         'reasons': reasons,
@@ -213,3 +283,5 @@ def audit(schema, source, graph, decision=None):
                    'object_facts': len(graph.get('object_facts', [])),
                    'data_facts': len(graph.get('data_facts', []))},
     }
+
+

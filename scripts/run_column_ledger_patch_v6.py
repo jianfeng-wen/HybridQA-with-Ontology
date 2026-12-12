@@ -23,7 +23,15 @@ LEDGER_PROMPT = ROOT / 'prompts/schema_column_ledger_v6.md'
 
 def build_validator(base, material, sample, source, clauses):
     """Patch contract plus the ledger contract, both enforced before the patch is used."""
-    existing = {element['id'] for group in base.values() for element in group}
+    existing = {element['id']: element for group in base.values() for element in group}
+
+    def same_declaration(incoming, current):
+        """True when an upsert merely re-declares an existing element unchanged."""
+        for field_name in ('label', 'domain', 'range', 'datatype', 'kind'):
+            if field_name in incoming or field_name in current:
+                if incoming.get(field_name) != current.get(field_name):
+                    return False
+        return True
 
     def check(proposal):
         proposal = deepcopy(proposal)
@@ -36,10 +44,16 @@ def build_validator(base, material, sample, source, clauses):
         if proposal['remove_ids']:
             raise ValueError('No removals')
         for group in base:
+            kept = []
             for element in proposal[group + '_upsert']:
                 if element['id'] in existing:
-                    raise ValueError('Omit existing ID ' + element['id'])
+                    if same_declaration(element, existing[element['id']]):
+                        continue  # reuse the existing element; cite it in the ledger instead
+                    raise ValueError('Omit existing ID ' + element['id'] +
+                                     '; to reuse it unchanged, cite it in column_ledger.element_ids')
                 s.check_evidence(element['evidence'], s.source_material(source))
+                kept.append(element)
+            proposal[group + '_upsert'] = kept
         schema = d.policy.patch_schema(base, proposal, material, sample)
         validate_scopes(schema, events)
         report = validate_ledger(ledger, schema, source)

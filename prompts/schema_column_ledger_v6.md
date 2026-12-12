@@ -12,13 +12,15 @@ entries.
   - `object_property` — this column names another entity, so it must be a relation;
   - `not_modeled` — this column is deliberately not abstracted.
 - `element_ids`: the Schema ids you added or reused for this column.
-  - `identity` / `data_property`: cite the **data property** id (for `identity`, the
-    id must be part of a class `primary_key` path).
+  - `identity` / `data_property`: cite the **data property** id. Use `identity` only when
+    that id is already part of a declared class `primary_key`; you cannot add a key to an
+    existing class, so declare `data_property` when it is not a key yet.
   - `object_property`: cite the **object property** id — the edge itself, never the
     target class id. Create the property if it does not exist yet.
   - `not_modeled`: leave empty.
   Every id must exist in the patched Schema. Never cite an id you did not add or
-  cannot reuse.
+  cannot reuse. To reuse an existing element, cite it here and do **not** repeat it in a
+  *_upsert list.
 - `reason`: required for `not_modeled` (for example a merged header, a footnote, a
   decorative column, or no business meaning). One short sentence.
 - `cardinality`: `single` or `multi`. Declare `multi` when the cells of that column
@@ -47,8 +49,9 @@ Rules:
 - `object_property` is required when the column values are entities that the Schema
   models as classes (a club, a stadium, a city, a competition, a season). Storing such
   a column as a literal string loses every join that the question needs.
-- `identity` is required when the column is the row's own name or declared key, and the
-  corresponding property must appear in a class `primary_key` path.
+- `identity` is for a column that is the row's own name or key and whose property is
+  already in a class `primary_key` path. When the row's name is not a declared key yet,
+  declare it `data_property` and say so in `reason`.
 - Keep the ledger consistent with the patch: every cited id must be part of the patched
   Schema, and every new class/property you add only for a column must be cited by that
   column's entry.
