@@ -26,11 +26,6 @@
 
 `foundation_status.md`、`frozen_runtime_zh.md`、`frozen_sequential_15_zh.md`、`build_generalization_12_zh.md`、`build_hardening_v2_zh.md`、`construction_quality_zh.md`、`answer_review_zh.md`、`candidate_review_integration_v6_zh.md`、`candidate_evidence_probe_v6_zh.md`、`function_share_pilot_zh.md`、`requirements_and_reusable_functions_v2_zh.md`。
 
-## 四、历史阶段（v1–v5、TAT-QA、FIBO）
+## 四、早期实验与恢复
 
-这些文档记录当时的结论与本机绝对路径，**只作历史参考**：
-
-- TAT-QA / FIBO：`fibo_*.md`、`comparison_*.md`、`direct_amount_links_zh.md`、`fair_value_columns_zh.md`；
-- 早期流水线：`function_pipeline_v4_zh.md`、`auto_decomposition_18_zh.md`、`build_baseline_decomposition_e2e_zh.md`；
-- 早前组会材料：`group_meeting_report_zh.md`、`group_meeting_speech_zh.md`；
-- 全量历史实现记录：[implementation_history.md](implementation_history.md)。
+[历史实现记录](implementation_history.md) 保留了早期实验的背景。部分旧文档、入口脚本、提示词和专项测试已清理。如需查阅清理前的文件，可用 `git show 656ac7f:相对路径`。本机实验产物不在 Git 中。
