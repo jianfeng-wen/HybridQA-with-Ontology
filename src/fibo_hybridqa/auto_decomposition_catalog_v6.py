@@ -62,12 +62,14 @@ def candidate_for_record(function,record,schema,graph,library_ids,prepared=False
         row['step_reduction'],-row['max_decomposed_steps']))
 
 
-def decompose_admitted(library,records,schema,graph,material,client,question,cache):
+def decompose_admitted(library,records,schema,graph,material,client,question,cache,*,keep_original=False):
     current={fn['id']:deepcopy(fn) for fn in library}
     current_records=deepcopy(records);reports=[]
     for function_id in list(current):
         function=current[function_id]
         if len(function['steps'])<4:continue
+        if keep_original and any(fid.startswith(function_id + '_records_') for fid in current):
+            continue
         accepted=[record for record in current_records
             if record.get('function_id')==function_id and record.get('status')=='passed'
             and record.get('definition_sha256')==s.digest(function)]
@@ -107,13 +109,14 @@ def decompose_admitted(library,records,schema,graph,material,client,question,cac
             reports.append({'function_id':function_id,'status':'retained_pipeline',
                 'reason':'not_both_admitted','accepted_upsert_ids':sorted(accepted_ids)})
             continue
-        del current[function_id]
+        if not keep_original:
+            del current[function_id]
         current[chosen['helper']['id']]=chosen['helper']
         current[chosen['downstream']['id']]=chosen['downstream']
         current_records=[record for record in current_records
-            if record.get('function_id')!=function_id]
+            if keep_original or record.get('function_id')!=function_id]
         current_records.extend(new_records)
-        reports.append({'function_id':function_id,'status':'decomposed',
+        reports.append({'function_id':function_id,'status':'decomposed','retained_original':keep_original,
             'boundary':chosen['boundary'],'helper_id':chosen['helper']['id'],
             'downstream_id':chosen['downstream']['id'],
             'step_reduction':chosen['step_reduction'],

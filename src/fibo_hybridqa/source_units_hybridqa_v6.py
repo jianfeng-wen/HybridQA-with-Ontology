@@ -10,6 +10,7 @@ from .source_units_hybridqa_v5 import number,unit_inputs
 from .physical_units_v6 import (QuantityUnit,DataFact,InstanceGraph,physical_mentions,
                                validate_physical,quarantine_graph,FORMS)
 from .graph_identity_v6 import normalize_graph_ids,canonicalize_fact_ids
+from .domain_graph_v6 import column_candidates
 
 
 class SourceUnit(QuantityUnit):
@@ -180,7 +181,7 @@ def expand_graph(value,source,schema,context):
     return clean
 
 
-def build_graph(client,prompt,source,schema,cache):
+def build_graph(client,prompt,source,schema,cache,*,recheck=None):
     root=Path(__file__).resolve().parents[2]
     unit_prompt=(root/'prompts/function_pipeline_hybridqa_v6/units.md').read_text(encoding='utf-8')
     context,unit_key=s.invoke(client,unit_prompt,{'source':source,'numeric_cells':unit_inputs(source)},
@@ -188,8 +189,22 @@ def build_graph(client,prompt,source,schema,cache):
     cells={c['alias']:c for c in unit_inputs(source)}
     bindings={cells[a]['id']:b['unit_id'] for b in context['bindings'] for a in b['cell_aliases']}
     from .graph_bindings_v4 import binding_issues
-    graph,key=s.invoke(client,prompt,{'source':source,'schema':schema,'source_units':context['units'],
-        'source_cell_unit_bindings':bindings},CompactGraph,
+    payload={'source':source,'schema':schema,'source_units':context['units'],
+             'source_cell_unit_bindings':bindings}
+    candidates = column_candidates(schema, source)
+    if candidates:
+        payload['column_role_candidates'] = candidates
+        prompt += ('\nColumn hints use exact header labels only. Check domain, range, row and '
+                   'time scope before using a role. Keep adjacent columns with different meanings '
+                   'separate, even when their values have the same type. Hints are neither mandatory '
+                   'nor exhaustive. Continue extracting evidence from all linked passages.')
+    if recheck:
+        payload['source_recheck'] = recheck
+        prompt += ('\nReview the listed source addresses against the current Schema in addition to all '
+                   'other rows and passages. Diagnostics from a prior extraction are not evidence. '
+                   'A missing citation may be appropriate. Preserve supported facts and their scope. '
+                   'Never fill a cardinality gap by guessing. Report unresolved gaps as issues.')
+    graph,key=s.invoke(client,prompt,payload,CompactGraph,
         lambda v:expand_graph(v,source,schema,context),cache)
     graph['binding_issues']=binding_issues(schema,graph)
     graph['build_request_keys']=[key]

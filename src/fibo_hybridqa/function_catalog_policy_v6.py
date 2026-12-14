@@ -1,5 +1,6 @@
 """OaK execution-only function catalog validation. No reference answers or scores."""
 from copy import deepcopy
+from .domain_kernel_v6 import useful
 from . import sequential_schema_v4 as s
 from .function_calls_v6 import call_from_question
 from .oak_runtime_v6 import run_function
@@ -88,14 +89,19 @@ def select_catalog(previous,proposal,library,records,schema=None,material=None):
     pending=[];accepted=[]
     for fid in upserts:
         tests=[r for r in records if r['function_id']==fid]
-        if tests and all(t['status']=='passed' for t in tests):
+        # Negative cases are useful checks, but cannot establish that a tool
+        # can produce a source-backed result on any input.
+        positive = any(t.get('definition_sha256') == s.digest(proposed[fid])
+                       and t.get('result', {}).get('fact_ids')
+                       and useful(t['result']['value']) for t in tests)
+        if positive and all(t['status']=='passed' for t in tests):
             previous[fid]=proposed[fid];accepted.append(fid)
         else:pending.append(fid)
     # Library order is deterministic across checkpoints.
     catalog=sorted(previous.values(),key=lambda f:f['id'])
     rejected=[]
     if schema is not None:catalog,rejected=compatible_catalog(catalog,schema,material)
-    return catalog,{'acceptance_basis':'execution_only','validated_function_ids':[f['id'] for f in catalog],
+    return catalog,{'acceptance_basis':'supported_execution_v1','validated_function_ids':[f['id'] for f in catalog],
                     'accepted_upsert_ids':sorted(accepted),'pending_upsert_ids':sorted(pending),
                     'removed_ids':proposal['remove_ids'],'uses_gold':False,'uses_em_f1':False,
                     'requires_answer_ready':False,'incompatible_retained_functions':rejected}

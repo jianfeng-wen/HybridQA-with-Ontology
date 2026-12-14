@@ -493,6 +493,13 @@ def run(args):
     output = args.output
     output.mkdir(parents=True, exist_ok=True)
     data = manifest(output, split, args.indices, functions, base, holdout)
+    frozen_path = holdout / 'manifest.json'
+    frozen_manifest = read(frozen_path) if frozen_path.exists() else {}
+    for key in ('schema_sha256', 'functions_sha256'):
+        if key in frozen_manifest and frozen_manifest[key] != data['kernel'][key]:
+            raise ValueError('Frozen kernel digest mismatch: ' + key)
+    data['kernel']['release_status'] = frozen_manifest.get('release_status', 'unverified')
+    data['kernel']['freeze_blockers'] = frozen_manifest.get('freeze_blockers', [])
     data['transfer_cohort'] = str(args.prepared.resolve()) if args.prepared else None
     if args.prepared:
         data['selection_sha256'] = sha(args.prepared/'selection_manifest.json')

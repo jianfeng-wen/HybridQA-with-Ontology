@@ -69,6 +69,7 @@ def main():
              f"- 划分：{manifest['split']}，题号 {manifest['indices']}，结构化臂最多 {manifest['turns']} 轮，开启邻域规划。",
              f"- 冻结内核：schema `{manifest['kernel']['schema_sha256'][:16]}`，functions "
              f"`{manifest['kernel']['functions_sha256'][:16]}`，来源 `{manifest['kernel']['source']}`。",
+             f"- 内核状态 {manifest['kernel'].get('release_status', 'unverified')}，冻结阻塞项 {manifest['kernel'].get('freeze_blockers', [])}。",
              f"- 内核说明：{manifest['kernel']['note']}",
              f"- 代码摘要（runner 记录）：提示词 `{hashlib_prefix(manifest['prompts'])}`，"
              f"直接回答提示词 `{manifest['direct_prompt_sha256'][:16]}`，runner `{manifest['runner_sha256'][:16]}`。",

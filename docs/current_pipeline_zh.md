@@ -1,4 +1,6 @@
-# 当前流程：Oak执行验证目录，暂停使用Data Cube
+# 当前流程与历史版本
+
+当前 v6 采用 [领域内核联合更新](domain_kernel_v6_zh.md)。新增函数要求有证据的非空正例，旧调用随候选内核回放。下方旧版本说明仅供追溯。
 
 2026-12-07接口配置已切换OpenCode Go：主模型`deepseek-v4.1-flash`，Judge为`qwen3.8-flash`，不回退旧API。配置及单题检查见[OpenCode Go说明](D:/研究生/知识图谱/code/FiboHybridQA/docs/opencode_go_provider_zh.md)。
 

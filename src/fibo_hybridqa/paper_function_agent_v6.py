@@ -231,6 +231,26 @@ def temporary_program(action,schema):
     return fn
 
 
+def record_bindings(schema, functions, results):
+    """Type-match real observed record lists to downstream parameters, without selecting rows."""
+    offers = []
+    consumers = [(f['id'], p) for f in functions for p in f.get('parameters', [])
+                 if p['kind'] == 'entity_records' and p.get('class_id')]
+    if not consumers:
+        return offers
+    for rid, result in results.items():
+        rows = result['value']
+        if result.get('kind') != 'records' or not result.get('fact_ids') or not isinstance(rows, list) or not rows:
+            continue
+        if not all(isinstance(row, dict) and {'id', 'type', 'properties'} <= row.keys() for row in rows):
+            continue
+        classes = {r['type'] for r in rows}
+        for fid, parameter in consumers:
+            if all(s.subclass(cls, parameter['class_id'], schema) for cls in classes):
+                offers.append({'function_id': fid, 'arguments': {parameter['name']: {'$result': rid}}})
+    return offers
+
+
 def binding_hints(arguments, results):
     """Suggest a pointer only for unambiguous, supported scalar observations."""
     suggestions = {}
@@ -281,6 +301,9 @@ Use local_neighborhood for planning only, never as answer evidence. Rows are [di
             'function_library_sha256':frozen_functions,'functions':[function_spec(f) for f in library.values()],
             'results':results,'recent_steps':events[-5:],'remaining_turns':max_turns-turn}
         if mode!='frozen':payload.update(mode=mode,operators=catalog())
+        offers = record_bindings(schema, library.values(), results)
+        if offers:
+            payload['type_compatible_bindings_for_planning_only'] = offers[:24]
         if hints and hints.current:
             payload['local_neighborhood']=dict(hints.current,failed_traversals=hints.failed[-8:])
         try:response,key=s.invoke(client,prompt,payload,model,lambda v:v,Path(cache)/'agent')

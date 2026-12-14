@@ -21,7 +21,8 @@ def _replace_boundary(value,boundary,parameter):
 def _entity_class(step_id,steps,schema):
     step=steps[step_id];op=step['operator'];args=step.get('arguments',{})
     if op=='lookup_entities':
-        return (args.get('entity_types') or [None])[0]
+        classes = args.get('entity_types') or []
+        return classes[0] if len(classes) == 1 else None
     if op in ('filter_numeric','filter_categorical','filter_set_overlap','filter_relation_connected'):
         ref=args.get('entities',args.get('items'))
         return _entity_class(ref['$step'],steps,schema) if isinstance(ref,dict) and '$step' in ref else None
@@ -29,7 +30,12 @@ def _entity_class(step_id,steps,schema):
         ref=args.get('items')
         return _entity_class(ref['$step'],steps,schema) if isinstance(ref,dict) and '$step' in ref else None
     if op=='traverse_relations':
-        relation=(args.get('relation_types') or [None])[0]
+        relations = args.get('relation_types') or []
+        if len(relations) != 1 or args.get('direction') not in ('incoming', 'outgoing'):
+            return None
+        if args.get('include_starting_entities') or args.get('max_depth', 1) != 1:
+            return None
+        relation = relations[0]
         prop=next((p for p in schema['object_properties'] if p['id']==relation),None)
         if not prop:return None
         return prop['range'] if args.get('direction')=='outgoing' else prop['domain']
@@ -42,6 +48,13 @@ def split_pipeline(function,boundary_step_id,helper_id,downstream_id,schema):
     if boundary_step_id not in steps:raise ValueError('Unknown boundary step')
     index=order.index(boundary_step_id)
     prefix_ids=set(order[:index+1]);suffix=deepcopy(function['steps'][index+1:])
+    if any(p['name'] == 'input_records' for p in function['parameters']):
+        raise ValueError('Reserved boundary parameter already exists')
+    leaking = _refs(suffix, '$step') & (prefix_ids - {boundary_step_id})
+    if leaking:
+        raise ValueError('Suffix needs an additional prefix output')
+    if function.get('output_step') != order[-1]:
+        raise ValueError('Do not change the selected program output')
     if not suffix:raise ValueError('Boundary must precede downstream steps')
     helper_params=[]
     used_prefix=set().union(*(_refs(step.get('arguments',{}),'$param') for step in function['steps'][:index+1]),set())

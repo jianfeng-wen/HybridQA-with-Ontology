@@ -187,8 +187,8 @@ def test_recording_a_suggestion_is_not_recording_an_applied_patch():
 def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkeypatch, tmp_path, mode):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
     import run_hybridqa_function_v6 as driver
-    schema, _ = fixture()
-    graph = {'entities': [], 'object_facts': [], 'data_facts': [], 'issues': []}
+    schema, graph = fixture()
+    graph['graph_quality'] = {'passed': True, 'issues': []}
     questions = [{'id': str(n), 'context_id': str(n), 'question': 'Question '+str(n)} for n in (1, 2)]
     monkeypatch.setattr(driver, 'load_inputs', lambda: ({str(n): {'context_id': str(n)} for n in (1, 2)}, questions,
                                                         {'1': {}, '2': {}}, None))

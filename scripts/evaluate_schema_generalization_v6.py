@@ -35,7 +35,9 @@ def run(training,output,split,indices):
         raise ValueError('Frozen evaluation must use a separate sibling output directory')
     sources,questions,gold,metric,used=select_holdout(training,split,indices)
     schema=read(training/'schema_final.json');functions=read(training/'functions_final.json')
-    manifest={'policy':'frozen_new_question_new_corpus_source_only_v1','split':split,'indices':indices,
+    status = read(training/'summary.json')
+    manifest={**driver.release_metadata(training, status, schema, functions),
+        'policy':'frozen_new_question_new_corpus_source_only_v1','split':split,'indices':indices,
         'training_indices':used,'schema_sha256':s.digest(schema),'functions_sha256':s.digest(functions),
         'training_manifest_sha256':sha(training/'manifest.json'),'training_output':str(training.resolve()),
         'implementation':driver.inference_protocol(),'runner_sha256':sha(Path(__file__)),'judge_enabled':False,'repair_enabled':False,

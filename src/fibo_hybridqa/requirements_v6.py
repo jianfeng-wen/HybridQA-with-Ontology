@@ -29,7 +29,7 @@ def validate_with_evidence_feedback(value,question,material,normalizations=None)
 
 
 def analyze(client,prompt,task,question,source,cache):
-    from .hybridqa_data import sampled_source
+    from .domain_kernel_v6 import domain_sample as sampled_source
     normalizations=[]
     result=s.invoke(client,prompt,{'task_description':task,
         'round_sample':{'question':question,'sampled_source':sampled_source(source)}},Requirements,

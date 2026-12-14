@@ -2,8 +2,8 @@ Analyze the CURRENT question and sampled table/text into Requirements JSON match
 
 ## Task and source roles
 - Identify exactly what the question requests: occupation, playing position, name, place, date, count, etc. Do not silently replace an ambiguous target with an easier related attribute. Record uncertainty in limitations.
-- Derive business needs from column/header meanings and substantive original text. Page titles, URLs, wiki_id, linked_cells, row labels and THREE example rows only help interpretation and alignment; their presence does not justify document/link classes or instance-specific Schema elements.
-- Samples do not enumerate the full table. Do not infer that a business fact is absent from the full context merely because a sample omits it.
+- Derive business needs from column/header meanings and substantive original text. Page titles, URLs, wiki_id, linked_cells, row labels and the supplied data rows only help interpretation and alignment; their presence does not justify document/link classes or instance-specific Schema elements.
+- Use sampling.policy and column_profiles to distinguish full tables from samples. Counts are observations, never universal cardinality constraints. Do not infer that a business fact is absent from the full context merely because a sample omits it.
 - Linked text supplies business facts, not just a document to link to. Express needed business entities, attributes and relation paths; keep source provenance in evidence, outside the business ontology.
 
 ## Output

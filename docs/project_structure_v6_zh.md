@@ -4,6 +4,10 @@
 
 > 历史说明见 [implementation_history.md](implementation_history.md)；维护规则见 [repository_maintenance_zh.md](repository_maintenance_zh.md)。本页只描述当前 v6 的结构。
 
+## 领域内核
+
+[足球领域诊断与更新规则](domain_kernel_v6_zh.md) 说明 v6 的新流程。包内 `domain_kernel_v6.py` 管理抽样、签名保护和 S/F 联合更新，`domain_graph_v6.py` 检查列角色、引用、表文连接和 SHACL 约束，`domain_probes_v6.py` 从图内取值测试函数。离线入口为 `scripts/audit_domain_kernel_v6.py`。
+
 ## 一、目录职责
 
 | 目录 | 职责 | 是否入库 |

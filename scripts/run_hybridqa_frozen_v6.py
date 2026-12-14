@@ -18,6 +18,7 @@ def answer_one(n,q,source,schema,functions,ps,output):
     try:
         try:
             graph,key,units=driver.build_graph(client,ps['build'],source,schema,cache)
+            driver.inspect_frozen_graph(folder, source, schema, graph)
             s.save(folder/'source_units.json',units)
             trace=driver.run_agent(client,ps['agent'],q['question'],schema,graph,cache,functions=functions)
         except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:
@@ -46,11 +47,12 @@ def run(stage,experiment,workers):
         if previous['schema_sha256']!=sd or previous['functions_sha256']!=fd:raise ValueError('S/F changed since replay')
     split='train' if stage=='replay' else 'test';output=experiment/('train_replay' if split=='train' else 'test')
     sources,questions,gold,metric=load_inputs(split)
-    manifest={'schema_sha256':sd,'functions_sha256':fd,'test_time_updates':False,'split':split,
+    manifest={**driver.release_metadata(train, summary, schema, functions),
+        'schema_sha256':sd,'functions_sha256':fd,'test_time_updates':False,'split':split,
         'scope':'final-schema train35 rebuild replay' if split=='train' else 'previously evaluated HybridQA dev15, same-split comparison',
         'model_roles':model_roles(),'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),
         'parallel_workers':workers,'worker_policy':'separate client/cache/deepcopied S/F/source, no gold',
-        'data_cube_enabled':False,'function_admission':'execution_only',**protocol}
+        'data_cube_enabled':False,'function_admission':read(train/'manifest.json').get('function_admission', 'unknown'),**protocol}
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:raise ValueError('Frozen protocol differs')
     s.save(output/'manifest.json',manifest);s.save(output/'schema_frozen.json',schema);s.save(output/'functions_frozen.json',functions)
     results=[];todo=[]
