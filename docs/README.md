@@ -4,6 +4,8 @@
 
 ## 一、当前有效（v6）
 
+**先看 [研究审查与历史勘误](research_review_v6_zh.md)**。旧组会材料第六节的训练退化计数及函数删除归因已撤回。
+
 | 文档 | 内容 |
 |---|---|
 | [project_structure_v6_zh.md](project_structure_v6_zh.md) | 项目结构：目录职责、四条链路、模块表、产物约定 |
@@ -20,7 +22,7 @@
 | [week_first_experiment_seven_arms_2026-12-12_zh.md](week_first_experiment_seven_arms_2026-12-12_zh.md) | 第 1 次：七臂横向对比（direct 9/15，最好结构化 4/15） |
 | [week_second_experiment_overlay_ledger_2026-12-12_zh.md](week_second_experiment_overlay_ledger_2026-12-12_zh.md) | 第 2 次：列清单门控的端到端流程（13/15 作答，F1 36.78%） |
 | [week_third_experiment_ledger_arms_2026-12-12_zh.md](week_third_experiment_ledger_arms_2026-12-12_zh.md) | 第 3 次：七臂全部走新检查（共同 12 题上与第 1 次一致） |
-| [group_meeting_three_experiments_2026-12-12_zh.md](group_meeting_three_experiments_2026-12-12_zh.md) | 组会汇报：三组实验 + 训练期发现（可直接照着讲） |
+| [group_meeting_three_experiments_2026-12-12_zh.md](group_meeting_three_experiments_2026-12-12_zh.md) | 历史组会汇报。第六节已勘误，勿引用其归因 |
 
 ## 三、v6 建设过程记录（按时间）
 

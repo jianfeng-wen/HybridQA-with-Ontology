@@ -1,7 +1,9 @@
 project: fibo-hybridqa
 seed: 42
 paths:
-  tatqa: 'D:/研究生/知识图谱/数据集/TAT-QA/dataset_raw'
+  hybridqa: 'D:/研究生/知识图谱/数据集/HybridQA'
+  tatqa_root: 'D:/研究生/知识图谱/数据集/TAT-QA'
+  tatqa: 'D:/研究生/知识图谱/数据集/TAT-QA/dataset_raw'  # legacy config readers
   fibo: 'D:/研究生/知识图谱/数据集/FIBO'
   fibo_entry: AboutFIBOProd-TBoxOnly.rdf
   output: outputs

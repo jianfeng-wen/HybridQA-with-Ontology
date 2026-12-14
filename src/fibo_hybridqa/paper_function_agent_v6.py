@@ -231,7 +231,29 @@ def temporary_program(action,schema):
     return fn
 
 
-def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None,*,mode='frozen',neighborhood=False):
+def binding_hints(arguments, results):
+    """Suggest a pointer only for unambiguous, supported scalar observations."""
+    suggestions = {}
+    for name, literal in arguments.items():
+        if not isinstance(literal, str) or not literal.strip():
+            continue
+        matches = []
+        for rid, result in results.items():
+            if not result.get('fact_ids'):
+                continue
+            value = result['value']
+            if value == literal:
+                matches.append({'$result': rid, 'path': []})
+            elif isinstance(value, list):
+                matches.extend({'$result': rid, 'path': [i]}
+                               for i, item in enumerate(value) if item == literal)
+        if len(matches) == 1:
+            suggestions[name] = matches[0]
+    return suggestions
+
+
+def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=None,*,mode='frozen',
+              neighborhood=False,suggest_bindings=False):
     if mode not in ('frozen','operators','hybrid'):raise ValueError('Unknown inference mode')
     if mode=='operators':functions=[]
     model=Action
@@ -319,6 +341,10 @@ Use local_neighborhood for planning only, never as answer evidence. Rows are [di
             rejected_actions+=1
             event['observation']={'error':str(exc)[:1800],'error_type':getattr(exc,'code',type(exc).__name__),
                                   'function_trace':getattr(exc,'partial_trace',[])}
+            if suggest_bindings and getattr(exc, 'code', None) == 'ARGUMENT_SOURCE':
+                suggestions = binding_hints(action.arguments, results)
+                if suggestions:
+                    event['observation']['suggested_result_bindings'] = suggestions
             if fn is not None:
                 event['observation']['failure_diagnosis']=diagnose_failure(fn,exc)
             if binding is not None:

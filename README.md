@@ -4,6 +4,10 @@
 
 当前主流程是 **HybridQA v6**；安装后可用 `python -m fibo_hybridqa` 查看脚本入口。旧版子命令已移除。已清理的历史入口和文档可从 [Git 历史](docs/README.md#四早期实验与恢复) 查阅。Oak 算子独立复现的实际依赖已复制到本项目，不需要下载、安装或保留旁边的 Oak 项目。
 
+## 研究审查与实验勘误
+
+[研究审查、证据核验与配对实验](docs/research_review_v6_zh.md) 记录了 2026-12-14 的复核。旧组会第六节混用了两个内核。与保存图重放匹配的 35 轮中，只有 Q5 从答对变为弃答，未发现当轮函数被最终库删除。新实验必须使用新输出目录。
+
 ## 当前流程
 
 需求分析 R → Schema 起草 S → OWL/HermiT 校验 → 按 S 构建当前上下文图 G → 组合并测试函数 F → Agent(S,G,F) → 评分 → Judge 诊断 → S/F 联合修复。训练结束冻结 S/F；测试每题只对自己的上下文构图。
@@ -47,11 +51,11 @@ python -m pytest tests/test_bundled_operators.py tests/test_named_axioms_v6.py -
 
 ## 数据与运行
 
-原始 HybridQA、WikiTables-WithLinks、TAT-QA、FIBO 不包含在仓库中，保持只读。当前研究脚本保留本机数据路径和历史输出位置；换机器需按下列文件调整，尚不是单一通用配置驱动的完整发行包：
+原始 HybridQA（含 WikiTables-WithLinks）和 TAT-QA 保持只读。通过 `configs/default.yaml` 的 `paths.hybridqa` 和 `paths.tatqa_root` 配置根目录，也可用环境变量 `HYBRIDQA_ROOT` 和 `TATQA_ROOT` 覆盖。本地历史清单保留绝对路径。
 
-- HybridQA 准备：`scripts/prepare_hybridqa_football_v1.py` 的 `RAW`；原始数据放在其指定目录。
+- HybridQA 准备：`scripts/prepare_hybridqa_football_v1.py` 读取 HybridQA 根目录。
 - 足球样本采用35训练/15测试，准备结果位于 `outputs/hybridqa_football_35_15_v1/prepared/`；不截断原始表格，仅按表格规模筛选。`scripts/experiment_data_hybridqa_v1.py` 读取这个划分和官方评分文件。
-- TAT-QA/FIBO 默认路径：`configs/default.yaml`；早期实验脚本也可能含各自的历史路径。
+- TAT-QA 数据使用根目录下的 `dataset_raw/`。FIBO 仅供历史工具使用。
 
 在数据已准备好、API 配置完成后，可以在新目录做训练：
 

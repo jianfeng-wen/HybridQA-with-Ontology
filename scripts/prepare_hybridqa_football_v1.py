@@ -2,12 +2,13 @@
 from collections import Counter,defaultdict
 import json
 from pathlib import Path
+from fibo_hybridqa.dataset_paths import HYBRIDQA_ROOT
 import random
 import re
 from fibo_hybridqa.hybridqa_data import adapt_source,adapt_question,page_key,digest,sha,sampled_source
 
 ROOT=Path(__file__).resolve().parents[1]
-RAW=Path('D:/研究生/知识图谱/数据集/HybridQA')
+RAW=HYBRIDQA_ROOT
 WIKI=RAW/'WikiTables-WithLinks'
 OUT=ROOT/'outputs/hybridqa_football_35_15_v1/prepared'
 SEED=20261204

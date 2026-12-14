@@ -1,19 +1,26 @@
 """Fixed football35/15 data, official HybridQA metrics and separate model roles."""
 import json
 from pathlib import Path
+from fibo_hybridqa.dataset_paths import HYBRIDQA_ROOT
 from dotenv import dotenv_values
 from fibo_hybridqa.hybridqa_data import sha,score,official_metric_functions
 
 ROOT=Path(__file__).resolve().parents[1]
 EXPERIMENT=ROOT/'outputs/hybridqa_football_35_15_v1'
 PREPARED=EXPERIMENT/'prepared'
-METRIC=Path('D:/研究生/知识图谱/数据集/HybridQA/HybridQA/evaluate_script.py')
+METRIC=HYBRIDQA_ROOT / 'HybridQA/evaluate_script.py'
 
 def read(path):return json.loads(Path(path).read_text(encoding='utf-8'))
 def lines(path):return [json.loads(line) for line in Path(path).read_text(encoding='utf-8').splitlines() if line.strip()]
 
-def load_inputs(split='train'):
-    manifest=read(PREPARED/'selection_manifest.json');spec=manifest['splits'][split];folder=PREPARED/split
+def load_inputs(split='train', *, prepared=None):
+    root = Path(prepared) if prepared else PREPARED
+    manifest = read(root/'selection_manifest.json')
+    if prepared and (split != 'test' or manifest.get('version') != 'disjoint-dev-v6-2' or
+                     manifest.get('excluded_manifest_sha256') != sha(PREPARED/'selection_manifest.json')):
+        raise ValueError('Transfer cohort must exclude the active training and development data')
+    spec = manifest['splits'][split]
+    folder = root/split
     for name,expected in spec['file_hashes'].items():
         if sha(folder/name)!=expected:raise ValueError('Prepared data changed: '+name)
     if sha(METRIC)!=manifest['raw_inputs_sha256'][str(METRIC.resolve())]:raise ValueError('Official metric changed')

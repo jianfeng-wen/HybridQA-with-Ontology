@@ -6,6 +6,7 @@ import hashlib
 import importlib
 import json
 from pathlib import Path
+from fibo_hybridqa.dataset_paths import TATQA_ROOT
 import sys
 
 from dotenv import dotenv_values
@@ -22,7 +23,7 @@ from fibo_hybridqa.source_units import build_graph
 ROOT = Path(__file__).resolve().parents[1]
 PROMPTS = ROOT/'prompts/sequential_schema_v2'
 PREPARED = ROOT/'outputs/six_arm_35_15/prepared/train'
-RAW = Path('D:/研究生/知识图谱/数据集/TAT-QA/dataset_raw/tatqa_dataset_train.json')
+RAW = TATQA_ROOT / 'dataset_raw/tatqa_dataset_train.json'
 
 
 def read(path):
