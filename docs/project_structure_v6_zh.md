@@ -1,0 +1,124 @@
+# 项目结构（v6 当前版本）
+
+面向接手的人：说明现在哪些目录/模块/脚本是"当前有效"的，它们怎么串起来，产物放在哪，哪些是历史演进留下的。
+
+> 历史说明见 [implementation_history.md](implementation_history.md)；维护规则见 [repository_maintenance_zh.md](repository_maintenance_zh.md)。本页只描述当前 v6 的结构。
+
+## 一、目录职责
+
+| 目录 | 职责 | 是否入库 |
+|---|---|---|
+| `src/fibo_hybridqa/` | 核心库：Schema 补丁、构图、Agent、审计、评测 | 是 |
+| `src/fibo_hybridqa/_vendor/oak/` | 项目内置的算子实现（不依赖外部 Oak 仓库） | 是 |
+| `scripts/` | 入口脚本：数据准备、训练、冻结、测试、审计、报告 | 是 |
+| `prompts/` | 提示词，按流程分组（当前组为 `function_pipeline_hybridqa_v6/`） | 是 |
+| `tests/` | 单元测试 + 依赖本地数据的集成测试 | 是 |
+| `docs/` | 说明、实验记录、汇报材料（索引见 [README.md](README.md)） | 是 |
+| `configs/` | 配置；数据路径需按机器修改 | 是 |
+| `data/` | 原始数据（只读，不入库） | 否 |
+| `outputs/` | 训练/测试产物与缓存（本地保留） | 否 |
+| `work/` | 临时脚本与本地笔记（本地保留） | 否 |
+
+## 二、四条链路
+
+### 1. 数据准备（一次性）
+
+```
+原始 HybridQA + WikiTables-WithLinks
+  → scripts/prepare_hybridqa_football_v1.py
+  → outputs/hybridqa_football_35_15_v1/prepared/
+       ├─ selection_manifest.json   固定划分、配额、页级不交叉、原始文件哈希
+       ├─ train/{sources,questions,gold}.jsonl
+       └─ test/{sources,questions,gold}.jsonl
+```
+
+读取入口：`scripts/experiment_data_hybridqa_v1.py`（`load_inputs`、`role_environment`、`model_roles`）。
+
+### 2. 训练（35 题，逐题累积）
+
+```
+对每道训练题：
+  需求分析 → Schema 补丁 → OWL 校验 → 构图 → 组合函数 → 试运行 → Judge 诊断 → 修复
+  采纳后的 Schema/函数库传给下一题
+```
+
+| 环节 | 模块/脚本 |
+|---|---|
+| 训练主循环 | `src/fibo_hybridqa/run_hybridqa_function_v6.py`（`train`） |
+| 补丁与校验 | `sequential_schema_v4.py`（`patch_schema`）、`schema_policy_v6.py` |
+| 构图 | `paper_function_agent_v6.py` 中的构图流程、`source_units_hybridqa_v6.py` |
+| Judge/修复 | `ontology_evaluation_v6.py`、`function_failure_diagnosis_v6.py` |
+| 入口 | `scripts/run_schema_generalization_v6.py`（训练 + 冻结评测一步完成） |
+
+### 3. 冻结
+
+```
+train/schema_final.json + functions_final.json
+  → holdout/schema_frozen.json + functions_frozen.json + manifest.json（含摘要与协议哈希）
+```
+
+入口：`scripts/freeze_hybridqa_v6.py`；独立评测：`scripts/run_hybridqa_frozen_v6.py`。
+
+### 4. 测试（每题独立）
+
+```
+补 Schema（可选）→ 构图 → 审计（可选）→ Agent 作答 → 评分
+```
+
+| 入口 | 用途 |
+|---|---|
+| `scripts/run_event_overlay_v6.py` | 官方逐题扩展流程（无列清单） |
+| `scripts/run_overlay_ledger_v6.py` | 同一流程 + 列清单/字面值清单 + 构图后审计 + 一次回补 |
+| `scripts/run_test_arms_v6.py` | 七臂矩阵；`--ledger` 让扩展臂走清单流程，`--holdout` 指向另一个冻结内核 |
+| `scripts/report_test_arms_v6.py` | 由产物生成中文报告 `report_zh.md` |
+
+## 三、当前核心模块（src/fibo_hybridqa）
+
+| 分组 | 模块 |
+|---|---|
+| 需求与补丁 | `requirements_v6`、`schema_policy_v6`、`schema_coverage_gate_v6`、`column_ledger_v6`、`column_ledger_patch_v6`、`schema_invariants_v6` |
+| 构图 | `source_units_hybridqa_v6`、`graph_policy_v6`、`graph_identity_v6`、`graph_quality_v6`、`event_scope_v6`、`relation_scope_v6` |
+| Agent 与工具 | `paper_function_agent_v6`、`oak_runtime_v6`、`function_calls_v6`、`program_contract_v6`、`neighborhood_v6` |
+| 审计与诊断 | `extraction_coverage_v6`、`source_fact_audit_v6`、`ontology_evaluation_v6`、`function_failure_diagnosis_v6` |
+| 评测与报告 | `metric_scope_v6`、`coverage_policy_v6`、`output_policy_v6`、`review_packet_v6` |
+| 通用基础 | `sequential_schema_v4`（模型调用、摘要、缓存、补丁基础设施） |
+
+## 四、产物目录约定
+
+```
+outputs/<实验名>/
+├─ manifest.json          划分、题号、内核摘要、提示词/runner 摘要、协议说明
+├─ summary.json           逐题结果 + 汇总（EM/F1/弃答/成本）
+├─ costs.json             分阶段调用与 token 统计
+├─ plan.json              运行计划（部分脚本）
+├─ report_zh.md           中文报告（report_test_arms_v6 生成）
+├─ train/                 训练产物（questions/NNN/ 下含 schema/functions/graph/diagnosis）
+├─ holdout/               冻结内核与冻结评测结果
+├─ inputs/<条件>/NNN/     构图输入（schema.json、graph.json、build.json、ledger.json、coverage.json）
+└─ answers/<臂>/NNN/      作答轨迹（trace.json、result.json）
+```
+
+约定：
+
+- **一次实验一个目录**，不覆盖历史；
+- 目录名带日期与序号，例如 `arms7_ledger15_20261212_v2`；
+- 失败也留痕：`build_error_<题号>.json`、`error.json`、`attempts.json`。
+
+## 五、协议与可复现
+
+| 记录 | 位置 |
+|---|---|
+| 划分与原始哈希 | `prepared/selection_manifest.json` |
+| 内核摘要 | `holdout/manifest.json`（`schema_sha256`、`functions_sha256`） |
+| 提示词与 runner 摘要 | 各实验 `manifest.json`（`prompt_sha256`、`runner_sha256`、`protocol`） |
+| 结构说明与字段 | `docs/build_contract_v6_zh.md`、`docs/current_pipeline_zh.md`、`docs/named_axioms_v6_zh.md` |
+
+## 六、历史代码怎么区分
+
+- 模块/脚本名带 `_v1`…`_v5` 的是历史版本，保留用于复现旧结论，**不要**与新实验混用；
+- 测试期新增的清单相关模块只有 `column_ledger_v6`、`column_ledger_patch_v6`、`schema_invariants_v6`、`extraction_coverage_v6` 这几个，其余 v6 模块在训练和测试中都在用；
+- 早期 TAT-QA / FIBO 相关脚本与文档保留但不在 v6 主链路内。
+
+## 七、本地-only 内容
+
+`outputs/`、`work/`、`data/`、`.env*`、`CURRENT_HANDOFF.md` 均不入库；接手时先按 [README](../README.md) 配置环境与密钥，再看 `docs/` 下的实验记录。

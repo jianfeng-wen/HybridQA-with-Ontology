@@ -14,14 +14,14 @@
 
 | 目录 | 内容 |
 |---|---|
-| `src/fibo_hybridqa/` | Schema、构图、执行器、模型客户端和检索模块 |
+| `src/fibo_hybridqa/` | Schema、构图、执行器、模型客户端和检索模块；测试期的清单与审计模块见结构说明 |
 | `src/fibo_hybridqa/_vendor/oak/` | 项目内算子、参数抽取及辅助实现，含来源哈希 |
 | `prompts/function_pipeline_hybridqa_v6/` | 当前八个主要提示词 |
 | `scripts/` | 数据准备、训练、冻结评测、审核和报告入口；版本号保留实验演进 |
 | `tests/` | 无模型单元测试，以及依赖本地数据/历史产物的集成测试 |
-| `docs/` | 实现说明、字段解释和历史汇报 |
+| `docs/` | 实现说明、实验记录与汇报；索引见 [docs/README.md](docs/README.md)，结构见 [project_structure_v6_zh.md](docs/project_structure_v6_zh.md) |
 | `configs/` | 配置；默认数据路径需要按机器修改 |
-| `data/`, `outputs/` | 本地数据、产物和缓存，默认不上传 |
+| `data/`, `outputs/`, `work/` | 本地数据、产物、缓存和临时脚本，默认不上传 |
 
 ## 环境与密钥
 
