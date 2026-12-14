@@ -6,6 +6,7 @@ from rdflib import Graph, Literal, RDF, URIRef
 from rdflib.namespace import SH
 
 from .bridge_audit_v6 import bridge_audit
+from .football_paths_v6 import row_paths
 
 
 def column_candidates(schema, source):
@@ -172,6 +173,13 @@ def coverage_record(schema, source, graph, coverage, requirements=None):
     # Build feedback is derived only from S, G and the original corpus.
     # Do not pass requirement IDs, Judge text, question, or training answers.
     recheck = {}
+    paths = row_paths(schema, source, graph)
+    gaps_by_row = [r['sources'] for r in paths if r['status'] == 'review']
+    if gaps_by_row:
+        recheck['row_path_cells'] = gaps_by_row[:12]
+    unresolved = graph.get('football_review', {}).get('unresolved', [])
+    if unresolved:
+        recheck['check_role_sources'] = [item.get('passages') or [item['cell']] for item in unresolved[:12]]
     candidates = column_candidates(schema, source)
     conflicts = role_conflicts(source, graph, candidates)
     if conflicts:
@@ -191,13 +199,15 @@ def coverage_record(schema, source, graph, coverage, requirements=None):
             'constraint': violation['constraint'], 'component': violation['component'],
             'sources': [ref['source_id'] for ref in e.get('evidence', [])[:3]]})
     witnesses = evidence_witnesses(requirements, coverage, graph)
-    focus = {'needs_review': [w['requirement_id'] for w in witnesses if w['status']!='matched'][:16],
+    focus = {'row_path_status':dict(Counter(r['status'] for r in paths)),
+             'rows_to_review':[r for r in paths if r['status']=='review'][:12],
+             'needs_review': [w['requirement_id'] for w in witnesses if w['status']!='matched'][:16],
              'predicate_gaps': gaps[:12], 'source_recheck': recheck,
              'uncited_columns': [{'column': k, 'headers': v['headers'], 'count': len(v['uncited']),
                                   'examples': v['uncited'][:2]} for k, v in columns.items() if v['uncited']],
              'link_status_counts': bridges['counts'], 'shape_failures': validation['violations'][:12],
              'interpretation': 'Diagnostics only. Check source support, scope and applicability before repair. '
                                'Never invent an entity or fact to satisfy a shape.'}
-    return {'columns': columns, 'column_candidates': candidates, 'role_conflicts': conflicts,
+    return {'columns': columns, 'column_candidates': candidates, 'role_conflicts': conflicts, 'row_paths': paths,
             'requirement_witnesses': witnesses, 'predicate_gaps': gaps,
             'bridges': bridges, 'shacl': validation, 'focus': focus}

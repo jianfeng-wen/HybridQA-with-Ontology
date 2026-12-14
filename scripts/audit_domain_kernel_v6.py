@@ -11,7 +11,7 @@ from fibo_hybridqa.domain_kernel_v6 import schema_breaks, useful
 from fibo_hybridqa.sequential_schema_v4 import digest, save
 
 
-def run(train, output, test_reuse=False):
+def training_sources(train):
     manifest = read(train / 'manifest.json')
     selection = PREPARED / 'selection_manifest.json'
     if manifest['selection_manifest_sha256'] != sha(selection):
@@ -19,7 +19,11 @@ def run(train, output, test_reuse=False):
     data = PREPARED / 'train/sources.jsonl'
     if sha(data) != read(selection)['splits']['train']['file_hashes'][data.name]:
         raise ValueError('Training contexts changed')
-    sources = {s['context_id']: s for s in lines(data)}
+    return manifest, {s['context_id']: s for s in lines(data)}
+
+
+def run(train, output, test_reuse=False):
+    manifest, sources = training_sources(train)
     if output.resolve().is_relative_to(train.resolve()):
         raise ValueError('Choose a separate output directory')
     output.mkdir(parents=True, exist_ok=False)

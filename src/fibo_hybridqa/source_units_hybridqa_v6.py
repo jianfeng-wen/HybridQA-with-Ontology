@@ -11,6 +11,7 @@ from .physical_units_v6 import (QuantityUnit,DataFact,InstanceGraph,physical_men
                                validate_physical,quarantine_graph,FORMS)
 from .graph_identity_v6 import normalize_graph_ids,canonicalize_fact_ids
 from .domain_graph_v6 import column_candidates
+from .football_paths_v6 import extraction_plan, reconcile
 
 
 class SourceUnit(QuantityUnit):
@@ -150,7 +151,10 @@ def expand_graph(value,source,schema,context):
             date_audit.append({'fact_id':fact['id'],'original_value':fact['value'],
                 'effective_value':canonical,'parser':'dateutil'})
             fact['value']=canonical
+    graph, role_review = reconcile(schema, source, graph)
     clean=quarantine_graph(graph,schema,material)
+    clean['quarantined'].extend(role_review.pop('quarantined'))
+    clean['football_review'] = role_review
     final_ids=canonicalize_fact_ids(clean,source['context_id'])
     for row in identity['id_map']:
         if row['kind']!='entity':row['generated_id']=final_ids.get(row['generated_id'],row['generated_id'])
@@ -191,6 +195,16 @@ def build_graph(client,prompt,source,schema,cache,*,recheck=None):
     from .graph_bindings_v4 import binding_issues
     payload={'source':source,'schema':schema,'source_units':context['units'],
              'source_cell_unit_bindings':bindings}
+    plans = extraction_plan(schema, source)
+    if plans:
+        payload['row_and_passage_plans'] = plans
+        prompt += ('\nReview every applicable data row for these schema paths. Use one shared association '
+                   'per observation, cite each participant cell and bind the correct year on that record. '
+                   'Keep club lists scoped to their record. Never transfer a kit manufacturer into an '
+                   'empty sponsor cell. Verify home grounds against linked team pages and keep dated tenancy '
+                   'distinct from current home ground. For playing history inspect the linked biography '
+                   'of that person, not a teammate. Distinguish playing from managing a club. A country '
+                   'of play alone does not establish club nationality. Plans are optional checks, not evidence.')
     candidates = column_candidates(schema, source)
     if candidates:
         payload['column_role_candidates'] = candidates

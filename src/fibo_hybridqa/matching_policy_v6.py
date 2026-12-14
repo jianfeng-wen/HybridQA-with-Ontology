@@ -12,7 +12,7 @@ def catalog():
     from .operator_contracts import catalog as base_catalog
     value = base_catalog()
     value['lookup_entities']['arguments']['properties']['min_score']['default'] = 0.8
-    value['lookup_entities']['matching_policy'] = 'Normalized exact name matches first (all retained); otherwise fuzzy min_score defaults to 0.8. Explicit thresholds are honored.'
+    value['lookup_entities']['matching_policy'] = 'Exact normalized label, then exact single name key, then fuzzy with default min_score 0.8. Keep all ties. Explicit thresholds are honored.'
     value['filter_categorical']['matching_policy'] = 'String equality ignores Unicode compatibility, whitespace and letter case; original fact values are preserved. Numeric/boolean comparisons are unchanged.'
     return value
 
@@ -29,6 +29,16 @@ def prepare_matching(operator, arguments, adapted, schema=None):
     if operator == 'lookup_entities' and isinstance(args.get('name_query'), str):
         query = canonical_text(args['name_query'])
         exact = []
+        key_matches = []
+        name_keys = {}
+        for cls in (schema or {}).get('classes', []):
+            paths = cls.get('primary_key') or []
+            if len(paths) == 1 and len(paths[0]) == 1:
+                field = paths[0][0]
+                prop = properties.get(field, {})
+                if (prop.get('datatype') == 'string' and prop.get('domain') == cls['id']
+                        and (prop.get('semantic_role') or '').split('_')[-1] in ('name', 'label')):
+                    name_keys[cls['id']] = field
         for entity in adapted['entities']:
             if args.get('entity_types') and entity['type'] not in args['entity_types']:
                 continue
@@ -48,6 +58,11 @@ def prepare_matching(operator, arguments, adapted, schema=None):
                      and country_code(args['name_query']) == country_code(name))
             if isinstance(name, str) and (canonical_text(name) == query or alias):
                 exact.append(entity['id'])
+            field = name_keys.get(entity['type'])
+            value = properties.get(field)
+            if field and query and isinstance(value, str) and canonical_text(value) == query:
+                key_matches.append(entity['id'])
+        exact = exact or key_matches
         if exact:
             args['entity_ids'] = exact  # Keep every exact match; never choose the first.
             args.pop('name_query')
