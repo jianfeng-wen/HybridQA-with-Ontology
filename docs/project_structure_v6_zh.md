@@ -115,9 +115,9 @@ outputs/<实验名>/
 
 ## 六、历史代码怎么区分
 
-- 模块/脚本名带 `_v1`…`_v5` 的是历史版本，保留用于复现旧结论，**不要**与新实验混用；
+- v6 仍调用部分早期模块。例如数据准备使用 `prepare_hybridqa_football_v1.py`，训练协议还记录 `sequential_schema_v4.py` 等文件的摘要。应按入口调用和协议依赖判断用途。
 - 测试期新增的清单相关模块只有 `column_ledger_v6`、`column_ledger_patch_v6`、`schema_invariants_v6`、`extraction_coverage_v6` 这几个，其余 v6 模块在训练和测试中都在用；
-- 早期 TAT-QA / FIBO 相关脚本与文档保留但不在 v6 主链路内。
+- 已移除部分早期 TAT-QA、FIBO 和旧版流水线实现。用 `python -m fibo_hybridqa` 查看当前入口，用 `python -m pytest tests -q` 验证当前测试，避免收集 outputs 下的历史副本。
 
 ## 七、本地-only 内容
 
