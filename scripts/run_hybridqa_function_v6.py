@@ -20,6 +20,7 @@ from fibo_hybridqa.judge_v4 import (Diagnosis,Repair,validate_diagnosis,routes,r
 from fibo_hybridqa.judge_v4 import execution_index
 from fibo_hybridqa.domain_kernel_v6 import domain_sample as sampled_source, guard_schema, transition, useful
 from fibo_hybridqa.domain_graph_v6 import coverage_record
+from fibo_hybridqa.schema_impact_v6 import ImpactObserver
 from fibo_hybridqa.function_catalog_policy_v6 import (check_proposal,exercise as execute_tests,select_catalog,compatible_catalog)
 from fibo_hybridqa.auto_decomposition_catalog_v6 import decompose_admitted
 from fibo_hybridqa.function_catalog_policy_v6 import accepted_execution_tests
@@ -213,7 +214,8 @@ def record_repair_rejection(folder,error):
         'review_passed':False})
 
 
-def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None):
+def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None,
+          *, observe_impact=True):
     sources,questions,gold,metric=load_inputs();ps=prompts()
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'joint_contract_v1','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
@@ -227,6 +229,9 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'implementation':inference_protocol(),'model_roles':model_roles(),
         'selection_manifest_sha256':sha(PREPARED/'selection_manifest.json'),'fibo_enabled':False,
         'round_observer':getattr(round_observer,'version',None),
+        'impact_observer':{'version':ImpactObserver.version,
+            'modules':{name:sha(ROOT/'src/fibo_hybridqa'/name) for name in
+                       ('schema_impact_v6.py','schema_plans_v6.py','graph_bindings_v4.py')}} if observe_impact else None,
         'ontology_evaluation':'oak-step4-training-reference-v3','semantic_audit':'diagnostic_only_not_admission',
         'slot_grounding':'complete_field_vocab_enum_max32_total4096chars; exclusions_and_multi_field_slots_unconstrained',
         'matching_policy':'v6_label_then_single_name_key_then_fuzzy_floor_0.8',
@@ -249,6 +254,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         schema=deepcopy(initial_state['schema']);functions=deepcopy(initial_state['functions'])
         material=deepcopy(initial_state['material']);probes=deepcopy(initial_state['probes'])
         diagnoses=deepcopy(initial_state['diagnoses'])
+    observer = ImpactObserver(output/'impact_observations', schema) if observe_impact else None
     try:
         for n in indices:
             q=questions[n-1];source=sources[q['context_id']];material.update(s.source_material(source))
@@ -267,6 +273,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                     raise ValueError('Checkpoint probes changed')
                 probes.extend(saved_probes);diagnoses.append(read(folder/'diagnosis_final.json'));results.append(result)
                 if round_observer:round_observer.after(n)
+                if observer:observer.observe(folder,n,source)
                 continue
             print('TRAIN '+str(n),flush=True)
             previous_schema,previous_functions=deepcopy(schema),deepcopy(functions)
@@ -517,6 +524,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             s.save(output/'summary.json',summary)
             s.save(checkpoint,result)
             if round_observer:round_observer.after(n)
+            if observer:observer.observe(folder,n,source)
             print('DONE '+str(n)+' EM '+str(initial['metrics']['em'])+' -> '+str(final['metrics']['em'])+' F='+str(len(functions)),flush=True)
     finally:
         client.close();judge_client.close()

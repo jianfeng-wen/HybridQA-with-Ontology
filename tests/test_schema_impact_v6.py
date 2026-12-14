@@ -4,8 +4,8 @@ import sys
 
 import pytest
 
-from fibo_hybridqa.schema_impact_v6 import ImpactIndex, diagnose, key_challenge
-from fibo_hybridqa.sequential_schema_v4 import digest
+from fibo_hybridqa.schema_impact_v6 import ImpactIndex, ImpactObserver, diagnose, key_challenge
+from fibo_hybridqa.sequential_schema_v4 import digest, save
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from replay_schema_impact_v6 import pair_columns, run
@@ -45,6 +45,33 @@ def test_trigger_depends_on_evidence_not_round_or_domain_specific_names():
     assert not router.advance(deepcopy(schema),compare=True)['selected']
     with pytest.raises(ValueError,match='Repeated'):
         router.register(92,source,graph,issues)
+
+
+def test_failed_observation_stops_reporting_without_touching_checkpoints(tmp_path, capsys):
+    source, graph, prior, _ = fixture()
+    graph.update(context_id='film',schema_sha256=digest(prior))
+    receipt = dict(sequence=1,context_id='film',adopted_schema_sha256=digest(prior),
+                   adopted_functions_sha256=digest([]))
+    for name, value in [('schema_adopted',prior),('functions_adopted',[]),
+                        ('graph_adopted',graph),('result',receipt)]:
+        save(tmp_path/(name+'.json'),value)
+    dest = tmp_path/'reports'
+    observer = ImpactObserver(dest)
+    observer.observe(tmp_path,1,source)
+    path = dest/'001.json'
+    assert read(path)['issues'][0]['kind']=='ISOLATED_ENTITY'
+    path.write_text('{}',encoding='utf-8')
+    restored = ImpactObserver(dest)
+    restored.observe(tmp_path,1,source)
+    restored.observe(tmp_path,2,source)
+    assert restored.failed_at==1 and read(path)=={} and not (dest/'002.json').exists()
+    assert read(tmp_path/'result.json')==receipt
+    assert 'differs from saved report' in capsys.readouterr().err
+    save(tmp_path/'functions_adopted.json',[{'id':'changed'}])
+    for archived in (False,True):
+        observer = ImpactObserver(dest,archived=archived)
+        observer.observe(tmp_path,1,source)
+        assert observer.failed_at==1 and 'differs from receipt' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('fault',['same_origin','unrelated_column','missing_key','different_tables',

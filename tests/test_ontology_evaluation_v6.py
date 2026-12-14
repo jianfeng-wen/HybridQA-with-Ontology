@@ -190,7 +190,8 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
     schema, graph = fixture()
     graph['graph_quality'] = {'passed': True, 'issues': []}
     questions = [{'id': str(n), 'context_id': str(n), 'question': 'Question '+str(n)} for n in (1, 2)]
-    monkeypatch.setattr(driver, 'load_inputs', lambda: ({str(n): {'context_id': str(n)} for n in (1, 2)}, questions,
+    monkeypatch.setattr(driver, 'load_inputs', lambda: ({str(n): {'context_id': str(n),
+        'table':{'header_rows':[0],'cells':[]}, 'paragraphs':[]} for n in (1, 2)}, questions,
                                                         {'1': {}, '2': {}}, None))
     monkeypatch.setattr(driver, 'sampled_source', lambda _: {})
     monkeypatch.setattr(s, 'source_material', lambda _: {'text': 'Teams'})
@@ -274,3 +275,15 @@ def test_real_training_controller_rejudges_and_splits_next_round_feedback(monkey
         receipt=json.loads((tmp_path/'train/questions/002'/suffix/'repair_error.json').read_text())
         assert receipt['status']=='repair_proposal_rejected' and not receipt['candidate_adopted']
         assert receipt['request_key']=='failed-key'
+    observations = tmp_path/'train/impact_observations'
+    assert driver.read(observations/'002.json')['routing']['possible_prior_contexts']==1
+    if mode=='clean':
+        calls = events.copy()
+        driver.train(tmp_path/'train',[1,2],evidence_config=evidence_config)
+        assert calls==events
+        driver.train(tmp_path/'off',[1,2],observe_impact=False,evidence_config=evidence_config)
+        assert events==calls*2
+        assert not (tmp_path/'off/impact_observations').exists()
+        for name in ('summary.json','schema_final.json','functions_final.json','questions/002/graph_adopted.json',
+                     'questions/002/result.json','questions/002/new_probes.json'):
+            assert (tmp_path/'off'/name).read_bytes()==(tmp_path/'train'/name).read_bytes()

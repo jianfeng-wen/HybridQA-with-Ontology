@@ -1,5 +1,11 @@
 """Chronological issue ledger and selective routing. The index holds no old graph or QA labels."""
 from collections import defaultdict
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import sys
+from tempfile import NamedTemporaryFile
 
 from .domain_graph_v6 import validate_shapes
 from .domain_kernel_v6 import schema_breaks
@@ -166,3 +172,69 @@ class ImpactIndex:
         return dict(changed=sorted(changed), header_candidates=sorted(touched), selected=selected,
                     signature_changes=breaks, migration_review=blocked,
                     possible_prior_contexts=len(self.history))
+
+
+class ImpactObserver:
+    """Rebuild the index from committed rounds in manifest order. Never feed it back to training."""
+    version = 'read_only_impact_v1'
+
+    def __init__(self, destination, initial_schema=None, *, archived=False):
+        self.destination = Path(destination)
+        self.index = ImpactIndex()
+        self.index.previous = deepcopy(initial_schema or {})
+        self.archived = archived
+        self.previous_functions = None
+        self.failed_at = None
+
+    def observe(self, folder, n, source):
+        if self.failed_at is not None:
+            return
+        try:
+            self._record(Path(folder), n, deepcopy(source))
+        except Exception as exc:
+            # The index may be partially advanced. Never publish a later round with a gap.
+            self.failed_at = n
+            print(f'Impact observation stopped at {n}: {type(exc).__name__}: {exc}', file=sys.stderr)
+
+    def _record(self, folder, n, source):
+        def load(name):
+            return json.loads((folder / name).read_text(encoding='utf-8'))
+        receipt = load('result.json')
+        schema = load('schema_adopted.json')
+        graph = load('graph_adopted.json')
+        functions_hash = digest(load('functions_adopted.json'))
+        if (receipt['sequence'] != n or receipt['context_id'] != source['context_id']
+                or graph['context_id'] != source['context_id'] or graph['schema_sha256'] != digest(schema)):
+            raise ValueError('Unexpected checkpoint or graph identity')
+        for field, expected in (('adopted_schema_sha256', digest(schema)),
+                                ('adopted_functions_sha256', functions_hash)):
+            if (not self.archived or field in receipt) and receipt.get(field)!=expected:
+                raise ValueError('Adopted kernel differs from receipt')
+        if self.previous_functions is not None and (
+                receipt['previous_schema_sha256'] != digest(self.index.previous)
+                or receipt['previous_functions_sha256'] != self.previous_functions):
+            raise ValueError('Checkpoint chain changed')
+        if source['table']['header_rows'] != [0]:
+            raise ValueError('Unsupported header layout')
+        routing = self.index.advance(schema)
+        issues = diagnose(schema,source,graph)
+        self.index.register(n,source,graph,issues)
+        self.previous_functions = functions_hash
+        report = dict(version=self.version, sequence=n, context_id=source['context_id'],
+                      archived=self.archived, schema_sha256=digest(schema), functions_sha256=functions_hash,
+                      graph_sha256=digest(graph), source_sha256=digest(source), routing=routing, issues=issues)
+        self.destination.mkdir(parents=True,exist_ok=True)
+        target = self.destination/f'{n:03d}.json'
+        if target.exists():
+            if json.loads(target.read_text(encoding='utf-8')) != report:
+                raise ValueError('Observation differs from saved report')
+            return
+        # Publish only complete files. A competing writer cannot overwrite an observation.
+        stream = NamedTemporaryFile('w', dir=self.destination, encoding='utf-8', delete=False)
+        temp = Path(stream.name)
+        try:
+            with stream:
+                json.dump(report, stream, ensure_ascii=False, indent=2)
+            os.link(temp, target)
+        finally:
+            temp.unlink(missing_ok=True)
