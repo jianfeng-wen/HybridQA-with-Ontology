@@ -16,5 +16,6 @@ where = ["src"]
 "fibo_hybridqa._vendor.oak" = ["*.json", "*.md"]
 
 [project.optional-dependencies]
+fusion = ["csvw==4.2.0"]
 retrieval = ["fastembed>=0.5,<1"]
 workbench = ["jupyterlab>=4,<5", "ipykernel>=6,<8"]

@@ -15,6 +15,7 @@ def main():
   Compare arms       python scripts/run_test_arms_v6.py --help
   SPIRES study       python scripts/study_spires_v6.py --help
   Column binding     python scripts/study_slot_binding_v6.py --help
+  Evidence fusion    python scripts/study_evidence_fusion_v6.py --help
   Passage audit      python scripts/audit_spires_passages_v6.py --help
 
 See README.md for data paths and use a new output directory for each run.""",

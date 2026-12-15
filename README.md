@@ -6,6 +6,8 @@
 
 ## 当前开发重点
 
+[主体类型、多值关系与表文时间融合实验](docs/evidence_fusion_v6_zh.md) 检查局部类型推断、基数上限调整与带来源的查询，使用可选依赖 `fusion`。
+
 [从函数依赖到表格列映射](docs/slot_binding_v6_zh.md) 使用 Schema 与历史关系证据选列，检查缺失字段下的函数复用和整表查询。
 
 [SPIRES 本地抽取实验](docs/spires_v6_zh.md) 从 v6 Schema 或函数依赖编译 LinkML 模板，在独立环境中调用官方 OntoGPT 和本地 Ollama。候选图经过 v6 校验，实验不改写已采纳内核。
