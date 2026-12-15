@@ -17,5 +17,6 @@ where = ["src"]
 
 [project.optional-dependencies]
 fusion = ["csvw==4.2.0"]
+diagnosis = ["csvw==4.2.0", "clingo==5.8.0"]
 retrieval = ["fastembed>=0.5,<1"]
 workbench = ["jupyterlab>=4,<5", "ipykernel>=6,<8"]

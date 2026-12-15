@@ -6,6 +6,8 @@
 
 ## 当前开发重点
 
+[最大基数冲突诊断](docs/constraint_diagnosis_v6_zh.md) 在副本上比较错列、实体误合并和上限过强三种解释，回放历史函数并检验证据撤回。
+
 [主体类型、多值关系与表文时间融合实验](docs/evidence_fusion_v6_zh.md) 检查局部类型推断、基数上限调整与带来源的查询，使用可选依赖 `fusion`。
 
 [从函数依赖到表格列映射](docs/slot_binding_v6_zh.md) 使用 Schema 与历史关系证据选列，检查缺失字段下的函数复用和整表查询。
