@@ -6,6 +6,8 @@
 
 ## 当前开发重点
 
+[SPIRES 本地抽取实验](docs/spires_v6_zh.md) 从 v6 Schema 或函数依赖编译 LinkML 模板，在独立环境中调用官方 OntoGPT 和本地 Ollama。候选图经过 v6 校验，实验不改写已采纳内核。
+
 先在足球领域完善 Schema、表文构图和函数组合。见 [领域内核诊断、更新规则与离线复核](docs/domain_kernel_v6_zh.md)。跨主题 150 题暂不用于主流程验证。
 
 ## 研究审查与实验勘误

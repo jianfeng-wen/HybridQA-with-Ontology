@@ -13,6 +13,8 @@ def main():
   Freeze             python scripts/freeze_hybridqa_v6.py --help
   Evaluate           python scripts/run_hybridqa_frozen_v6.py --help
   Compare arms       python scripts/run_test_arms_v6.py --help
+  SPIRES study       python scripts/study_spires_v6.py --help
+  Passage audit      python scripts/audit_spires_passages_v6.py --help
 
 See README.md for data paths and use a new output directory for each run.""",
     )
