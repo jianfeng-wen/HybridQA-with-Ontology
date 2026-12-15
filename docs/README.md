@@ -4,6 +4,8 @@
 
 ## 一、当前有效（v6）
 
+[球场身份拆分、事实迁移与函数回放](identity_migration_v6_zh.md) 记录页面主键、入边和出边迁移、名称歧义及教练查询对照。
+
 [最大基数冲突诊断与修订试验](constraint_diagnosis_v6_zh.md) 记录上游 SHACL 修复规则、独立证据选择、选择性回放和结果失效实验。
 
 [主体类型、多值关系与表文时间融合](evidence_fusion_v6_zh.md) 记录 pySHACL 推断、CSVW 对照、最大基数调整和时间证据隔离实验。

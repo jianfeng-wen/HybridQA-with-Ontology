@@ -6,6 +6,8 @@
 
 ## 当前开发重点
 
+[实体拆分与主键迁移](docs/identity_migration_v6_zh.md) 在副本上分配同名球场的属性和关系，验证城市消歧、教练函数与证据撤回。
+
 [最大基数冲突诊断](docs/constraint_diagnosis_v6_zh.md) 在副本上比较错列、实体误合并和上限过强三种解释，回放历史函数并检验证据撤回。
 
 [主体类型、多值关系与表文时间融合实验](docs/evidence_fusion_v6_zh.md) 检查局部类型推断、基数上限调整与带来源的查询，使用可选依赖 `fusion`。
