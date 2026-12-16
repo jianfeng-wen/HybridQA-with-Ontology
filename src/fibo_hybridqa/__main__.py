@@ -18,6 +18,7 @@ def main():
   Evidence fusion    python scripts/study_evidence_fusion_v6.py --help
   Limit diagnosis    python scripts/study_constraint_diagnosis_v6.py --help
   Identity migration python scripts/study_identity_migration_v6.py --help
+  Key discovery      python scripts/study_key_learning_v6.py --help
   Passage audit      python scripts/audit_spires_passages_v6.py --help
 
 See README.md for data paths and use a new output directory for each run.""",
