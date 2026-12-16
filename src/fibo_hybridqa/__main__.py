@@ -19,6 +19,10 @@ def main():
   Limit diagnosis    python scripts/study_constraint_diagnosis_v6.py --help
   Identity migration python scripts/study_identity_migration_v6.py --help
   Key discovery      python scripts/study_key_learning_v6.py --help
+  Requirements       python scripts/study_requirements_v6.py --help
+  Requirement paths  python scripts/audit_requirement_paths_v6.py --help
+  Header comparison  python scripts/study_header_cells_v6.py --help
+  Column projection  python scripts/study_role_projection_v6.py --help
   Passage audit      python scripts/audit_spires_passages_v6.py --help
 
 See README.md for data paths and use a new output directory for each run.""",
