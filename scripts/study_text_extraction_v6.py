@@ -8,6 +8,7 @@ from experiment_data_hybridqa_v1 import PREPARED, lines, read, role_environment,
 from run_hybridqa_function_v6 import PROMPTS, ModelClient, build_graph
 
 from fibo_hybridqa import sequential_schema_v4 as s
+from fibo_hybridqa import text_episodes_v6 as episodes
 from fibo_hybridqa import text_extraction_v6 as text
 from fibo_hybridqa.text_extraction_v6 import extract
 
@@ -18,7 +19,9 @@ PAGES = {
 }
 
 
-def run(out, design, baseline):
+def run(out, design, baseline, guided=False):
+    if baseline and guided:
+        raise ValueError("Baseline and episode guidance are separate modes")
     schema = read(design)["schema"]
     files = read(PREPARED / "selection_manifest.json")["splits"]["train"]["file_hashes"]
     for name in ("questions.jsonl", "sources.jsonl"):
@@ -39,6 +42,8 @@ def run(out, design, baseline):
                 "model": client.env["OPENAI_MODEL"],
                 "pages": PAGES,
                 "baseline": baseline,
+                "guided": guided,
+                "episode_code": sha(Path(episodes.__file__)),
             },
         )
         for n, wikis in PAGES.items():
@@ -62,7 +67,8 @@ def run(out, design, baseline):
                 results = []
                 for i, page in enumerate(src["paragraphs"]):
                     try:
-                        result = extract(client, schema, src, page["id"], folder / str(i))
+                        extractor = episodes.extract if guided else extract
+                        result = extractor(client, schema, src, page["id"], folder / str(i))
                         results.append(
                             {
                                 "page": page["wiki_id"],
@@ -84,5 +90,6 @@ if __name__ == "__main__":
     parser.add_argument("--design", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--baseline", action="store_true")
+    parser.add_argument("--guided", action="store_true")
     args = parser.parse_args()
-    run(args.output, args.design, args.baseline)
+    run(args.output, args.design, args.baseline, args.guided)

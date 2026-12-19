@@ -158,3 +158,125 @@ def test_one_association_does_not_silently_combine_two_teams():
         )
     with pytest.raises(ValueError, match="Split"):
         compile_extraction(v, sc, src, view)
+
+
+def episode_case():
+    from fibo_hybridqa.text_episodes_v6 import validate_plan
+
+    src, sc, _, value = case()
+    src["paragraphs"][0]["text"] = "Lee is Irish. He played for Tulsa in 2001. He did not manage Tulsa."
+    view = source_view(src, "p1")
+    value["claims"][1]["quote"] = "He played for Tulsa in 2001."
+    sc["classes"].append(dict(sc["classes"][0], id="Spell"))
+    sc["object_properties"].extend(
+        [
+            dict(sc["object_properties"][0], id="spellPerson", domain="Spell", range="Person"),
+            dict(sc["object_properties"][0], id="spellTeam", domain="Spell", range="Team"),
+        ]
+    )
+    sc["data_properties"].append(dict(sc["data_properties"][0], id="spellPeriod", domain="Spell"))
+    episode = {
+        "id": "ep1",
+        "role": "playing",
+        "person": {"sentence": "M0", "quote": "Lee"},
+        "organization": {"sentence": "S1", "quote": "Tulsa"},
+        "relation": {"sentence": "S1", "quote": "He played for Tulsa"},
+        "antecedents": ["M0", "S1"],
+        "times": [{"sentence": "S1", "quote": "2001"}],
+        "class_id": "Spell",
+        "person_property": "spellPerson",
+        "organization_property": "spellTeam",
+        "period_property": "spellPeriod",
+        "gaps": [],
+    }
+    plan = validate_plan({"episodes": [episode], "unresolved": []}, sc, view)
+    return src, sc, view, value, plan
+
+
+@pytest.mark.parametrize(
+    "fault", ["quote", "antecedent", "role_domain", "time_domain", "missing_time_gap", "pronoun"]
+)
+def test_episode_plan_rejects_invalid_bindings(fault):
+    from fibo_hybridqa.text_episodes_v6 import validate_plan
+
+    _, sc, view, _, plan = episode_case()
+    e = plan["episodes"][0]
+    if fault == "quote":
+        e["times"][0]["quote"] = "2002"
+    elif fault == "antecedent":
+        e["antecedents"] = ["S1"]
+    elif fault == "role_domain":
+        e["person_property"] = "playedFor"
+    elif fault == "time_domain":
+        e["period_property"] = "nationality"
+    elif fault == "pronoun":
+        e["person"] = {"sentence": "S1", "quote": "He"}
+    else:
+        e["period_property"] = None
+    with pytest.raises(ValueError):
+        validate_plan(plan, sc, view)
+
+
+def test_guided_extraction_checks_exact_actor_and_time():
+    from fibo_hybridqa.text_episodes_v6 import validate_guided
+
+    src, sc, view, v, plan = episode_case()
+    v["entities"].append({"id": "ep1", "label": "association", "class_id": "Spell", "refs": ["S1"]})
+    for predicate, obj, val in [
+        ("spellPerson", "lee", None),
+        ("spellTeam", "tulsa", None),
+        ("spellPeriod", None, "2001"),
+    ]:
+        v["claims"].append(
+            {
+                "subject": "ep1",
+                "predicate": predicate,
+                "object": obj,
+                "value": val,
+                "sentence": "S1",
+                "quote": "He played for Tulsa in 2001.",
+            }
+        )
+    result = validate_guided(v, sc, src, view, plan)
+    assert any(x["value"] == "2001" for x in result["graph"]["data_facts"])
+    without = deepcopy(v)
+    without["claims"].pop()
+    with pytest.raises(ValueError, match="lost"):
+        validate_guided(without, sc, src, view, plan)
+    wrong = deepcopy(v)
+    wrong["claims"][-3]["object"] = "tulsa"
+    with pytest.raises(ValueError):
+        validate_guided(wrong, sc, src, view, plan)
+
+
+def test_unbound_organization_is_an_explicit_gap():
+    from fibo_hybridqa.text_episodes_v6 import validate_plan
+
+    _, sc, view, _, plan = episode_case()
+    e = plan["episodes"][0]
+    e.update(
+        organization=None,
+        class_id=None,
+        person_property=None,
+        organization_property=None,
+        period_property=None,
+        gaps=["No organization"],
+    )
+    assert validate_plan(plan, sc, view)["episodes"][0]["organization"] is None
+    e["class_id"] = "Spell"
+    with pytest.raises(ValueError, match="named organization"):
+        validate_plan(plan, sc, view)
+
+
+def test_recover_actor_reference_only_from_an_explicit_antecedent():
+    from fibo_hybridqa.text_episodes_v6 import validate_plan
+
+    _, sc, view, _, plan = episode_case()
+    e = plan["episodes"][0]
+    e["person"]["sentence"] = "S1"
+    fixed = validate_plan(plan, sc, view)
+    assert fixed["episodes"][0]["person"]["sentence"] == "M0"
+    assert e["person"]["sentence"] == "S1"
+    e["antecedents"] = ["S1"]
+    with pytest.raises(ValueError):
+        validate_plan(plan, sc, view)

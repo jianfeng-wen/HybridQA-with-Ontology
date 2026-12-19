@@ -24,6 +24,7 @@ def main():
   Joint schema       python scripts/study_joint_schema_v6.py --help
   Query bindings     python scripts/study_query_bindings_v6.py --help
   Text extraction    python scripts/study_text_extraction_v6.py --help
+  Text episodes      python scripts/study_text_extraction_v6.py --guided --help
   Requirement paths  python scripts/audit_requirement_paths_v6.py --help
   Header comparison  python scripts/study_header_cells_v6.py --help
   Column projection  python scripts/study_role_projection_v6.py --help
