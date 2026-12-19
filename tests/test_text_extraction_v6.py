@@ -1,0 +1,160 @@
+from copy import deepcopy
+
+import pytest
+
+from fibo_hybridqa import schema_policy_v6 as policy
+from fibo_hybridqa.text_extraction_v6 import compile_extraction, source_view
+
+
+def case():
+    src = {
+        "context_id": "c",
+        "table": {"cells": [{"id": "c1", "raw_text": "Lee", "links": ["p"]}]},
+        "paragraphs": [
+            {
+                "id": "p1",
+                "wiki_id": "p",
+                "kind": "linked_passage",
+                "linked_cells": ["c1"],
+                "text": "Lee is Irish. He played for Tulsa. He did not manage Tulsa.",
+            }
+        ],
+    }
+    evidence = [{"source_id": "p1", "quote": "Lee"}]
+
+    def e(pid, **kw):
+        return dict(id=pid, label=pid, description=pid, evidence=evidence, **kw)
+
+    sc = policy.Schema.model_validate(
+        {
+            "classes": [e("Person"), e("Team")],
+            "data_properties": [
+                e("nationality", domain="Person", datatype="string", semantic_role="nationality")
+            ],
+            "object_properties": [e("playedFor", domain="Person", range="Team", semantic_role="playing")],
+        }
+    ).model_dump()
+    view = source_view(src, "p1")
+    value = {
+        "entities": [
+            {"id": "lee", "class_id": "Person", "label": "Lee", "refs": ["M0"]},
+            {"id": "tulsa", "class_id": "Team", "label": "Tulsa", "refs": ["S1"]},
+        ],
+        "claims": [
+            {
+                "subject": "lee",
+                "predicate": "nationality",
+                "object": None,
+                "value": "Irish",
+                "sentence": "S0",
+                "quote": "Lee is Irish.",
+            },
+            {
+                "subject": "lee",
+                "predicate": "playedFor",
+                "object": "tulsa",
+                "value": None,
+                "sentence": "S1",
+                "quote": "He played for Tulsa.",
+            },
+        ],
+        "review": [
+            {"sentence": f"S{i}", "status": status, "gaps": gaps, "reason": "review"}
+            for i, status, gaps in [
+                (0, "mapped", []),
+                (1, "mapped", []),
+                (2, "schema_gap", ["No declared way to preserve negated coaching relation"]),
+            ]
+        ],
+    }
+    return src, sc, view, value
+
+
+def test_graph_and_sentence_provenance():
+    src, sc, view, value = case()
+    output = compile_extraction(value, sc, src, view)
+    assert output["sentence_claim_counts"] == {"S0": 1, "S1": 1, "S2": 0}
+    assert output["graph"]["data_facts"][0]["value"] == "Irish"
+    assert len(output["graph"]["object_facts"]) == 1
+    assert not output["semantics_verified"]
+    assert value["entities"][0]["id"] == "lee"
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "missing",
+        "duplicate",
+        "unquoted",
+        "wrong_subject",
+        "wrong_range",
+        "unknown_ref",
+        "gapless",
+        "mapped_without_fact",
+    ],
+)
+def test_reject_unsupported_structure(fault):
+    src, sc, view, v = case()
+    if fault == "missing":
+        v["review"].pop()
+    elif fault == "duplicate":
+        v["review"][1] = deepcopy(v["review"][0])
+    elif fault == "unquoted":
+        v["claims"][0]["value"] = "Canadian"
+    elif fault == "wrong_subject":
+        v["claims"][0]["subject"] = "tulsa"
+    elif fault == "wrong_range":
+        v["claims"][1]["object"] = "lee"
+    elif fault == "unknown_ref":
+        v["entities"][0]["refs"] = ["S99"]
+    elif fault == "gapless":
+        v["review"][2]["gaps"] = []
+    else:
+        v["review"][2].update(status="mapped", gaps=[])
+    with pytest.raises(ValueError):
+        compile_extraction(v, sc, src, view)
+
+
+def test_page_scope_requires_reciprocal_link():
+    src, _, _, _ = case()
+    src["table"]["cells"][0]["links"] = []
+    with pytest.raises(ValueError, match="reciprocal"):
+        source_view(src, "p1")
+
+
+def test_punctuation_is_restored_without_changing_words():
+    src, sc, view, v = case()
+    src["paragraphs"][0]["text"] = "Lee is Irish . He played for Tulsa. He did not manage Tulsa."
+    view = source_view(src, "p1")
+    result = compile_extraction(v, sc, src, view)
+    assert result["graph"]["data_facts"][0]["evidence"][0]["quote"] == "Lee is Irish ."
+    assert v["claims"][0]["quote"] == "Lee is Irish."
+
+
+def test_same_page_scoped_ids_are_not_shared_between_sources():
+    src, sc, view, v = case()
+    a = compile_extraction(v, sc, src, view)["graph"]["entities"][0]["id"]
+    src["context_id"] = "different"
+    b = compile_extraction(v, sc, src, view)["graph"]["entities"][0]["id"]
+    assert a != b
+
+
+def test_one_association_does_not_silently_combine_two_teams():
+    src, sc, view, v = case()
+    sc["classes"].append(dict(sc["classes"][0], id="Spell"))
+    sc["object_properties"].append(dict(sc["object_properties"][0], id="spellTeam", domain="Spell"))
+    v["entities"].append({"id": "spell", "label": "association", "class_id": "Spell", "refs": ["S1"]})
+    v["entities"].append({"id": "other", "label": "Tulsa", "class_id": "Team", "refs": ["S1"]})
+    for target in ("tulsa", "other"):
+        v["claims"].append(
+            {
+                "subject": "spell",
+                "predicate": "spellTeam",
+                "object": target,
+                "value": None,
+                "sentence": "S1",
+                "quote": "He played for Tulsa.",
+            }
+        )
+    with pytest.raises(ValueError, match="Split"):
+        compile_extraction(v, sc, src, view)
