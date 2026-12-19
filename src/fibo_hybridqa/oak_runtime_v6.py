@@ -397,7 +397,8 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
             if spec['class_id'] and not s.subclass(entities[fact['subject']]['class_id'], spec['class_id'], schema):
                 raise ValueError('Wrong fact subject class')
         elif kind == 'schema_element':
-            if value not in elements: raise ValueError('Unknown schema argument')
+            from .schema_arguments_v6 import validate_value
+            validate_value(spec, value, schema, source='runtime')
         elif kind == 'entity':
             if value not in entities: raise ValueError('Unknown entity argument')
         elif kind == 'entity_ids':

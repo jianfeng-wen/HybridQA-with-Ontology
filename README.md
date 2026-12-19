@@ -8,6 +8,8 @@
 
 [批次训练流程](docs/batch_pipeline_v6_zh.md) 已成为 v6 主训练入口的默认模式。使用 `--batch-size 7`，每批起草一份需求规格和 Schema，分块抽取并合成整批图，再联合生成函数库。历史逐题模式使用 `--legacy-sequential` 显式启用。
 
+[按 Schema 绑定函数参数](docs/schema_arguments_v6_zh.md)：Agent 传正式 Schema ID，执行器按当前 S 校验；原文槽位单独取证，绑定和执行结果进入评审轨迹。
+
 [需求规格、批量建模与表格抽取对照](docs/requirements_study_v6_zh.md) 从领域任务生成需求草案，检查声明的谓词路径，并对比单元格附表头与模型选列。
 
 [从实例学习类主键](docs/key_learning_v6_zh.md) 逐轮检验候选键，在原表检查误合并与误拆分，并用进球纪录验证事件类迁移和函数回放。

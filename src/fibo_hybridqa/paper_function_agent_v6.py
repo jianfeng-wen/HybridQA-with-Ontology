@@ -12,6 +12,7 @@ from .operator_contracts import ContractError
 from .oak_runtime_v6 import run_function
 from .function_semantic_audit_v6 import empty_result_diagnostic
 from .function_failure_diagnosis_v6 import diagnose_failure
+from .schema_arguments_v6 import validate_value as validate_schema_argument
 
 
 class Action(s.Strict):
@@ -27,8 +28,12 @@ class Action(s.Strict):
 def bind_arguments(client,question,function,schema,graph,cache,bindings,results):
     specs={p['name']:p for p in function['parameters']}
     if set(bindings)-set(specs):raise ContractError('ARGUMENT','Unknown function parameter')
-    args={};sources=[];suggestions={}
+    args={};sources=[];suggestions={};schema_bindings=[]
     for name,ref in bindings.items():
+        if specs[name]['kind']=='schema_element' and not (isinstance(ref,dict) and '$result' in ref):
+            schema_bindings.append(validate_schema_argument(specs[name],ref,schema,source='agent_schema'))
+            args[name]=deepcopy(ref)
+            continue
         if not isinstance(ref,dict) or '$result' not in ref:
             if not specs[name].get('slot'):
                 raise ContractError('ARGUMENT_SOURCE','Non-query helper inputs require an observed $result reference')
@@ -68,6 +73,8 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
                     raise ContractError('ARGUMENT_TYPE','entity_records disagrees with current graph identity')
                 if target and not s.subclass(entities[record['id']]['class_id'],target,schema):
                     raise ContractError('ARGUMENT_TYPE','entity_records has incompatible Schema type')
+        if specs[name]['kind']=='schema_element':
+            schema_bindings.append(validate_schema_argument(specs[name],value,schema,source='observed_result'))
         args[name]=deepcopy(value);sources.append({'parameter':name,'source_result_id':rid,'path':path})
     rest=deepcopy(function);rest['parameters']=[p for p in function['parameters'] if p['name'] not in args]
     extracted,slots=extract_arguments(client,question,rest,schema,graph,cache)
@@ -76,7 +83,9 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
         if name not in extracted or (value!=extracted[name] and value!=raw_slot):
             raise ContractError('ARGUMENT_SOURCE','Suggested query argument disagrees with evidence-validated extraction: '+name)
     args.update(extracted)
+    schema_bindings.extend(slots.get('schema_bindings',[]))
     return args,{'arguments':args,'query_extraction':slots,'result_bindings':sources,
+                 'schema_bindings':schema_bindings,
                  'verified_query_suggestions':suggestions}
 
 

@@ -65,3 +65,5 @@ python scripts/run_schema_generalization_v6.py --train-indices 1 2 3 4 5 6 7 --h
 当前代码的真实 API 小样本记录为本机 `outputs/batch_kernel_20261219_v12`：第 7、10 题组成一批，完成联合需求、Schema、整批合图、函数生成、问答及一次整批修复。合图质量检查通过，初次函数执行测试两项通过，但 Agent 两题均未答对，最终 EM/F1 为 0，Judge 未通过，`freeze_ready=false`。主要阻塞是自然语言属性词与函数要求的 Schema 属性 ID 不一致；修复候选又因参数未使用被可迁移性检查拒绝。保留该失败记录，冻结入口拒绝该内核；这只证明流程完成运行，不能证明批次方法提高了准确率。
 
 本轮验证：651 项测试通过，P0 回归检查通过。后续优先统一函数参数的语义类型与 Agent 绑定契约，再用新目录开展更多批次验证。
+
+后续参数绑定已按 S 分离正式 Schema ID 与原文槽位，详见 [Schema 参数绑定](schema_arguments_v6_zh.md)。该修复的诊断独立于上述历史训练记录，不改变其冻结状态。
