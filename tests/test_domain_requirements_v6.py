@@ -265,6 +265,21 @@ def test_local_preview_reads_only_training_inputs(monkeypatch, tmp_path):
     assert result["resume_equal"] and not result["rejected"]
     with pytest.raises(FileExistsError):
         preview.run(out, [1], 1, [1])
+    events = []
+
+    class Remote(Fake):
+        def __init__(self, config):
+            super().__init__()
+            events.append(config)
+
+        def close(self):
+            events.append("closed")
+
+    monkeypatch.setattr(preview, "LocalClient", lambda: pytest.fail("Unexpected local fallback"))
+    monkeypatch.setattr(preview, "role_environment", lambda role: role)
+    monkeypatch.setattr(preview, "ModelClient", Remote)
+    preview.run(tmp_path / "api", [1], 1, [1], api=True)
+    assert events == ["main", "closed"]
     (train / "sources.jsonl").write_text("{}", encoding="utf-8")
     with pytest.raises(ValueError, match="Changed training material"):
         preview.run(tmp_path / "different", [1], 1, [1])
@@ -522,6 +537,24 @@ def test_reject_unrelated_support_sentence(tmp_path):
     )
     result = domain.supplement(client, tmp_path, source, req, view, refs)
     assert result["rejected"] and not result["suggested_evidence"]
+
+
+def test_multi_link_review_separates_predicates_and_ignores_inferred_edges():
+    source = example(1)
+    source["table"]["cells"][2]["links"] = ["a", "a", "b"]
+    fact = {"id": "f", "predicate": "scorer", "object": "a", "evidence": [{"source_id": "1:1:0"}]}
+    graph = {
+        "object_facts": [
+            fact,
+            dict(fact, id="g", predicate="team", object="b"),
+            dict(fact, id="Axiom_1", object="b"),
+        ]
+    }
+    [check] = domain.multi_link_review(source, graph)
+    assert check["review_needed"] and check["distinct_pages"] == 2
+    assert check["targets_by_predicate"] == {"scorer": 1, "team": 1}
+    graph["object_facts"].append(dict(fact, id="h", object="b"))
+    assert not domain.multi_link_review(source, graph)[0]["review_needed"]
 
 
 def test_original_modifiers_survive_even_if_model_omits_country():

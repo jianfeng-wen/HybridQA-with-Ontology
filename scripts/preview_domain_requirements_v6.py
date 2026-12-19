@@ -1,11 +1,11 @@
-"""Run the v6 domain stage locally without training, judge, gold or evaluation data."""
+"""Preview training requirements without judge, gold or evaluation data."""
 
 import argparse
 import json
 from pathlib import Path
 
 import httpx
-from experiment_data_hybridqa_v1 import PREPARED, lines, read, sha
+from experiment_data_hybridqa_v1 import PREPARED, lines, read, role_environment, sha
 from run_hybridqa_function_v6 import (
     PROMPTS,
     TASK_DESCRIPTION,
@@ -16,6 +16,7 @@ from run_hybridqa_function_v6 import (
 
 from fibo_hybridqa import domain_requirements_v6 as domain
 from fibo_hybridqa import sequential_schema_v4 as s
+from fibo_hybridqa.model_client_v4 import ModelClient
 from fibo_hybridqa.requirements_v6 import analyze
 
 
@@ -86,7 +87,7 @@ def preview_draft(client, output, n, q, source, requirements, task):
     }
 
 
-def run(output, indices, size, probes, draft_indices=()):
+def run(output, indices, size, probes, draft_indices=(), *, api=False):
     if output.resolve().is_relative_to(PREPARED.resolve()):
         raise ValueError("Use a separate output directory")
     groups = domain.batches(indices, size)
@@ -101,7 +102,15 @@ def run(output, indices, size, probes, draft_indices=()):
     sources = {x["context_id"]: x for x in lines(PREPARED / "train/sources.jsonl")}
     questions = lines(PREPARED / "train/questions.jsonl")
     output.mkdir(parents=True, exist_ok=False)
-    client = LocalClient()
+    client = ModelClient(role_environment("main")) if api else LocalClient()
+    try:
+        return preview(client, output, groups, probes, draft_indices, sources, questions)
+    finally:
+        if api:
+            client.close()
+
+
+def preview(client, output, groups, probes, draft_indices, sources, questions):
     prompt = (PROMPTS / "domain_requirements.md").read_text(encoding="utf-8")
     s.save(
         output / "preview.json",
@@ -110,6 +119,7 @@ def run(output, indices, size, probes, draft_indices=()):
             "probes": probes,
             "draft_indices": list(draft_indices),
             "model": client.env["OPENAI_MODEL"],
+            "protocol": client.protocol,
             "domain_prompt": s.digest(prompt),
             "training": False,
         },
@@ -181,10 +191,20 @@ def run(output, indices, size, probes, draft_indices=()):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--api", action="store_true", help="Use the main model in .env without local fallback"
+    )
     parser.add_argument("--indices", nargs="+", type=int, default=list(range(1, 36)))
     parser.add_argument("--requirements-batch-size", type=int, default=7)
     parser.add_argument("--probe-indices", nargs="+", type=int, default=[])
     parser.add_argument("--draft-indices", nargs="+", type=int, default=[])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    run(args.output, args.indices, args.requirements_batch_size, args.probe_indices, args.draft_indices)
+    run(
+        args.output,
+        args.indices,
+        args.requirements_batch_size,
+        args.probe_indices,
+        args.draft_indices,
+        api=args.api,
+    )

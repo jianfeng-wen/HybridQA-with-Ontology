@@ -103,6 +103,10 @@ Each need.evidence is a list of short source_id strings from this sample, e.g. a
 cell or passage sentence ID. Select the exact supporting units, do not reproduce their text.
 Check linked_cells to verify that a passage describes the correct row participant."""
 DRAFT = """
+For primary_key the outer list combines components. Each inner list is ONE directed path
+starting at the class. Two direct literal properties form [["a"], ["b"]], never [["a", "b"]].
+A relationship followed by a literal uses [["relation", "name"]]. Only object properties
+can precede another step. Use actual property IDs. Leave the key empty if unjustified.
 Use the local competency to check that selectors, intermediate relations and outputs can be bound.
 Distinguish the subject of each quantity and temporal qualifier. Compare alternative granularities
 before proposing an identity. Explain unsupported steps through coverage. Never cite the domain_spec.
@@ -465,6 +469,33 @@ def prepare(client, prompt, output, sources, questions, groups):
     return local
 
 
+def multi_link_review(source, graph):
+    """Compare page counts to explicit relation targets. Neither count proves entity identity."""
+    headers = source["table"]["header_rows"]
+    cells = {
+        c["id"]: len(set(c.get("links", [])))
+        for c in source["table"]["cells"]
+        if c["row"] not in headers and len(set(c.get("links", []))) > 1
+    }
+    targets = {sid: {} for sid in cells}
+    for fact in graph["object_facts"]:
+        if fact["id"].startswith("Axiom_"):
+            continue
+        for ref in fact["evidence"]:
+            sid = ref["source_id"]
+            if sid in cells:
+                targets[sid].setdefault(fact["predicate"], set()).add(fact["object"])
+    return [
+        {
+            "source_id": sid,
+            "distinct_pages": count,
+            "targets_by_predicate": {key: len(values) for key, values in targets[sid].items()},
+            "review_needed": max((len(values) for values in targets[sid].values()), default=0) < count,
+        }
+        for sid, count in cells.items()
+    ]
+
+
 def audit(source, schema, graph, requirements, coverage):
     """Report what can be checked structurally, without claiming the CQ is answered."""
     competency = requirements["competency"]
@@ -485,6 +516,7 @@ def audit(source, schema, graph, requirements, coverage):
     return {
         "bindings": bindings,
         "numeric_bindings": numeric_bindings(requirements, schema, coverage),
+        "multi_link_review": multi_link_review(source, graph),
         "paths": paths,
         "unmapped_modifiers": competency.get("unmapped_modifiers", []),
         "support_alerts": competency.get("support_review", {}).get("alerts", {}),
