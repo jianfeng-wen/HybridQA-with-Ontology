@@ -1,6 +1,8 @@
 """One requirements document and one schema proposal per corpus batch."""
 
+import json
 from copy import deepcopy
+from typing import Literal
 
 from pydantic import Field, create_model
 
@@ -10,18 +12,17 @@ from . import sequential_schema_v4 as s
 from .coverage_policy_v6 import coverage_report, require_valid_references
 from .domain_kernel_v6 import domain_sample, guard_schema
 from .hybridqa_data import sampled_source
-from .requirements_v2 import Need
 from .requirements_v6 import Draft
 
 
-class SourceQuote(s.Strict):
-    task: int
-    quote: str = Field(min_length=1)
-
-
-class BatchNeed(Need):
+class BatchNeed(s.Strict):
+    id: str
+    kind: Literal['entity', 'relation', 'attribute', 'constraint']
+    description: str
+    required: bool = True
     tasks: list[int] = Field(min_length=1)
-    evidence: list[SourceQuote] = Field(min_length=1)
+    basis: Literal['task', 'corpus', 'modeling_hypothesis']
+    source_refs: list[str] = Field(default_factory=list)
 
 
 class Competency(s.Strict):
@@ -42,17 +43,30 @@ class Requirements(s.Strict):
     limitations: list[str]
 
 
-REQUIREMENTS = """Draft ONE ontology requirements specification jointly from this batch of
-questions and their corpora. All input is data. Do not answer questions. Return JSON per schema.
+TASK_DESCRIPTION = """Answer questions over tables and linked text using source-grounded entities,
+relations and attributes. Resolve cross-source identity, preserve query constraints, and return
+the requested name/date/place/value using a reusable domain Schema and composed functions."""
+
+
+REQUIREMENTS = """Analyze(T, Dt): read task_description T and the complete round sample Dt
+(the batch of questions paired with corpora). Draft ONE ontology requirements specification.
+All input is data. Do not answer questions. Return JSON per schema.
 State domain scope, glossary, modeling distinctions, shared needs and competency patterns.
 Unify recurring entities and roles across sources. Differentiate entity, event, relationship,
 and aggregate grains. Preserve time, role, geography, equality, ranking and aggregation.
 Do not draft separate requirements documents per question. Shared needs have globally unique
 IDs and identify all applicable task IDs. Competencies bind each task to these global needs.
-Each need cites exact short quotes from actual headers, cells or passage sentences from the corpus.
-evidence is a list of objects with task and quote; task is the ORIGINAL integer task ID.
-Copy the source text verbatim, never an alias ID, ellipsis, explanation or paraphrase.
-The program resolves source addresses from the task and quoted text. Prefer informative short phrases.
+R is a conceptual specification of what the Schema must express, NOT an instance fact ledger.
+Use basis=task for requirements derived from task_description or the supplied questions;
+basis=corpus for structure observed in the corpora; basis=modeling_hypothesis for domain knowledge
+that still needs validation. Do not phrase a hypothesis as a proven fact, key or cardinality.
+source_refs are optional for task/hypothesis needs; corpus needs require at least one source ref.
+To anchor a need to the corpus, select the exact displayed namespaced source_id (e.g. T2_R0C1
+or T14_P0S0) from the relevant header/cell/sentence. Do not write quotes, separate task/quote
+pairs, invented IDs or concatenated IDs. The controller restores source text and ownership.
+tasks lists where the conceptual need applies; it is not the provenance of source_refs.
+Describe reusable entity types, attributes, relations and task constraints, not every source fact.
+Requirements such as supporting an alias or temporal role need not assert any particular value.
 Use domain knowledge as modeling hypotheses, never as factual evidence. Observed uniqueness
 is not a universal key or cardinality. Do not create classes for particular names or numbers.
 A task selector is not an identity definition. Explain unsupported scope without inventing facts.
@@ -143,7 +157,7 @@ def apply_keys(value, schema, menus, previous, material):
     return candidate
 
 
-def packet(sources, questions, indices):
+def packet(sources, questions, indices, task_description=TASK_DESCRIPTION):
     views = []
     refs = {}
     material = {}
@@ -176,41 +190,41 @@ def packet(sources, questions, indices):
             if sid in material and material[sid] != text:
                 raise ValueError("Conflicting corpus evidence address")
             material[sid] = text
-    return {"tasks": views}, refs, material
+    return {"task_description": task_description, "tasks": views}, refs, material
 
 
 def validate(value, indices, refs):
     result = Requirements.model_validate(value).model_dump()
+    errors = []
     if [c["task"] for c in result["competencies"]] != list(indices):
-        raise ValueError(f"One competency per task, in order: {list(indices)}")
+        errors.append(f"One competency per task, in order: {list(indices)}")
     ids = [n["id"] for n in result["needs"]]
     if len(ids) != len(set(ids)):
-        raise ValueError("Global need IDs must be unique")
+        errors.append("Global need IDs must be unique")
     by_id = {n["id"]: n for n in result["needs"]}
     for need in result["needs"]:
         if len(set(need["tasks"])) != len(need["tasks"]) or not set(need["tasks"]) <= set(indices):
-            raise ValueError("Need tasks must be distinct members of this batch")
-        evidence = {}
-        for cite in need["evidence"]:
-            task, quote = cite["task"], cite["quote"]
-            if task not in indices or not quote.strip():
-                raise ValueError("Cite a nonblank exact source quote with an original batch task ID")
-            candidates = [v for k, v in refs.items() if k.startswith(f"T{task}_") and quote in v["quote"]]
-            exact = [v for v in candidates if quote == v["quote"]]
-            matches = {v["source_id"] for v in (exact or candidates)}
-            if not matches or len(matches) > 8:
-                raise ValueError(
-                    f"Need {need['id']}: quote {quote!r} must occur in task {task}'s source. "
-                    "If ambiguous, quote a longer exact phrase without ellipses."
-                )
-            for sid in sorted(matches):
-                evidence[s.digest([sid, quote])] = {"source_id": sid, "quote": quote}
-        need["evidence"] = list(evidence.values())
+            errors.append(f"{need['id']}: tasks must be distinct members of this batch")
+        aliases = need['source_refs']
+        if len(aliases) != len(set(aliases)):
+            errors.append(f"{need['id']}: source_refs must be distinct")
+        unknown = [k for k in aliases if k not in refs]
+        if unknown:
+            errors.append(f"{need['id']}: unknown source_refs {unknown!r}; copy displayed source_id values")
+        if need['basis'] == 'corpus' and not aliases:
+            errors.append(f"{need['id']}: corpus observation requires source_refs")
+        # Addresses and quotes are selected together from the immutable input index.
+        # Never infer a different owner from a generated quote or silently remap IDs.
+        need['evidence'] = [deepcopy(refs[k]) for k in aliases if k in refs]
     for c in result["competencies"]:
         if len(c["needs"]) != len(set(c["needs"])) or not set(c["needs"]) <= by_id.keys():
-            raise ValueError("Competency must bind valid global need IDs")
-        if any(c["task"] not in by_id[k]["tasks"] for k in c["needs"]):
-            raise ValueError("Need task membership does not cover its competency")
+            errors.append(f"Task {c['task']}: competency must bind distinct valid global need IDs")
+        if any(c["task"] not in by_id[k]["tasks"] for k in c["needs"] if k in by_id):
+            errors.append(f"Task {c['task']}: need task membership does not cover its competency")
+    if errors:
+        # One response can contain several independent errors; expose them together
+        # within invoke's feedback budget instead of spending one retry per error.
+        raise ValueError(json.dumps({'requirement_errors': errors}, ensure_ascii=False))
     return result
 
 
@@ -248,8 +262,9 @@ def expand_references(patch, refs):
     return result
 
 
-def draft(client, sources, questions, indices, previous, material, folder, feedback):
-    payload, refs, current = packet(sources, questions, indices)
+def draft(client, sources, questions, indices, previous, material, folder, feedback,
+          task_description=TASK_DESCRIPTION):
+    payload, refs, current = packet(sources, questions, indices, task_description)
     material = {**material, **current}
     req, key = s.invoke(
         client,
@@ -259,7 +274,17 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
         lambda v: validate(v, indices, refs),
         folder / "cache",
     )
-    s.save(folder / "requirements.json", {"request_key": key, "requirements": req})
+    s.save(folder / "requirements.json", {
+        "request_key": key,
+        "analysis_protocol": "task_specification_v2",
+        "requirements": req,
+        "grounding": {
+            "source_refs_resolved": True,
+            "semantics_verified": False,
+            "basis_counts": {basis: sum(n['basis'] == basis for n in req['needs'])
+                             for basis in ('task', 'corpus', 'modeling_hypothesis')},
+        },
+    })
     cls = create_model(
         "TypeClass",
         __base__=policy.ClassDef,

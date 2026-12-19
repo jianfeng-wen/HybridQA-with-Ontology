@@ -6,6 +6,8 @@
 
 [批次需求、整批构图与函数库](batch_pipeline_v6_zh.md) 是当前正式训练说明。旧逐题流程保留为显式兼容模式。
 
+[整批需求分析 Analyze(T, Dt)](batch_requirements_analysis_v6_zh.md) 说明任务需求、语料观察和建模假设的区别，以及来源编号还原。
+
 [按 Schema 绑定函数参数](schema_arguments_v6_zh.md) 说明 Agent 的有类型参数、Schema ID 与原文证据的分工，以及真实 API 接口验证。
 
 [文本经历、指代与时间绑定](text_episodes_v6_zh.md) 记录固定 S 下的规划取证、经历抽取和两人物反例。

@@ -389,7 +389,7 @@ def train(output, indices, batch_size=7, repair_budget=1):
             print("BATCH", k, members, flush=True)
             current = current_sources(sources, questions, members)
             candidate, req, coverage, all_material, current_material = br.draft(
-                client, sources, questions, members, schema, material, folder, feedback
+                client, sources, questions, members, schema, material, folder, feedback, legacy.TASK_DESCRIPTION
             )
             material = all_material
             committed_schema = deepcopy(schema)

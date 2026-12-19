@@ -177,7 +177,8 @@ def test_one_global_requirements_document():
             "description": "Nationality",
             "required": True,
             "tasks": [1, 2],
-            "evidence": [{"task": 1, "quote": "Country"}, {"task": 2, "quote": "Country"}],
+            "basis": "corpus",
+            "source_refs": ["T1_R0C1", "T2_R0C1"],
         }
     ]
     value = {
@@ -205,7 +206,7 @@ def test_one_global_requirements_document():
         br.validate(value, [1, 2], refs)
 
 
-def test_requirements_packet_keeps_all_rows_and_quote_contract():
+def test_requirements_packet_keeps_all_rows_and_reference_contract():
     src = source(1)
     src["table"]["cells"].extend(
         {"id": f"1:{r}:0", "row": r, "column": 0, "raw_text": f"Name{r}", "links": []} for r in range(2, 45)
@@ -249,7 +250,8 @@ def test_real_batch_requirements_and_schema_calls_share_the_batch(tmp_path):
                             "description": "people",
                             "required": True,
                             "tasks": [1, 2],
-                            "evidence": [{"task": 1, "quote": "Person"}, {"task": 2, "quote": "Person"}],
+                            "basis": "corpus",
+                            "source_refs": ["T1_R0C0", "T2_R0C0"],
                         }
                     ],
                     "competencies": [
@@ -300,6 +302,7 @@ def test_real_batch_requirements_and_schema_calls_share_the_batch(tmp_path):
     assert len(client.calls) == 3 and len(req["needs"]) == 1
     assert sc["classes"][0]["id"] == "Person"
     assert [x["task"] for x in client.calls[0]["tasks"]] == [1, 2]
+    assert client.calls[0]['task_description'] == br.TASK_DESCRIPTION
     assert [x["task"] for x in client.calls[1]["batch"]["tasks"]] == [1, 2]
 
 
