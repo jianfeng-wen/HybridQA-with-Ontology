@@ -6,7 +6,6 @@ from pathlib import Path
 
 import run_hybridqa_function_v6 as legacy
 from experiment_data_hybridqa_v1 import load_inputs, read, role_environment, score, sha
-from pydantic import Field
 
 from fibo_hybridqa import batch_graph_v6 as bg
 from fibo_hybridqa import batch_requirements_v6 as br
@@ -15,23 +14,6 @@ from fibo_hybridqa import schema_policy_v6 as policy
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.coverage_policy_v6 import coverage_report, require_valid_references
 from fibo_hybridqa.domain_kernel_v6 import transition
-from fibo_hybridqa.function_catalog_policy_v6 import (
-    check_proposal,
-    exercise,
-    select_catalog,
-)
-from fibo_hybridqa.function_models_v4 import HELPERS
-
-
-class Unsupported(s.Strict):
-    task: int
-    reason: str = Field(min_length=1)
-
-
-class Functions(s.Strict):
-    function_patch: s.FunctionPatch
-    test_tasks: list[int]
-    unsupported: list[Unsupported]
 
 
 class Fault(s.Strict):
@@ -148,90 +130,14 @@ def batch_build(client, schema, sources, folder):
 def function_proposal(
     client, schema, graph, questions, indices, requirements, previous, material, folder, feedback
 ):
-    def validate(v):
-        patch = v["function_patch"]
-        if patch.get("remove_ids"):
-            raise ValueError("Function removal requires migration")
-
-        def references(value):
-            if isinstance(value, str) and ("$param" in value or "$step" in value):
-                raise ValueError(
-                    'Symbolic references must be JSON objects {"$param":"name"} or {"$step":"id"}, never strings'
-                )
-            if isinstance(value, dict):
-                for item in value.values():
-                    references(item)
-            elif isinstance(value, list):
-                for item in value:
-                    references(item)
-
-        for fn in patch["upsert"]:
-            for ref in fn["evidence"]:
-                if ref["source_id"] in material:
-                    ref["quote"] = domain.exact_span(material[ref["source_id"]], ref["quote"])
-            for step in fn["steps"]:
-                references(step["arguments"])
-        check_proposal(previous, patch, schema, material, graph)
-        tasks = v["test_tasks"]
-        unsupported = [a["task"] for a in v["unsupported"]]
-        if len(tasks) != len(patch["tests"]) or not set(tasks) <= set(indices):
-            raise ValueError("test_tasks must align with tests and use original batch task IDs")
-        if len(set(unsupported)) != len(unsupported) or not set(unsupported) <= set(indices):
-            raise ValueError("Invalid unsupported task list")
-        if set(tasks) | set(unsupported) != set(indices):
-            raise ValueError("Each task needs a test or an explicit unsupported explanation")
-        return v
-
-    contracts = legacy.catalog(include_bindings=True)
-    for name, (required, optional) in HELPERS.items():
-        if name not in contracts:
-            contracts[name] = {
-                "arguments": {
-                    "type": "object",
-                    "properties": {k: {} for k in required | optional},
-                    "required": sorted(required),
-                    "additionalProperties": False,
-                },
-                "output_type": "helper",
-            }
-    value, key = s.invoke(
-        client,
-        COMPOSE,
-        {
-            "tasks": [
-                {
-                    "task": n,
-                    "question": questions[n - 1]["question"],
-                    "table_title": questions[n - 1].get("table_title"),
-                }
-                for n in indices
-            ],
-            "requirements": requirements,
-            "schema": schema,
-            "graph": graph,
-            "previous_functions": previous,
-            "previous_feedback": feedback,
-            "operator_contracts": contracts,
-        },
-        Functions,
-        validate,
-        folder / "cache",
-    )
-    patch = value["function_patch"]
-    library, _ = s.patch_functions(previous, patch, schema, material)
-    records = []
-    for test, n in zip(patch["tests"], value["test_tasks"], strict=True):
-        record = exercise(
-            client, question_context(questions[n - 1]), schema, graph, library, [test], folder / "cache"
-        )[0]
-        record["task"] = n
-        records.append(record)
-    functions, report = select_catalog(previous, patch, library, records, schema, material)
-    s.save(folder / "function_proposal.json", {"request_key": key, "proposal": value})
-    s.save(folder / "function_tests.json", records)
-    s.save(folder / "catalog_validation.json", report)
-    s.save(folder / "functions.json", functions)
-    return functions, records
+    from fibo_hybridqa.function_composer_v6 import compose
+    return compose(client, COMPOSE, {
+        "tasks": [{"task": n, "question": questions[n-1]["question"],
+                   "table_title": questions[n-1].get("table_title")} for n in indices],
+        "requirements": requirements, "schema": schema, "graph": graph,
+        "previous_feedback": feedback,
+    }, schema, graph, previous, material, folder,
+        lambda task: question_context(questions[task-1]))
 
 
 def answer(client, schema, graph, functions, questions, indices, gold, metric, folder):
@@ -298,7 +204,7 @@ def review(
 
 
 def protocol():
-    modules = ("batch_graph_v6.py", "batch_requirements_v6.py")
+    modules = ("batch_graph_v6.py", "batch_requirements_v6.py", "typed_composition_v6.py", "function_composer_v6.py")
     root = Path(br.__file__).parent
     return {
         "mode": "batch_v6",
@@ -465,6 +371,13 @@ def train(output, indices, batch_size=7, repair_budget=1):
                             stage / "diagnosis.json",
                             {"diagnosis": diagnosis, "function_error": generation_error},
                         )
+                    composition_report = stage / 'catalog_validation.json'
+                    if composition_report.exists():
+                        blocked = read(composition_report).get('blocking_tasks', [])
+                        if blocked:
+                            diagnosis['issues'].append({'category': 'function', 'blocking': True,
+                                'description': 'No executed complete function test for tasks '+str(blocked)})
+                            s.save(stage / 'diagnosis.json', {'diagnosis': diagnosis})
                     if gate["schema_status"] == "adopted":
                         accepted = {
                             "record": record,

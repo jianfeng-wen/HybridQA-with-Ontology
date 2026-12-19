@@ -169,7 +169,10 @@ def portability_report(proposal, graph):
                 fields = ('minimum', 'maximum', 'equals', 'not_equals', 'values', 'anchor_ids')
                 for key in fields:
                     if key in c and not query_value(c[key]):
-                        problems.append('Literal filter '+step['id']+'.'+key+'; use a typed parameter')
+                        if key=='values' and op=='filter_categorical':
+                            from .function_specialization_v6 import declared
+                            if declared(fn,step,c):continue
+                        problems.append('Literal filter '+step['id']+'.'+key+'; use a typed parameter or declare an evidenced fixed_filters categorical specialization')
             if op == 'lookup_entities' and args.get('top_k') == 1:
                 problems.append('top_k=1 hides ambiguity; use grounded identity filters')
             if op == 'query_bindings':

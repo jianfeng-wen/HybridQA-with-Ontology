@@ -48,6 +48,8 @@ class Parameter(Strict):
 
 
 HELPERS={
+ 'union_ids':({'collections'},set()),
+ 'intersect_ids':({'collections'},set()),
  'query_bindings':({'root','selectors','output','values'},set()),
  'select_value':({'items'},{'field','ignore_missing'}),'select_ids':({'items'},set()),
  'column_values':({'items','field'},set()),
@@ -60,7 +62,7 @@ class FunctionStep(Strict):
     id:str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]*$')
     operator:Literal['lookup_fact','lookup_schema','calculate','lookup_entities','traverse_relations',
         'project_properties','filter_categorical','filter_numeric','filter_set_overlap',
-        'filter_relation_connected','aggregate_values','select_value','select_ids','column_values','format_values','text_span','query_bindings']
+        'filter_relation_connected','aggregate_values','select_value','select_ids','column_values','format_values','text_span','query_bindings','union_ids','intersect_ids']
     arguments:dict=Field(default_factory=dict)
     parameter:str|None=None
     expression:str|None=None
@@ -80,6 +82,15 @@ class FunctionStep(Strict):
         return self
 
 
+class FixedFilter(Strict):
+    step_id: str
+    field: str
+    values: list[str] = Field(min_length=1)
+    exclude: bool = False
+    rationale: str = Field(min_length=1)
+    evidence: list[dict] = Field(min_length=1)
+
+
 class FunctionDef(Strict):
     id:str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]*$')
     label:str
@@ -93,6 +104,7 @@ class FunctionDef(Strict):
     answer_ready:bool=True
     semantic_task:Literal['lookup','definition','difference','ratio','sum','average','list','comparison']='lookup'
     schema_dependencies:list[str]
+    fixed_filters: list[FixedFilter] = Field(default_factory=list)
 
     @model_validator(mode='after')
     def grounding_output(self):
@@ -170,6 +182,10 @@ def template_types(function,schema=None):
             values[step['id']]={'entities':[{'id':'entity','type':'class','properties':{}}],'relations':[]}
         elif op=='project_properties':values[step['id']]=[{'id':'entity','type':'class'}]
         elif op=='aggregate_values':values[step['id']]={'value':[] if args['request'].get('group_by') else 1}
+        elif op in ('union_ids','intersect_ids'):
+            if not isinstance(args['collections'],list) or any(not isinstance(v,list) for v in args['collections']):
+                raise ValueError(op+' requires a list of ID lists')
+            values[step['id']]=['entity']
         elif op in ('select_ids','column_values','query_bindings'):values[step['id']]=['selector']
         elif op=='format_values':values[step['id']]=['selector'] if isinstance(args['items'],list) else 'selector'
         elif op=='text_span':values[step['id']]='selector'

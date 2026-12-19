@@ -551,6 +551,17 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
             elif op == 'select_ids':
                 items = args['items']
                 value = [r['id'] for r in (items['entities'] if isinstance(items, dict) else items)]
+            elif op in ('union_ids','intersect_ids'):
+                collections=args['collections']
+                if not isinstance(collections,list) or any(not isinstance(v,list) for v in collections):
+                    raise ValueError(op+' requires a list of ID lists')
+                if any(not isinstance(eid,str) or eid not in entities for seq in collections for eid in seq):
+                    raise ValueError(op+' requires actual graph entity IDs')
+                if op=='union_ids':
+                    value=list(dict.fromkeys(eid for seq in collections for eid in seq))
+                else:
+                    value=list(dict.fromkeys(eid for eid in (collections[0] if collections else [])
+                                             if all(eid in seq for seq in collections[1:])))
             else:
                 value, support = dispatch(op, args, schema, graph,
                     prepared=prepared, adapted=prepared_adapter)

@@ -17,6 +17,10 @@ def validate_program(function, schema=None):
         return 'unknown'
     for step in function['steps']:
         op, args = step['operator'], step['arguments']
+        if op in ('union_ids','intersect_ids'):
+            if not isinstance(args.get('collections'),list) or any(
+                    kind(v) in ('entities','records','scalar','scalars','id') for v in args['collections']):
+                raise ValueError('PROGRAM_TYPE '+step['id']+': '+op+' accepts ID lists only')
         if schema and op=='lookup_entities':
             data={p['id'] for p in schema['data_properties']}|{'name'}
             relations={p['id'] for p in schema['object_properties']}
@@ -32,10 +36,10 @@ def validate_program(function, schema=None):
                     '. Use the original entity collection or lookup_entities(entity_ids=...) before projection/filtering.')
         if op in ('traverse_relations','lookup_entities'):
             field = 'start_entity_ids' if op == 'traverse_relations' else 'entity_ids'
-            if field in args and kind(args[field]) in ('entities','records','scalar','id'):
+            if field in args and kind(args[field]) in ('entities','records','scalar','scalars','id'):
                 raise ValueError('PROGRAM_TYPE '+step['id']+': '+field+' needs a list of IDs; use select_ids on entity rows, or wrap one entity parameter in a list.')
         kinds[step['id']] = ('entities' if op in ('lookup_entities','traverse_relations','filter_categorical','filter_numeric','filter_set_overlap','filter_relation_connected')
-            else 'records' if op == 'project_properties' else 'ids' if op == 'select_ids'
+            else 'records' if op == 'project_properties' else 'ids' if op in ('select_ids','union_ids','intersect_ids')
             else 'scalars' if op in ('column_values','query_bindings') else 'unknown')
     if function.get('answer_ready', True) and kinds.get(function['output_step']) in ('records','entities'):
         raise ValueError('PROGRAM_OUTPUT: Answer-ready output is entity records. Append column_values(items=..., field=<requested schema property>) to return scalar values. Do not invent map_values or flatten operators.')

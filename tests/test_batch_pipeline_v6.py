@@ -338,7 +338,8 @@ def test_key_selection_can_only_use_declared_paths_and_keeps_committed_keys():
 
 
 @pytest.mark.parametrize("repair", [False, True])
-def test_batch_controller_builds_every_corpus_before_one_function_proposal(monkeypatch, tmp_path, repair):
+@pytest.mark.parametrize("incomplete", [False, True])
+def test_batch_controller_builds_every_corpus_before_one_function_proposal(monkeypatch, tmp_path, repair, incomplete):
     from pathlib import Path
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -408,6 +409,8 @@ def test_batch_controller_builds_every_corpus_before_one_function_proposal(monke
             }
             for i in indices
         ]
+        if incomplete:
+            s.save(folder / 'catalog_validation.json', {'blocking_tasks': [2]})
         return [fn], records
 
     monkeypatch.setattr(batch, "function_proposal", functions)
@@ -447,7 +450,7 @@ def test_batch_controller_builds_every_corpus_before_one_function_proposal(monke
         monkeypatch.setattr(batch.legacy, "replay_probes", replay)
     budget = int(repair)
     result = batch.train(tmp_path, [1, 2], 2, budget)
-    assert result["freeze_ready"] and result["completed"] == 2
+    assert result["freeze_ready"] is (not incomplete) and result["completed"] == 2
     assert [e[0] for e in events] == ["R"] + ["G", "G", "F", "QA"] * (2 if repair else 1)
     assert events[0][1] == [1, 2]
     assert (tmp_path / "batches/001/graph_adopted.json").exists()

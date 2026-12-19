@@ -11,6 +11,8 @@ from .operator_contracts import ContractError
 
 
 def check_proposal(previous,proposal,schema,material,graph=None):
+    from .function_specialization_v6 import validate as validate_specialization
+    for fn in proposal.get('upsert',[]):validate_specialization(fn,schema,material,graph)
     # Give the model a precise collection/ID error before symbolic dummy inputs
     # reach the lower-level operator argument validator.
     for fn in proposal.get('upsert',[]):validate_program(s.FunctionDef.model_validate(fn).model_dump(),schema)
@@ -72,9 +74,11 @@ def accepted_execution_tests(functions,tests):
 
 
 def compatible_catalog(library,schema,material):
+    from .function_specialization_v6 import validate as validate_specialization
     valid=[];rejected=[]
     for fn in library:
         try:
+            validate_specialization(fn,schema,material)
             validate_program(fn,schema)
             s.patch_functions([],{'upsert':[fn],'remove_ids':[],'tests':[],'rationale':'Check retained tool contract'},schema,material)
             valid.append(fn)
