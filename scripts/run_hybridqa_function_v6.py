@@ -56,7 +56,7 @@ def domain_protocol(indices, size):
 
 
 def inference_protocol():
-    names=['domain_kernel_v6.py','domain_graph_v6.py','football_paths_v6.py','bridge_audit_v6.py','auto_decomposition_catalog_v6.py',
+    names=['query_bindings_v6.py','joint_schema_v6.py','domain_kernel_v6.py','domain_graph_v6.py','football_paths_v6.py','bridge_audit_v6.py','auto_decomposition_catalog_v6.py',
            'pipeline_decomposition_v6.py','candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','grounding_patterns_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','graph_quality_v6.py','physical_units_v6.py','function_calls_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
@@ -118,7 +118,7 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
         try:
             proposal,key=s.invoke(client,ps['compose'],{'question':q['question'],'schema':schema,'graph':graph,
                 'previous_functions':previous,'previous_feedback':feedback,'requirements':requirements,'answer_contract':answer_contract(),
-                'operator_contracts':catalog(),'grounding_context':compose_grounding_context(schema,coverage)},s.FunctionPatch,
+                'operator_contracts':catalog(include_bindings=True),'grounding_context':compose_grounding_context(schema,coverage)},s.FunctionPatch,
                 lambda v:validate_portability(check_function_proposal(previous,v,schema,material),graph),cache)
         except ValueError as exc:
             tests=[{'function_id':'synthesis_failed','arguments':None,'purpose':'Current task program did not pass contract validation',
@@ -383,7 +383,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'candidate_evidence':initial.get('candidate_evidence'),
                         'kernel_blockers':gate['blockers'],
                         'partitioned_suggestions':partition(diagnosis),
-                        'evaluation':initial['metrics'],'operator_contracts':catalog(),
+                        'evaluation':initial['metrics'],'operator_contracts':catalog(include_bindings=True),
                         'grounding_context':compose_grounding_context(current,coverage)},repair_contract,validate,output/'cache')
                     candidate_schema=policy.patch_schema(current,patch['schema_patch'],material,sampled_source(source))
                     s.save(folder/'schema_normalization_candidate.json',policy.normalization_notes(patch['schema_patch']));s.save(folder/'repair_patch.json',patch);s.save(folder/'schema_candidate.json',candidate_schema)
@@ -465,7 +465,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'function_tests':base_record['tests'],'agent_trace':base_record['trace'],
                         'diagnosis':final_diagnosis,'kernel_blockers':gate['blockers'],'partitioned_suggestions':partition(final_diagnosis),
                         'candidate_evidence':base_record.get('candidate_evidence'),
-                        'evaluation':base_record['metrics'],'operator_contracts':catalog(),
+                        'evaluation':base_record['metrics'],'operator_contracts':catalog(include_bindings=True),
                         'grounding_context':compose_grounding_context(base_schema,coverage)},
                         repair_contract,validate_extra,output/'cache')
                     repair_phase='candidate_evaluation'

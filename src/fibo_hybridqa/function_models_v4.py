@@ -48,6 +48,7 @@ class Parameter(Strict):
 
 
 HELPERS={
+ 'query_bindings':({'root','selectors','output','values'},set()),
  'select_value':({'items'},{'field','ignore_missing'}),'select_ids':({'items'},set()),
  'column_values':({'items','field'},set()),
  'format_values':({'items','style'},{'decimals'}),
@@ -59,7 +60,7 @@ class FunctionStep(Strict):
     id:str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]*$')
     operator:Literal['lookup_fact','lookup_schema','calculate','lookup_entities','traverse_relations',
         'project_properties','filter_categorical','filter_numeric','filter_set_overlap',
-        'filter_relation_connected','aggregate_values','select_value','select_ids','column_values','format_values','text_span']
+        'filter_relation_connected','aggregate_values','select_value','select_ids','column_values','format_values','text_span','query_bindings']
     arguments:dict=Field(default_factory=dict)
     parameter:str|None=None
     expression:str|None=None
@@ -152,11 +153,24 @@ def template_types(function,schema=None):
                 if field in props and props[field]['datatype'] in ('integer','decimal') and isinstance(raw,dict) and '$param' in raw:
                     if params[raw['$param']]['kind']!='number':
                         raise ValueError('Numeric property filter '+field+' needs a number slot, not a resolved entity ID; use entity IDs directly as relation anchors')
+        if op=='query_bindings':
+            from .query_bindings_v6 import compile_query
+            raw=step['arguments']
+            if not isinstance(raw['root'],str) or not all(isinstance(p,list) and all(isinstance(x,str) for x in p)
+                    for p in raw['selectors']+[raw['output']]):
+                raise ValueError('Query paths and root must be fixed Schema identifiers')
+            if not isinstance(args['values'],list) or len(args['values'])!=len(raw['selectors']):
+                raise ValueError('Query requires one value per selector')
+            if schema:
+                compile_query(schema,{**raw,'gaps':[]})
+                needed={raw['root']}|{x.removeprefix('^') for p in raw['selectors']+[raw['output']] for x in p}
+                if not needed<=set(function['schema_dependencies']):
+                    raise ValueError('Query schema_dependencies must include root and every path predicate')
         if op in ('lookup_entities','traverse_relations','filter_categorical','filter_numeric','filter_set_overlap','filter_relation_connected'):
             values[step['id']]={'entities':[{'id':'entity','type':'class','properties':{}}],'relations':[]}
         elif op=='project_properties':values[step['id']]=[{'id':'entity','type':'class'}]
         elif op=='aggregate_values':values[step['id']]={'value':[] if args['request'].get('group_by') else 1}
-        elif op in ('select_ids','column_values'):values[step['id']]=['selector']
+        elif op in ('select_ids','column_values','query_bindings'):values[step['id']]=['selector']
         elif op=='format_values':values[step['id']]=['selector'] if isinstance(args['items'],list) else 'selector'
         elif op=='text_span':values[step['id']]='selector'
         else:values[step['id']]=1 if op in ('calculate','select_value','lookup_fact') else 'selector'

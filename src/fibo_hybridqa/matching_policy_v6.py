@@ -8,9 +8,9 @@ def canonical_text(value):
     return ' '.join(unicodedata.normalize('NFKC', value).split()).casefold()
 
 
-def catalog():
+def catalog(*, include_bindings=False):
     from .operator_contracts import catalog as base_catalog
-    value = base_catalog()
+    value = base_catalog(include_bindings=include_bindings)
     value['lookup_entities']['arguments']['properties']['min_score']['default'] = 0.8
     value['lookup_entities']['matching_policy'] = 'Exact normalized label, then exact single name key, then fuzzy with default min_score 0.8. Keep all ties. Explicit thresholds are honored.'
     value['filter_categorical']['matching_policy'] = 'String equality ignores Unicode compatibility, whitespace and letter case; original fact values are preserved. Numeric/boolean comparisons are unchanged.'

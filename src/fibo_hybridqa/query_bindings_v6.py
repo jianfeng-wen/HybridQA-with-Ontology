@@ -80,3 +80,43 @@ def execute(plan, graph, values, *, max_bindings=10000):
                         raise ValueError("Query binding budget exceeded")
         rows = candidates
     return [{"value": row[plan["output"]], "fact_ids": list(dict.fromkeys(trace))} for row, trace in rows]
+
+
+def run_query(schema, graph, args):
+    """Official v6 adapter. Normalize quantities to base units and respect root subtypes."""
+    from copy import deepcopy
+    from decimal import Decimal
+
+    from .oak_runtime_v6 import numeric_value
+    from .sequential_schema_v4 import subclass
+
+    plan = compile_query(schema, {**args, "gaps": []})
+    data = {p["id"]: p for p in schema["data_properties"]}
+    used = {p["predicate"] for p in plan["patterns"] if p["literal"]}
+    adapted = deepcopy(graph)
+    for e in adapted["entities"]:
+        if subclass(e["class_id"], args["root"], schema):
+            e["class_id"] = args["root"]
+    for f in adapted["data_facts"]:
+        if f["predicate"] in used and data[f["predicate"]]["datatype"] in ("integer", "decimal"):
+            f["value"] = Decimal(numeric_value(f))
+    values = []
+    for path, value in zip(args["selectors"], args["values"], strict=True):
+        datatype = data[path[-1]]["datatype"]
+        if datatype in ("integer", "decimal"):
+            if isinstance(value, bool):
+                raise ValueError("Boolean cannot bind a numeric selector")
+            value = Decimal(str(value))
+            if not value.is_finite():
+                raise ValueError("Finite numeric selector required")
+        elif datatype == "boolean":
+            if type(value) is not bool:
+                raise ValueError("Boolean selector required")
+        elif not isinstance(value, str):
+            raise ValueError("Literal string selector required")
+        values.append(value)
+    rows = execute(plan, adapted, values)
+    for r in rows:
+        if isinstance(r["value"], Decimal):
+            r["value"] = format(r["value"], "f")
+    return rows

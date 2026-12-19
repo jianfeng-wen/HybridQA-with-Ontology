@@ -109,8 +109,18 @@ MODELS={'lookup_entities':Lookup,'traverse_relations':Traverse,'project_properti
 OUTPUTS={k:('rows' if k=='project_properties' else 'aggregate' if k=='aggregate_values' else 'entities') for k in MODELS}
 
 
-def catalog():
-    return {k:{'arguments':m.model_json_schema(),'output_type':OUTPUTS[k]} for k,m in MODELS.items()}
+class QueryBindings(Strict):
+    root: str
+    selectors: list[list[str]]
+    output: list[str]
+    values: list[Any]
+
+
+def catalog(*, include_bindings=False):
+    result={k:{'arguments':m.model_json_schema(),'output_type':OUTPUTS[k]} for k,m in MODELS.items()}
+    if include_bindings:
+        result['query_bindings']={'arguments':QueryBindings.model_json_schema(),'output_type':'values'}
+    return result
 
 
 def rows(value, *, identity=False):

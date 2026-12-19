@@ -172,6 +172,10 @@ def portability_report(proposal, graph):
                         problems.append('Literal filter '+step['id']+'.'+key+'; use a typed parameter')
             if op == 'lookup_entities' and args.get('top_k') == 1:
                 problems.append('top_k=1 hides ambiguity; use grounded identity filters')
+            if op == 'query_bindings':
+                for value in args.get('values',[]):
+                    if not query_value(value):
+                        problems.append('Literal query selector '+step['id']+'; use a typed parameter')
             for v in literal_leaves(args):
                 if isinstance(v, str) and v in forbidden_ids:
                     problems.append('Current graph ID embedded in program: '+v)

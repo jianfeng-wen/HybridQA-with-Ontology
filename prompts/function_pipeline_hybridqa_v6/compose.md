@@ -26,6 +26,16 @@ grounding_context lists covered association paths and a preferred records interm
 - operator_contracts is authoritative for the eight public operators. Do not invent an operator, argument or conversion.
 
 ## Bounded helpers and outputs
+
+For a conjunction where filters and output must refer to the same event/person/club, use the
+substantive operator query_bindings({root,selectors,output,values}). root is a fixed Schema class,
+selectors is a list of literal-ending predicate paths, output is one literal-ending path, and values
+contains one parameter reference per selector. Prefix an object predicate with ^ for reverse traversal.
+Identical path prefixes share variables. Never traverse beyond a literal. Return values are a list
+with fact provenance, including every matching witness. Use select_value only if exactly one value
+remains. Numeric selectors use base units. Declare the root and all path predicates in schema_dependencies.
+Use this only when Schema and question establish the intended participant and event scope. Missing
+competition/time scope must remain unresolved. It supports exact equality, not ranking or aggregation.
 select_ids({items}) returns IDs. project_properties returns records. column_values({items,field}) extracts a field but may preserve nested multi-values; it does not promise flattening. select_value({items,field?,ignore_missing?}) requires one remaining row/value; ignoring missing values does not resolve several non-null values. A title/period/identity filter must establish uniqueness; never use top_k=1 or the first result to hide ambiguity.
 format_values({items,style:number|text|percent,decimals?}) preserves scalar/list shape. text_span({text,start_after?,end_before?,if_missing:error|unchanged}) returns an exact source substring. calculate uses step.expression over observed scalar steps/numeric parameters with allowed arithmetic and standard constants; no free Python or indexing. lookup_fact/lookup_schema use step.parameter with the corresponding parameter kind.
 output_kind=text/numeric needs one scalar. Answer-ready list output needs scalar values, not records or nested lists. Empty lists are valid execution observations; tests declare expectation=empty/nonempty/executes explicitly. The Agent must not present an empty observation as a supported task answer. Missing values, zero rows and several candidates are different cases; do not turn an empty result into a passing semantic answer. Keep genuine multi-valued answers as lists only when the question asks for them.

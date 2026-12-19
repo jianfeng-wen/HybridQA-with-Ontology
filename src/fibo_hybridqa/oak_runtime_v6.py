@@ -447,7 +447,13 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
                 typed_projection_inputs(args, op, schema, output_adaptations)
             support = set()
             operand_ids = set()
-            if op == 'lookup_fact':
+            if op == 'query_bindings':
+                from .query_bindings_v6 import run_query
+                rows=run_query(schema,graph,args)
+                value=[r['value'] for r in rows]
+                support={fid for r in rows for fid in r['fact_ids']}
+                operand_ids=support & facts.keys()
+            elif op == 'lookup_fact':
                 fid = arguments[step['parameter']]
                 f = facts[fid]
                 value = numeric_value(f) if next(p for p in schema['data_properties'] if p['id'] == f['predicate'])['datatype'] in ('integer','decimal') else f['value']

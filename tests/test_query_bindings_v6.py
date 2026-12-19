@@ -101,6 +101,115 @@ def test_empty_and_typed_literals():
         execute(plan, graph(), ["US"], max_bindings=1)
 
 
+def official_function():
+    from fibo_hybridqa.function_models_v4 import FunctionDef
+
+    return FunctionDef.model_validate(
+        {
+            "id": "nationalClubs",
+            "label": "Country clubs",
+            "description": "Get clubs in selected country",
+            "evidence": [{"source_id": "doc", "quote": "clubs"}],
+            "parameters": [
+                {
+                    "name": "country",
+                    "kind": "string",
+                    "description": "Country",
+                    "slot": {"type": "string", "description": "country"},
+                }
+            ],
+            "steps": [
+                {
+                    "id": "joined",
+                    "operator": "query_bindings",
+                    "arguments": {
+                        "root": "Person",
+                        "selectors": [["^person", "club", "country"]],
+                        "output": ["^person", "club", "name"],
+                        "values": [{"$param": "country"}],
+                    },
+                }
+            ],
+            "output_step": "joined",
+            "output_kind": "list",
+            "schema_dependencies": ["Person", "person", "club", "country", "name"],
+        }
+    ).model_dump()
+
+
+def test_official_patch_run_and_receipt():
+    from fibo_hybridqa import schema_policy_v6 as policy
+    from fibo_hybridqa.function_catalog_policy_v6 import accepted_execution_tests
+    from fibo_hybridqa.oak_runtime_v6 import patch_functions, run_function
+
+    sc = schema()
+    for values in sc.values():
+        for obj in values:
+            obj.update(
+                label=obj["id"], description=obj["id"], evidence=[{"source_id": "doc", "quote": "clubs"}]
+            )
+            if "domain" in obj:
+                obj["semantic_role"] = obj["id"]
+    sc = policy.check_schema(sc, {"doc": "clubs"})
+    fn = official_function()
+    library, _ = patch_functions(
+        [], {"upsert": [fn], "tests": [], "rationale": "Shared variables"}, sc, {"doc": "clubs"}
+    )
+    result = run_function(library[0], {"country": "US"}, sc, graph())
+    assert set(result["value"]) == {"Tulsa", "Wrong person"}
+    assert "Newcastle" not in result["value"]
+    assert run_function(library[0], {"country":"UK"}, sc, graph())["value"]==["Newcastle"]
+    assert result["fact_ids"] and result["evidence_status"] == "source_backed"
+    from fibo_hybridqa.sequential_schema_v4 import digest
+
+    tests = [
+        {"function_id": fn["id"], "status": "passed", "definition_sha256": digest(fn), "result": result}
+    ]
+    assert len(list(accepted_execution_tests(library, tests))) == 1
+    fn["schema_dependencies"].remove("club")
+    with pytest.raises(ValueError, match="dependencies"):
+        patch_functions([], {"upsert": [fn], "rationale": "Invalid"}, sc, {"doc": "clubs"})
+
+
+def test_official_numeric_adapter_and_subtype():
+    from fibo_hybridqa.query_bindings_v6 import run_query
+
+    sc = schema()
+    sc["classes"].append({"id": "Player", "parents": ["Person"]})
+    sc["data_properties"][0]["datatype"] = "integer"
+    g = graph()
+    g["entities"][0]["class_id"] = "Player"
+    for fact in g["data_facts"]:
+        if fact["predicate"] == "country":
+            fact["value"] = "17"
+            fact["unit"] = {"kind": "scalar", "multiplier": "1"}
+    args = {**route(), "values": [17]}
+    assert len(run_query(sc, g, args)) == 3
+    args["values"] = [True]
+    with pytest.raises(ValueError, match="Boolean"):
+        run_query(sc, g, args)
+    args["values"] = [17]
+    g["data_facts"][0]["unit"] = {"kind": "unknown", "multiplier": "1"}
+    with pytest.raises(ValueError, match="unit"):
+        run_query(sc, g, args)
+
+
+def test_catalog_exposure_and_parameter_portability():
+    from fibo_hybridqa.matching_policy_v6 import catalog as training_catalog
+    from fibo_hybridqa.operator_contracts import catalog
+    from fibo_hybridqa.requirements_v2 import validate_portability
+
+    assert "query_bindings" not in catalog()
+    assert "query_bindings" in catalog(include_bindings=True)
+    assert "query_bindings" in training_catalog(include_bindings=True)
+    fn = official_function()
+    proposal = {"upsert": [fn]}
+    validate_portability(proposal, graph())
+    fn["steps"][0]["arguments"]["values"] = ["US"]
+    with pytest.raises(ValueError, match="portability"):
+        validate_portability(proposal, graph())
+
+
 def test_gap_and_wrong_path_are_not_executable():
     with pytest.raises(ValueError, match="gaps"):
         compile_query(schema(), dict(route(), gaps=["unresolved scope"]))
