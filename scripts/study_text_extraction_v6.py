@@ -12,14 +12,8 @@ from fibo_hybridqa import text_episodes_v6 as episodes
 from fibo_hybridqa import text_extraction_v6 as text
 from fibo_hybridqa.text_extraction_v6 import extract
 
-PAGES = {
-    7: ["/wiki/Horace_James"],
-    10: ["/wiki/Mahmoud_El_Khatib"],
-    35: ["/wiki/David_McCreery", "/wiki/Robert_Alberts"],
-}
 
-
-def run(out, design, baseline, guided=False):
+def run(out, design, baseline, guided=False, *, pages):
     if baseline and guided:
         raise ValueError("Baseline and episode guidance are separate modes")
     schema = read(design)["schema"]
@@ -29,6 +23,17 @@ def run(out, design, baseline, guided=False):
             raise ValueError("Changed training data")
     sources = {x["context_id"]: x for x in lines(PREPARED / "train/sources.jsonl")}
     qs = lines(PREPARED / "train/questions.jsonl")
+    pages = {int(k): v for k, v in pages.items()}
+    if not pages or any(
+        n < 1
+        or n > len(qs)
+        or not isinstance(v, list)
+        or not v
+        or len(v) != len(set(v))
+        or not all(isinstance(x, str) for x in v)
+        for n, v in pages.items()
+    ):
+        raise ValueError("Supply distinct nonempty page lists for valid training indices")
     out.mkdir(parents=True, exist_ok=False)
     client = ModelClient(role_environment("main"))
     summary = {}
@@ -40,13 +45,13 @@ def run(out, design, baseline, guided=False):
                 "code": sha(Path(__file__)),
                 "extractor_code": sha(Path(text.__file__)),
                 "model": client.env["OPENAI_MODEL"],
-                "pages": PAGES,
+                "pages": pages,
                 "baseline": baseline,
                 "guided": guided,
                 "episode_code": sha(Path(episodes.__file__)),
             },
         )
-        for n, wikis in PAGES.items():
+        for n, wikis in pages.items():
             src = deepcopy(sources[qs[n - 1]["context_id"]])
             src["paragraphs"] = [p for p in src["paragraphs"] if p.get("wiki_id") in wikis]
             if sorted(p["wiki_id"] for p in src["paragraphs"]) != sorted(wikis):
@@ -91,5 +96,9 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--guided", action="store_true")
+    parser.add_argument(
+        "--pages", type=Path, required=True, help="JSON selection or a previous manifest containing pages"
+    )
     args = parser.parse_args()
-    run(args.output, args.design, args.baseline, args.guided)
+    selection = read(args.pages)
+    run(args.output, args.design, args.baseline, args.guided, pages=selection.get("pages", selection))

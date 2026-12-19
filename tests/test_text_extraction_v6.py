@@ -280,3 +280,25 @@ def test_recover_actor_reference_only_from_an_explicit_antecedent():
     e["antecedents"] = ["S1"]
     with pytest.raises(ValueError):
         validate_plan(plan, sc, view)
+
+
+def test_episode_validation_is_independent_of_class_and_predicate_names():
+    from fibo_hybridqa.text_episodes_v6 import validate_plan
+
+    _, sc, view, _, plan = episode_case()
+    names = {
+        "Spell": "Appointment",
+        "spellPerson": "actor",
+        "spellTeam": "organization",
+        "spellPeriod": "period",
+    }
+    for group in sc.values():
+        for item in group:
+            for key in ("id", "domain", "range"):
+                if key in item:
+                    item[key] = names.get(item[key], item[key])
+    e = plan["episodes"][0]
+    for key in ("class_id", "person_property", "organization_property", "period_property"):
+        e[key] = names[e[key]]
+    result = validate_plan(plan, sc, view)
+    assert result["episodes"][0]["class_id"] == "Appointment"

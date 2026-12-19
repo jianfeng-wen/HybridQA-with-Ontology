@@ -1,5 +1,7 @@
 # 固定 Schema 的文本经历与限定信息
 
+后续泛化调整已移除提示词中的固定人物、足球角色示例和具体 Schema 谓词。实验脚本通过 --pages 外部文件选择材料，不再内置四个页面。下面记录的是调整前的历史实验，新提示词尚未进行 API 留出对照，不能复用其结果证明效果。当前规划结构仍限定人物与组织关系，并非任意领域事件模型。
+
 本轮严格沿用 outputs/schema_joint_20261219_v6/7-10-16-35/design.json 中的 S，不增加类、属性或约束。使用 .env 主模型 API，仅处理文本漏抽、跨句人物和时间角色绑定。真实材料仍为 Horace James、Mahmoud El Khatib、David McCreery、Robert Alberts 四段训练正文。
 
 ## 新流程
@@ -13,8 +15,8 @@
 这些校验只能防止计划在抽取时被遗漏或换位。规划本身仍可能错误解读人物、角色和时间，不能将“通过规划校验”等同于语义正确。
 
 ```powershell
-python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --guided --output outputs/episodes_new
-python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --output outputs/text_control_new
+python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --pages outputs/text_control_20261219_v1/manifest.json --guided --output outputs/episodes_new
+python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --pages outputs/text_control_20261219_v1/manifest.json --output outputs/text_control_new
 ```
 
 每次新建输出目录。guided 与 baseline 不能同时启用。episodes.json 保存计划和调用摘要，result.json 保存候选图和逐句记录。两者不包含标准答案。默认正式 Build 尚未切换到此研究流程，也不自动融合其他实例图。

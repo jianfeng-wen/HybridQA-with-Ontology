@@ -7,8 +7,8 @@
 同一源文件保留原表和选中的正文，调用已有 Build 作对照。新抽取逐页独立运行。因此本轮同时改变了上下文组织和任务分解，不是只针对逐句提示的一项因果实验。结果属于预选开发样例，不能代表全领域质量。
 
 ```powershell
-python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --output outputs/text_new
-python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --baseline --output outputs/text_baseline_new
+python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --pages outputs/text_control_20261219_v1/manifest.json --output outputs/text_new
+python scripts/study_text_extraction_v6.py --design outputs/schema_joint_20261219_v6/7-10-16-35/design.json --pages outputs/text_control_20261219_v1/manifest.json --baseline --output outputs/text_baseline_new
 ```
 
 ## 处理步骤
