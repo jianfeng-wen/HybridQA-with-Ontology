@@ -6,6 +6,8 @@
 
 ## 当前开发重点
 
+[两级需求分析](docs/domain_requirements_v6_zh.md) 已接入 v6 训练。使用 `--requirements-batch-size 7` 让每组训练题共享领域规格，逐题固定问题条件、核对表文证据和检查谓词路径。默认值 `0` 保留原流程。
+
 [需求规格、批量建模与表格抽取对照](docs/requirements_study_v6_zh.md) 从领域任务生成需求草案，检查声明的谓词路径，并对比单元格附表头与模型选列。
 
 [从实例学习类主键](docs/key_learning_v6_zh.md) 逐轮检验候选键，在原表检查误合并与误拆分，并用进球纪录验证事件类迁移和函数回放。
@@ -38,7 +40,7 @@
 |---|---|
 | `src/fibo_hybridqa/` | Schema、构图、执行器、模型客户端和检索模块；测试期的清单与审计模块见结构说明 |
 | `src/fibo_hybridqa/_vendor/oak/` | 项目内算子、参数抽取及辅助实现，含来源哈希 |
-| `prompts/function_pipeline_hybridqa_v6/` | 当前八个主要提示词 |
+| `prompts/function_pipeline_hybridqa_v6/` | 训练、构图、诊断与可选的领域需求提示词 |
 | `scripts/` | 数据准备、训练、冻结评测、审核和报告入口；版本号保留实验演进 |
 | `tests/` | 无模型单元测试，以及依赖本地数据/历史产物的集成测试 |
 | `docs/` | 实现说明、实验记录与汇报；索引见 [docs/README.md](docs/README.md)，结构见 [project_structure_v6_zh.md](docs/project_structure_v6_zh.md) |

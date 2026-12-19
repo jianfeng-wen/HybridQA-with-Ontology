@@ -28,12 +28,32 @@ def validate_with_evidence_feedback(value,question,material,normalizations=None)
     return validate_requirements(value,question,material)
 
 
-def analyze(client,prompt,task,question,source,cache):
+def analyze(client,prompt,task,question,source,cache,*,domain_spec=None):
     from .domain_kernel_v6 import domain_sample as sampled_source
     normalizations=[]
-    result=s.invoke(client,prompt,{'task_description':task,
-        'round_sample':{'question':question,'sampled_source':sampled_source(source)}},Requirements,
-        lambda v:validate_with_evidence_feedback(v,question,s.source_material(source),normalizations),cache)
+    payload={'task_description':task,'round_sample':{'question':question,'sampled_source':sampled_source(source)}}
+    def validate(v):
+        return validate_with_evidence_feedback(v,question,s.source_material(source),normalizations)
+    if domain_spec is None:
+        result=s.invoke(client,prompt,payload,Requirements,validate,cache)
+    else:
+        from . import domain_requirements_v6 as domain
+        payload['domain_spec']=domain_spec
+        intent,_=s.invoke(client,domain.INTENT,{'question':question},domain.Intent,
+                          lambda v:domain.validate_intent(v,question),cache)
+        payload['question_intent']=intent
+        raw_matches=domain.numeric_matches(source,question)
+        view,matches,refs=domain.reference_view(payload['round_sample']['sampled_source'],source,raw_matches)
+        payload['round_sample']['sampled_source']=view
+        payload['numeric_matches']=matches
+        prompt='\n'.join(line for line in prompt.splitlines() if not line.startswith(
+            ('- Cite 1-2 exact source_id/quote','- task_scope','- query_slots','- reasoning_pattern')))
+        result=s.invoke(client,prompt+domain.GUIDANCE+domain.GROUND,payload,domain.local_contract(refs),
+                        lambda v:domain.validate_local(v,validate,question,intent,refs),cache)
+        visible={(m['row'],m['column']) for m in matches}
+        result[0]['competency']['numeric_candidates']=domain.numeric_candidates(
+            source,[m for m in raw_matches if (m['row'],m['column']) in visible])
+        result[0]['competency']['support_review']=domain.supplement(client,cache,source,result[0],view,refs)
     if normalizations:
         from pathlib import Path
         cache=Path(cache);cache.mkdir(parents=True,exist_ok=True)

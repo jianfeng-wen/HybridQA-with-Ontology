@@ -35,6 +35,7 @@ from fibo_hybridqa.oak_runtime_v6 import run_function
 
 from fibo_hybridqa.requirements_v6 import analyze, Draft, Repair as RequirementRepair, validate_draft
 from fibo_hybridqa import schema_policy_v6 as policy
+from fibo_hybridqa import domain_requirements_v6 as domain
 
 EXPERIMENT=ROOT/'outputs/hybridqa_football_robust_v6'
 TASK_DESCRIPTION='Answer questions over one Wikipedia table and its linked text using source-grounded entities, relations and attributes. Resolve cross-source identity, preserve query constraints, and return the requested name/date/place/value using the learned Schema and reusable composed functions.'
@@ -42,6 +43,16 @@ PROMPTS=ROOT/'prompts/function_pipeline_hybridqa_v6'
 
 
 def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in ('requirements','draft','build','compose','agent','judge','repair')}
+
+
+def domain_protocol(indices, size):
+    if not size:
+        return {}
+    modules = ('domain_requirements_v6.py','requirements_study_v6.py','requirement_paths_v6.py',
+               'requirements_v6.py','requirements_v2.py','domain_kernel_v6.py','coverage_policy_v6.py')
+    return {'domain_requirements':{'batches':domain.batches(indices,size),'batch_size':size,
+            'prompt_sha256':sha(PROMPTS/'domain_requirements.md'),
+            'module_sha256':{name:sha(ROOT/'src/fibo_hybridqa'/name) for name in modules}}}
 
 
 def inference_protocol():
@@ -52,6 +63,20 @@ def inference_protocol():
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
     return {'data_cube_enabled':False,'code_sha256':{str(f.relative_to(ROOT)):sha(f) for f in paths},
             'prompts':{n:sha(PROMPTS/f'{n}.md') for n in ('build','units','agent')}}
+
+
+def draft_schema(client,prompt,question,source,requirements,schema,feedback,material,cache,guidance):
+    sample=sampled_source(source)
+    def validate(v):
+        if guidance:
+            domain.guard_evidence(schema,v['schema_patch'],source)
+        value=validate_draft(v,schema,requirements,material,sample)
+        guard_schema(schema,policy.patch_schema(schema,value['schema_patch'],material,sample))
+        return value
+    contract=domain.bound_contract(Draft,requirements,'coverage') if guidance else Draft
+    return s.invoke(client,prompt+(domain.GUIDANCE+domain.DRAFT if guidance else ''),
+                    {**guidance,'question':question,'sampled_source':sample,'requirements':requirements,
+                     'previous_schema':schema,'previous_feedback':feedback},contract,validate,cache)
 
 
 def check_function_proposal(previous,proposal,schema,material):
@@ -82,6 +107,8 @@ def _evaluate(client,ps,folder,q,source,schema,previous,material,gold,metric,cac
     apply_graph_quality(folder,schema,graph,coverage)
     if 'table' in source:
         audit = coverage_record(schema,source,graph,coverage,requirements)
+        if (requirements or {}).get('competency'):
+            audit['focus']['competency_audit']=domain.audit(source,schema,graph,requirements,coverage)
         s.save(folder/'domain_coverage.json', audit)
         graph.setdefault('construction_quality', {})['domain_audit'] = audit['focus']
     s.save(folder/'source_units.json',units)
@@ -215,7 +242,7 @@ def record_repair_rejection(folder,error):
 
 
 def train(output,indices,allow_engineering_update=False,round_observer=None,initial_state=None,max_joint_repairs=1,evidence_config=None,
-          *, observe_impact=True):
+          *, observe_impact=True,requirements_batch_size=0):
     sources,questions,gold,metric=load_inputs();ps=prompts()
     output.mkdir(parents=True,exist_ok=True)
     manifest={'version':'hybridqa-robust-v6','indices':indices,'independent_requirements_module':True,'task_description':TASK_DESCRIPTION,'function_portability_guard':True,'function_admission':'joint_contract_v1','task_scoring_stage':'after_agent','helpers_in_catalog':True,'tbox_only':True,'data_cube_enabled':False,
@@ -236,6 +263,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         'slot_grounding':'complete_field_vocab_enum_max32_total4096chars; exclusions_and_multi_field_slots_unconstrained',
         'matching_policy':'v6_label_then_single_name_key_then_fuzzy_floor_0.8',
         'candidate_evidence':evidence_config or {'enabled':False},'build_policy':'schema_source_only_v2','judge_reference_policy':'training_gold_diagnostic_only_v1'}
+    manifest.update(domain_protocol(indices,requirements_batch_size))
     if (output/'manifest.json').exists() and read(output/'manifest.json')!=manifest:
         old_manifest=read(output/'manifest.json')
         # Explicit engineering recovery may revise code and prompt text while
@@ -256,12 +284,20 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
         diagnoses=deepcopy(initial_state['diagnoses'])
     observer = ImpactObserver(output/'impact_observations', schema) if observe_impact else None
     try:
+        contexts={}
+        if requirements_batch_size:
+            contexts=domain.prepare(client,(PROMPTS/'domain_requirements.md').read_text(encoding='utf-8'),
+                output,sources,questions,manifest['domain_requirements']['batches'])
+            ps['repair']+=domain.GUIDANCE+domain.REPAIR
         for n in indices:
             q=questions[n-1];source=sources[q['context_id']];material.update(s.source_material(source))
+            guidance={'domain_spec':contexts[n]['domain_spec']} if contexts else {}
             folder=output/'questions'/f'{n:03d}';checkpoint=folder/'result.json'
             if round_observer:round_observer.before(n)
             if checkpoint.exists():
                 result=read(checkpoint)
+                if contexts:
+                    domain.verify_checkpoint(folder,result,contexts[n])
                 if result['previous_schema_sha256']!=s.digest(schema) or result['previous_functions_sha256']!=s.digest(functions):raise ValueError('Broken checkpoint chain')
                 if result['question_id'] != q['id'] or result['context_id'] != source['context_id']:
                     raise ValueError('Checkpoint belongs to a different question or context')
@@ -279,22 +315,18 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             previous_schema,previous_functions=deepcopy(schema),deepcopy(functions)
             s.save(folder/'input.json',{'question':q,'sampled_source':sampled_source(source)})
             try:
-                requirements,key=analyze(client,ps['requirements'],TASK_DESCRIPTION,q['question'],source,output/'cache')
+                requirements,key=analyze(client,ps['requirements'],TASK_DESCRIPTION,q['question'],source,output/'cache',**guidance)
             except (ValueError,KeyError,TypeError) as exc:
                 s.save(folder/'requirements_error.json',{'error_type':type(exc).__name__,'detail':str(exc)[:2400]})
                 raise
             s.save(folder/'requirements.json',{'question_id':q['id'],'context_id':source['context_id'],'request_key':key,'requirements':requirements})
+            repair_contract=(domain.bound_contract(RequirementRepair,requirements,'requirement_coverage')
+                             if contexts else RequirementRepair)
             coverage=[]
             draft_error=None
             try:
-                def validate_domain_draft(v):
-                    value = validate_draft(v, schema, requirements, material, sampled_source(source))
-                    proposed = policy.patch_schema(schema, value['schema_patch'], material, sampled_source(source))
-                    guard_schema(schema, proposed)
-                    return value
-                draft,key=s.invoke(client,ps['draft'],{'question':q['question'],'sampled_source':sampled_source(source),
-                    'requirements':requirements,'previous_schema':schema,'previous_feedback':partition(diagnoses[-1])['schema'] if diagnoses else None},Draft,
-                    validate_domain_draft,output/'cache')
+                draft,key=draft_schema(client,ps['draft'],q['question'],source,requirements,schema,
+                    partition(diagnoses[-1])['schema'] if diagnoses else None,material,output/'cache',guidance)
                 coverage=draft['coverage']
                 s.save(folder/'schema_draft_patch.json',draft)
                 s.save(folder/'schema_normalization.json',policy.normalization_notes(draft['schema_patch']))
@@ -334,13 +366,15 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
             if repairable:
                 try:
                     def validate(v):
+                        if contexts:
+                            domain.guard_evidence(current,v['schema_patch'],source)
                         sc=policy.patch_schema(current,v['schema_patch'],material,sampled_source(source))
                         guard_schema(adopted_schema, sc)
                         validate_portability(check_function_proposal(initial['functions'],v['function_patch'],sc,material),initial['graph'])
                         report=coverage_report(requirements,sc,v['requirement_coverage'])
                         require_valid_references(report)
                         return v
-                    patch,key=s.invoke(client,ps['repair'],{'question':q['question'],'source':source,
+                    patch,key=s.invoke(client,ps['repair'],{**guidance,'question':q['question'],'source':source,
                         'function_candidates':initial.get('function_candidates',initial['functions']),
                         'catalog_validation':initial.get('catalog_validation',{}),
                         'requirements':requirements,'requirement_coverage':requirement_coverage,
@@ -350,7 +384,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'kernel_blockers':gate['blockers'],
                         'partitioned_suggestions':partition(diagnosis),
                         'evaluation':initial['metrics'],'operator_contracts':catalog(),
-                        'grounding_context':compose_grounding_context(current,coverage)},RequirementRepair,validate,output/'cache')
+                        'grounding_context':compose_grounding_context(current,coverage)},repair_contract,validate,output/'cache')
                     candidate_schema=policy.patch_schema(current,patch['schema_patch'],material,sampled_source(source))
                     s.save(folder/'schema_normalization_candidate.json',policy.normalization_notes(patch['schema_patch']));s.save(folder/'repair_patch.json',patch);s.save(folder/'schema_candidate.json',candidate_schema)
                     logical=schema_logic(candidate_schema,folder/'candidate')
@@ -414,6 +448,8 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                 attempt_folder=folder/'repairs'/f'{repair_no:03d}'
                 base_schema=deepcopy(adopted_schema);base_functions=deepcopy(adopted_functions);base_record=final
                 def validate_extra(v):
+                    if contexts:
+                        domain.guard_evidence(base_schema,v['schema_patch'],source)
                     sc=policy.patch_schema(base_schema,v['schema_patch'],material,sampled_source(source))
                     guard_schema(base_schema, sc)
                     validate_portability(check_function_proposal(base_functions,v['function_patch'],sc,material),base_record['graph'])
@@ -421,7 +457,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                     return v
                 repair_phase='proposal_validation'
                 try:
-                    patch,key=s.invoke(client,ps['repair'],{'question':q['question'],'source':source,
+                    patch,key=s.invoke(client,ps['repair'],{**guidance,'question':q['question'],'source':source,
                         'requirements':requirements,'requirement_coverage':final_coverage,
                         'schema':base_schema,'graph':base_record['graph'],'functions':base_functions,
                         'function_candidates':base_record.get('function_candidates',base_functions),
@@ -431,7 +467,7 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                         'candidate_evidence':base_record.get('candidate_evidence'),
                         'evaluation':base_record['metrics'],'operator_contracts':catalog(),
                         'grounding_context':compose_grounding_context(base_schema,coverage)},
-                        RequirementRepair,validate_extra,output/'cache')
+                        repair_contract,validate_extra,output/'cache')
                     repair_phase='candidate_evaluation'
                     s.save(attempt_folder/'repair_patch.json',patch)
                     sc=policy.patch_schema(base_schema,patch['schema_patch'],material,sampled_source(source))
@@ -507,6 +543,12 @@ def train(output,indices,allow_engineering_update=False,round_observer=None,init
                 'graph_quality_critical_issues':[
                     issue['code'] for issue in (final['graph'].get('graph_quality') or {}).get('issues',[])
                     if issue.get('severity')=='critical']}
+            if contexts:
+                receipt=domain.audit(source,schema,final['graph'],requirements,coverage)
+                s.save(folder/'competency_audit.json',receipt)
+                result.update(domain_packet_sha256=contexts[n]['packet_sha256'],
+                              requirements_sha256=s.digest(read(folder/'requirements.json')),
+                              competency_audit_sha256=s.digest(receipt))
             results.append(result)
             s.save(output/'schema_final.json',schema);s.save(output/'functions_final.json',functions)
             export_schema(schema,output/'schema_final.owl')
@@ -618,8 +660,12 @@ if __name__=='__main__':
     parser.add_argument('--training',type=Path,default=EXPERIMENT/'train')
     parser.add_argument('--replayed',type=Path,default=EXPERIMENT/'train_replay')
     parser.add_argument('--indices',type=int,nargs='+',default=list(range(1,36)),help='Training sequence IDs (1-35); subset runs are pilots, not the full benchmark')
+    parser.add_argument('--requirements-batch-size',type=int,choices=range(8),default=0,
+                        help='Training only. 0 keeps single-task v6, 1-7 enables shared domain specifications.')
     parser.add_argument('--resume-engineering-fix',action='store_true');args=parser.parse_args()
     if len(set(args.indices))!=len(args.indices) or any(i<1 or i>35 for i in args.indices):parser.error('indices must be unique training IDs in 1-35')
-    if args.stage=='train':train(args.output or EXPERIMENT/'train',args.indices,args.resume_engineering_fix)
+    if args.stage!='train' and args.requirements_batch_size:parser.error('Domain specification is training only')
+    if args.stage=='train':train(args.output or EXPERIMENT/'train',args.indices,args.resume_engineering_fix,
+                                 requirements_batch_size=args.requirements_batch_size)
     elif args.stage=='replay':frozen_run(args.training,args.output or EXPERIMENT/'train_replay','train')
     else:infer(args.training,args.replayed,args.output or EXPERIMENT/'test')

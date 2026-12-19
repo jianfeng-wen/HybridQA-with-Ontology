@@ -42,6 +42,8 @@
 
 ### 2. 训练（35 题，逐题累积）
 
+训练可选 `--requirements-batch-size 1` 至 `7`。开启后先在声明的训练题中分批生成共享规格，再按原顺序逐题起草需求和更新 S/F。详见[两级需求分析](domain_requirements_v6_zh.md)。
+
 ```
 对每道训练题：
   需求分析 → Schema 补丁 → OWL 校验 → 构图 → 组合函数 → 试运行 → Judge 诊断 → 修复
@@ -50,7 +52,8 @@
 
 | 环节 | 模块/脚本 |
 |---|---|
-| 训练主循环 | `src/fibo_hybridqa/run_hybridqa_function_v6.py`（`train`） |
+| 训练主循环 | `scripts/run_hybridqa_function_v6.py`（`train`） |
+| 领域规格与单题需求 | `domain_requirements_v6.py`、`requirements_v6.py`、`requirement_paths_v6.py` |
 | 补丁与校验 | `sequential_schema_v4.py`（`patch_schema`）、`schema_policy_v6.py` |
 | 构图 | `paper_function_agent_v6.py` 中的构图流程、`source_units_hybridqa_v6.py` |
 | Judge/修复 | `ontology_evaluation_v6.py`、`function_failure_diagnosis_v6.py` |
