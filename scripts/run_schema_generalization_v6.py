@@ -10,7 +10,7 @@ import evaluate_schema_generalization_v6 as frozen
 
 
 def run(output,train_indices,holdout_indices,split='train',repairs=3,
-        allow_engineering_update=False,requirements_batch_size=0):
+        allow_engineering_update=False,requirements_batch_size=0,*,batch_size=7,legacy_sequential=False):
     sources,questions,_,_=load_inputs('train')
     eval_sources,eval_questions,_,_=load_inputs(split)
     for indices,pool in ((train_indices,questions),(holdout_indices,eval_questions)):
@@ -23,7 +23,12 @@ def run(output,train_indices,holdout_indices,split='train',repairs=3,
     plan={'train_indices':train_indices,'holdout_indices':holdout_indices,'holdout_split':split,
           'repair_budget':repairs,'protocol':train.inference_protocol(),
           'policy':'training Judge sees gold; Build source+S only; heldout kernel frozen'}
-    plan.update(train.domain_protocol(train_indices,requirements_batch_size))
+    if legacy_sequential:
+        plan.update(train.domain_protocol(train_indices,requirements_batch_size))
+    else:
+        import run_batch_hybridqa_v6 as batch
+        plan.update(mode='batch_v6',batch_size=requirements_batch_size or batch_size,
+                    batch_protocol=batch.protocol())
     if (output/'plan.json').exists() and read(output/'plan.json')!=plan:
         old=read(output/'plan.json')
         old_settings={k:v for k,v in old.items() if k!='protocol'}
@@ -32,10 +37,13 @@ def run(output,train_indices,holdout_indices,split='train',repairs=3,
             raise ValueError('Experiment plan changed; choose a new directory')
         s.save(output/'plan_revisions'/(s.digest(old)+'.json'),old)
     s.save(output/'plan.json',plan)
-    train.train(output/'train',train_indices,max_joint_repairs=repairs,
-                round_observer=RoundAudit(output/'train'),
-                requirements_batch_size=requirements_batch_size,
-                allow_engineering_update=allow_engineering_update)
+    if legacy_sequential:
+        train.train(output/'train',train_indices,max_joint_repairs=repairs,
+                    round_observer=RoundAudit(output/'train'),
+                    requirements_batch_size=requirements_batch_size,
+                    allow_engineering_update=allow_engineering_update)
+    else:
+        batch.train(output/'train',train_indices,requirements_batch_size or batch_size,repairs)
     frozen.run(output/'train',output/'holdout',split,holdout_indices)
 
 
@@ -46,6 +54,9 @@ if __name__=='__main__':
     p.add_argument('--holdout-split',choices=['train','test'],default='train')
     p.add_argument('--repair-budget',type=int,choices=range(1,6),default=3)
     p.add_argument('--requirements-batch-size',type=int,choices=range(8),default=0)
+    p.add_argument('--batch-size',type=int,default=7)
+    p.add_argument('--legacy-sequential',action='store_true')
     p.add_argument('--resume-engineering-fix',action='store_true');a=p.parse_args()
     run(a.output,a.train_indices,a.holdout_indices,a.holdout_split,a.repair_budget,
-        a.resume_engineering_fix,a.requirements_batch_size)
+        a.resume_engineering_fix,a.requirements_batch_size,batch_size=a.batch_size,
+        legacy_sequential=a.legacy_sequential)

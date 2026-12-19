@@ -21,6 +21,7 @@ def main():
   Key discovery      python scripts/study_key_learning_v6.py --help
   Requirements       python scripts/study_requirements_v6.py --help
   Domain preview     python scripts/preview_domain_requirements_v6.py --help
+  Batch training     python scripts/run_batch_hybridqa_v6.py --help
   Joint schema       python scripts/study_joint_schema_v6.py --help
   Query bindings     python scripts/study_query_bindings_v6.py --help
   Text extraction    python scripts/study_text_extraction_v6.py --help

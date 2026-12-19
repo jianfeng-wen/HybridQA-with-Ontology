@@ -107,9 +107,9 @@ def test_engineering_resume_archives_old_plan_but_rejects_split_changes(monkeypa
          'policy':'training Judge sees gold; Build source+S only; heldout kernel frozen'}
     s.save(tmp_path/'plan.json',old)
     with pytest.raises(ValueError,match='plan changed'):
-        full.run(tmp_path,[1],[1],split='test',repairs=3)
-    full.run(tmp_path,[1],[1],split='test',repairs=3,allow_engineering_update=True)
+        full.run(tmp_path,[1],[1],split='test',repairs=3,legacy_sequential=True)
+    full.run(tmp_path,[1],[1],split='test',repairs=3,allow_engineering_update=True,legacy_sequential=True)
     assert len(list((tmp_path/'plan_revisions').glob('*.json')))==1
     assert [name for name,_ in calls]==['train','frozen']
     with pytest.raises(ValueError,match='plan changed'):
-        full.run(tmp_path,[1],[1],split='test',repairs=4,allow_engineering_update=True)
+        full.run(tmp_path,[1],[1],split='test',repairs=4,allow_engineering_update=True,legacy_sequential=True)

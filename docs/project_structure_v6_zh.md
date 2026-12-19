@@ -40,23 +40,23 @@
 
 读取入口：`scripts/experiment_data_hybridqa_v1.py`（`load_inputs`、`role_environment`、`model_roles`）。
 
-### 2. 训练（35 题，逐题累积）
+### 2. 训练（按批次更新）
 
-训练可选 `--requirements-batch-size 1` 至 `7`。开启后先在声明的训练题中分批生成共享规格，再按原顺序逐题起草需求和更新 S/F。详见[两级需求分析](domain_requirements_v6_zh.md)。
+主入口默认使用批次控制器，批大小由 `--batch-size` 指定，默认 7。每批只起草一份 R、一次 Schema 提案，基于合图联合生成 F。旧两级需求与逐题训练通过 `--legacy-sequential` 保留，不能与新分数混用。详见[批次流程](batch_pipeline_v6_zh.md)。
 
 ```
-对每道训练题：
-  需求分析 → Schema 补丁 → OWL 校验 → 构图 → 组合函数 → 试运行 → Judge 诊断 → 修复
-  采纳后的 Schema/函数库传给下一题
+对每批训练语料：
+  联合需求 → Schema 补丁 → OWL 校验 → 分块抽取并合图 → 全图函数库 → 批内试运行 → 批次 Judge → 修复
+  采纳后的 Schema/函数库传给下一批
 ```
 
 | 环节 | 模块/脚本 |
 |---|---|
-| 训练主循环 | `scripts/run_hybridqa_function_v6.py`（`train`） |
-| 领域规格与单题需求 | `domain_requirements_v6.py`、`requirements_v6.py`、`requirement_paths_v6.py` |
+| 训练主循环 | `scripts/run_hybridqa_function_v6.py` CLI 路由到 `scripts/run_batch_hybridqa_v6.py` |
+| 批次需求与 Schema | `batch_requirements_v6.py` |
 | 补丁与校验 | `sequential_schema_v4.py`（`patch_schema`）、`schema_policy_v6.py` |
-| 构图 | `paper_function_agent_v6.py` 中的构图流程、`source_units_hybridqa_v6.py` |
-| Judge/修复 | `ontology_evaluation_v6.py`、`function_failure_diagnosis_v6.py` |
+| 构图 | `source_units_hybridqa_v6.py` 分块抽取，`batch_graph_v6.py` 合图 |
+| 批次 Judge/修复 | `scripts/run_batch_hybridqa_v6.py` |
 | 入口 | `scripts/run_schema_generalization_v6.py`（训练 + 冻结评测一步完成） |
 
 ### 3. 冻结

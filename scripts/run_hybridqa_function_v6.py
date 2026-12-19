@@ -661,11 +661,24 @@ if __name__=='__main__':
     parser.add_argument('--replayed',type=Path,default=EXPERIMENT/'train_replay')
     parser.add_argument('--indices',type=int,nargs='+',default=list(range(1,36)),help='Training sequence IDs (1-35); subset runs are pilots, not the full benchmark')
     parser.add_argument('--requirements-batch-size',type=int,choices=range(8),default=0,
-                        help='Training only. 0 keeps single-task v6, 1-7 enables shared domain specifications.')
+                        help='Deprecated alias for batch size, or shared R size in legacy sequential mode.')
+    parser.add_argument('--batch-size',type=int,default=7)
+    parser.add_argument('--repair-budget',type=int,default=1)
+    parser.add_argument('--legacy-sequential',action='store_true',help='Reproduce the historical per-question workflow.')
     parser.add_argument('--resume-engineering-fix',action='store_true');args=parser.parse_args()
     if len(set(args.indices))!=len(args.indices) or any(i<1 or i>35 for i in args.indices):parser.error('indices must be unique training IDs in 1-35')
     if args.stage!='train' and args.requirements_batch_size:parser.error('Domain specification is training only')
-    if args.stage=='train':train(args.output or EXPERIMENT/'train',args.indices,args.resume_engineering_fix,
-                                 requirements_batch_size=args.requirements_batch_size)
+    if args.stage=='train':
+        if args.legacy_sequential:
+            train(args.output or EXPERIMENT/'train',args.indices,args.resume_engineering_fix,
+                  requirements_batch_size=args.requirements_batch_size)
+        else:
+            import run_batch_hybridqa_v6 as batch
+            batch.train(args.output or EXPERIMENT/'batch_train',args.indices,
+                        args.requirements_batch_size or args.batch_size,args.repair_budget)
+    elif read(args.training/'summary.json').get('mode')=='batch_v6':
+        import run_batch_hybridqa_v6 as batch
+        batch.frozen(args.training,args.output or EXPERIMENT/('batch_replay' if args.stage=='replay' else 'batch_test'),
+                     'train' if args.stage=='replay' else 'test')
     elif args.stage=='replay':frozen_run(args.training,args.output or EXPERIMENT/'train_replay','train')
     else:infer(args.training,args.replayed,args.output or EXPERIMENT/'test')

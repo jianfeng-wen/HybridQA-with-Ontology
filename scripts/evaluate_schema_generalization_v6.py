@@ -34,6 +34,9 @@ def run(training,output,split,indices):
     if training==output or training in output.parents or output in training.parents:
         raise ValueError('Frozen evaluation must use a separate sibling output directory')
     sources,questions,gold,metric,used=select_holdout(training,split,indices)
+    if read(training/'summary.json').get('mode')=='batch_v6':
+        from run_batch_hybridqa_v6 import frozen
+        return frozen(training,output,split,indices)
     schema=read(training/'schema_final.json');functions=read(training/'functions_final.json')
     status = read(training/'summary.json')
     manifest={**driver.release_metadata(training, status, schema, functions),
