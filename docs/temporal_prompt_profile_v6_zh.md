@@ -10,6 +10,8 @@
 
 当语料有时间限定时，提示模型使用通用 TemporalPosition、TemporalInterval，以及承载限定关系的记录。命名可以用 NameUsage，任职、成员关系和观测采用相同模式。构图仅能使用当前 S 的真实类和属性；缺少表达能力时报告 Schema 缺口。
 
+新批次取消旧别名定义的兼容要求：不保留或新建 `nameAliasValidFrom/nameAliasValidTo`，名称时间改由 NameUsage 的区间及起止 TemporalPosition 表达。此变更不改写历史实验产物，也不自动迁移旧冻结内核。
+
 | semantic_role | 数据类型及内容 |
 | --- | --- |
 | temporal_raw_text | string，原文时间短语 |

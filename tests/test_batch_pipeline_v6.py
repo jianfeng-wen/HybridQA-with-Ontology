@@ -201,6 +201,11 @@ def test_one_global_requirements_document():
     }
     req = br.validate(value, [1, 2], refs)
     assert len(req["needs"]) == 1 and len(req["needs"][0]["evidence"]) == 2
+    value["needs"][0]["tasks"] = [1]
+    with pytest.raises(ValueError, match=r"Task 2:.*need=N, declared tasks=\[1\]"):
+        br.validate(value, [1, 2], refs)
+    assert value["needs"][0]["tasks"] == [1]  # Feedback never silently changes applicability.
+    value["needs"][0]["tasks"] = [1, 2]
     value["competencies"].reverse()
     with pytest.raises(ValueError, match="in order"):
         br.validate(value, [1, 2], refs)

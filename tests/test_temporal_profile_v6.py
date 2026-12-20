@@ -67,7 +67,11 @@ def test_schema_quote_feedback_displays_original_without_rewriting_the_proposal(
     refs = {'T1_P0S0': {'source_id': 'p', 'quote': 'It followed an unusual agreement.'}}
     patch = {'classes_upsert': [{'id': 'Event', 'evidence': [
         {'source_id': 'T1_P0S0', 'quote': 'It followed a unusual agreement.'}]}]}
+    patch['data_properties_upsert'] = [{'id': 'eventDescription', 'evidence': [
+        {'source_id': 'T1_P0S0', 'quote': 'It followed a unusual agreement.'}]}]
     before = deepcopy(patch)
-    with pytest.raises(ValueError, match='an unusual agreement'):
+    with pytest.raises(ValueError, match='an unusual agreement') as error:
         br.expand_references(patch, refs)
+    assert 'Event' in str(error.value) and 'eventDescription' in str(error.value)
+    assert str(error.value).count('original_unit') == 1
     assert patch == before

@@ -57,6 +57,8 @@ Unify recurring entities and roles across sources. Differentiate entity, event, 
 and aggregate grains. Preserve time, role, geography, equality, ranking and aggregation.
 Do not draft separate requirements documents per question. Shared needs have globally unique
 IDs and identify all applicable task IDs. Competencies bind each task to these global needs.
+For every competency with task=t and every referenced need ID, that need's tasks must include t.
+Cross-check these references before returning; source provenance does not limit task applicability.
 R is a conceptual specification of what the Schema must express, NOT an instance fact ledger.
 Use basis=task for requirements derived from task_description or the supplied questions;
 basis=corpus for structure observed in the corpora; basis=modeling_hypothesis for domain knowledge
@@ -226,8 +228,11 @@ def validate(value, indices, refs):
     for c in result["competencies"]:
         if len(c["needs"]) != len(set(c["needs"])) or not set(c["needs"]) <= by_id.keys():
             errors.append(f"Task {c['task']}: competency must bind distinct valid global need IDs")
-        if any(c["task"] not in by_id[k]["tasks"] for k in c["needs"] if k in by_id):
-            errors.append(f"Task {c['task']}: need task membership does not cover its competency")
+        for k in c["needs"]:
+            if k in by_id and c["task"] not in by_id[k]["tasks"]:
+                errors.append(f"Task {c['task']}: need task membership does not cover its competency: "
+                    f"need={k}, declared tasks={by_id[k]['tasks']}. If this need applies, include "
+                    f"task {c['task']} in that need's tasks; otherwise remove this competency reference.")
     if errors:
         # One response can contain several independent errors; expose them together
         # within invoke's feedback budget instead of spending one retry per error.
@@ -257,6 +262,7 @@ def guard_patch(previous, patch, material, current):
 
 def expand_references(patch, refs):
     result = deepcopy(patch)
+    mismatches = {}
     for group in ("classes", "object_properties", "data_properties", "constraints"):
         for obj in result.get(group + "_upsert", []):
             for ref in obj["evidence"]:
@@ -264,9 +270,15 @@ def expand_references(patch, refs):
                 if alias in refs:
                     unit = refs[alias]
                     if ref["quote"] not in unit["quote"]:
-                        raise ValueError(f"Quote must belong to the referenced source unit {alias}. "
-                            f"Copy a short EXACT substring; preserve grammar/spelling. Original unit: {unit['quote'][:1400]!r}")
+                        mismatch = mismatches.setdefault(alias, {
+                            'source_unit': alias, 'element_ids': [], 'original_unit': unit['quote'][:1400]})
+                        if obj['id'] not in mismatch['element_ids']:
+                            mismatch['element_ids'].append(obj['id'])
                     ref["source_id"] = unit["source_id"]
+    if mismatches:
+        raise ValueError('Quote must belong to the referenced source unit. Fix EVERY listed element; '
+            'copy a short EXACT substring and preserve grammar/spelling. '+
+            json.dumps(list(mismatches.values()), ensure_ascii=False))
     return result
 
 

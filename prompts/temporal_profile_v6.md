@@ -30,8 +30,10 @@ Keep exact day-precision date properties where appropriate; date cannot hold vag
 
 Time qualifies a fact or relation usage: naming, employment, membership, ownership and observations
 need a record when participants, time or source-relative status must be kept together.
-For naming, prefer NameUsage linking the named subject to a name and TemporalInterval/status;
-reuse NameAlias text/type definitions if present. Other domains use the same qualified-relation
+For naming, use NameUsage linking the named subject to name text/category and TemporalInterval/status.
+Do not retain or introduce the legacy nameAliasValidFrom/nameAliasValidTo date properties in new
+schemas; represent naming time through interval beginning/end TemporalPositions instead.
+Other domains use the same qualified-relation
 pattern. The category 'sponsored name' does not encode currentness. Preserve current statements
 separately from explicitly ended uses, even for the same subject and name.
 
