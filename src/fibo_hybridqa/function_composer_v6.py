@@ -8,6 +8,7 @@ from . import domain_requirements_v6 as domain
 from . import sequential_schema_v4 as s
 from .domain_kernel_v6 import useful
 from .function_catalog_policy_v6 import check_proposal, exercise, select_catalog
+from .temporal_profile_v6 import guidance as temporal_guidance
 from .typed_composition_v6 import catalog, compile_function
 
 
@@ -71,6 +72,9 @@ On repair, keep validated functions from previous_functions; fix pending_functio
 All pending errors and execution traces are provided together. Do not regenerate working tools
 merely because another candidate failed. No reference answers or scores are supplied.
 """
+
+
+GUIDANCE += temporal_guidance('compose')
 
 
 def compose(client, prompt, payload, schema, graph, previous, material, folder,

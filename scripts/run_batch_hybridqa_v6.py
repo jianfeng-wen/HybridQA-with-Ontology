@@ -14,6 +14,8 @@ from fibo_hybridqa import schema_policy_v6 as policy
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.coverage_policy_v6 import coverage_report, require_valid_references
 from fibo_hybridqa.domain_kernel_v6 import transition
+from fibo_hybridqa.temporal_profile_v6 import audit as temporal_audit
+from fibo_hybridqa.temporal_profile_v6 import guidance as temporal_guidance
 
 
 class Fault(s.Strict):
@@ -76,6 +78,9 @@ predicates or classes. Map every global requirement once. The full batch graph a
 will be rebuilt after the patch. Report unsupported requirements rather than guess."""
 
 
+REPAIR += temporal_guidance('repair')
+
+
 def groups(indices, size):
     if not indices or len(set(indices)) != len(indices) or size < 1:
         raise ValueError("Distinct task indices and positive batch size required")
@@ -113,6 +118,12 @@ def batch_build(client, schema, sources, folder):
         material.update(s.source_material(source))
     graph, audit = bg.merge(schema, graphs, material, s.digest(list(sources)))
     quality = legacy.apply_graph_quality(folder, schema, graph)
+    temporal = temporal_audit(schema, graph)
+    s.save(folder / 'temporal_profile_audit.json', temporal)
+    if not temporal['passed']:
+        quality['passed'] = False
+        quality.setdefault('issues', []).append({'code': 'temporal_profile_invalid', 'details': temporal['errors']})
+        s.save(folder / 'graph_quality.json', quality)
     # A chunk need not instantiate every class in the shared Schema. Coverage is a
     # property of the complete batch graph. Do preserve quarantined reference failures.
     if any(not q.get("binding_passed", True) for q in source_quality):

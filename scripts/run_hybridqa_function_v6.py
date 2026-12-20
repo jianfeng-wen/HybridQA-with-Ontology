@@ -42,7 +42,10 @@ TASK_DESCRIPTION='Answer questions over one Wikipedia table and its linked text 
 PROMPTS=ROOT/'prompts/function_pipeline_hybridqa_v6'
 
 
-def prompts():return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8') for n in ('requirements','draft','build','compose','agent','judge','repair')}
+def prompts():
+    from fibo_hybridqa.temporal_profile_v6 import guidance
+    return {n:(PROMPTS/f'{n}.md').read_text(encoding='utf-8')+guidance(n)
+            for n in ('requirements','draft','build','compose','agent','judge','repair')}
 
 
 def domain_protocol(indices, size):
@@ -57,12 +60,12 @@ def domain_protocol(indices, size):
 
 def inference_protocol():
     names=['query_bindings_v6.py','joint_schema_v6.py','domain_kernel_v6.py','domain_graph_v6.py','football_paths_v6.py','bridge_audit_v6.py','auto_decomposition_catalog_v6.py',
-           'pipeline_decomposition_v6.py','candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','typed_composition_v6.py','function_composer_v6.py','function_specialization_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','grounding_patterns_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','graph_quality_v6.py','physical_units_v6.py','function_calls_v6.py','schema_arguments_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
+           'pipeline_decomposition_v6.py','candidate_review_v6.py','candidate_evidence_v6.py','test_bindings_v6.py','relation_scope_v6.py','review_packet_v6.py','grounding_v6.py','program_contract_v6.py','typed_composition_v6.py','function_composer_v6.py','function_specialization_v6.py','temporal_profile_v6.py','slot_candidates_v6.py','matching_policy_v6.py','function_semantic_audit_v6.py','grounding_patterns_v6.py','ontology_evaluation_v6.py','coverage_policy_v6.py','graph_identity_v6.py','graph_quality_v6.py','physical_units_v6.py','function_calls_v6.py','schema_arguments_v6.py','oak_runtime_v6.py','function_catalog_policy_v6.py','paper_function_agent_v6.py','paper_acceptance_v1.py','sequential_schema_v4.py','operator_contracts.py','function_models_v4.py',
            'oak_runtime_v4.py','frozen_function_agent.py','schema_function_agent_v5.py','graph_bindings_v4.py',
            'requirements_v2.py','requirements_v6.py','schema_policy_v6.py','acceptance_policy_v3.py','reasoner_policy_v3.py','graph_policy_v6.py','owl_export_v4_policy.py','source_units_v4.py','source_units_hybridqa_v6.py','hybridqa_data.py','judge_v4.py','model_client_v4.py','owl_export_v5.py']
     paths=[ROOT/'src/fibo_hybridqa'/n for n in names]+[Path(__file__),Path(__file__).parent/'experiment_data_hybridqa_v1.py']
     return {'data_cube_enabled':False,'code_sha256':{str(f.relative_to(ROOT)):sha(f) for f in paths},
-            'prompts':{n:sha(PROMPTS/f'{n}.md') for n in ('build','units','agent')}}
+            'prompts':{**{n:sha(PROMPTS/f'{n}.md') for n in ('build','units','agent')}, 'temporal_profile':sha(ROOT/'prompts/temporal_profile_v6.md')}}
 
 
 def draft_schema(client,prompt,question,source,requirements,schema,feedback,material,cache,guidance):

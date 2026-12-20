@@ -1,9 +1,12 @@
 """TBox-only schema modeling without external Data Cube dependencies."""
-from copy import deepcopy
 import re
+from copy import deepcopy
 from typing import Literal
+
 from pydantic import Field
+
 from . import sequential_schema_v4 as s
+
 
 class ClassDef(s.ClassDef):
     equivalent_classes: list[str] = Field(default_factory=list)
@@ -140,7 +143,10 @@ def check_schema(value, material, allow_empty=False):
             raise ValueError('Constraint property must have a compatible domain: '+c['id'])
         if c['kind'] in ('some_values_from','all_values_from'):
             if kinds[p['id']]!='object_properties' or c['filler_class'] not in classes:
-                raise ValueError('Quantified restriction requires object property and known filler class')
+                raise ValueError('Quantified restriction requires object property and known filler class: '
+                    f"constraint={c['id']}, property={p['id']}, property_kind={kinds[p['id']]}, "
+                    f"filler_class={c['filler_class']!r}. String enums belong in data-property "
+                    'definitions; do not encode literal values as class restrictions.')
             if not s.subclass(c['filler_class'],p['range'],schema):
                 raise ValueError('Restriction filler must be compatible with property range')
         elif c['count'] is None: raise ValueError('Cardinality restriction needs count')

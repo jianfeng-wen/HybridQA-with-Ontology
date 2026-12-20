@@ -13,6 +13,7 @@ from .coverage_policy_v6 import coverage_report, require_valid_references
 from .domain_kernel_v6 import domain_sample, guard_schema
 from .hybridqa_data import sampled_source
 from .requirements_v6 import Draft
+from .temporal_profile_v6 import guidance as temporal_guidance
 
 
 class BatchNeed(s.Strict):
@@ -80,8 +81,10 @@ Primary_key is a list of independent paths. Two direct components are [["a"],["b
 not [["a","b"]]. Only object properties may precede another predicate along a key path.
 Use original evidence from any batch source, never another task's question as fact evidence.
 source_id may be a displayed alias from evidence_index; it will be expanded to its original address.
-The quote must be a literal substring of that exact displayed source unit. semantic_role must describe
-the actual predicate meaning; different attributes must not all use a generic role such as attribute.
+The quote must be a literal substring of that exact displayed source unit.
+Use short supporting spans where possible. Preserve source spelling and grammatical errors;
+never improve an evidence quote's grammar or silently replace words.
+semantic_role must describe the actual predicate meaning; different attributes must not all use a generic role such as attribute.
 Do not impose cardinalities based on observed rows. If identity is not justified, leave its key empty.
 Retain committed IDs and core signatures. Add compatible definitions for newly needed scope.
 Map every global requirement once in coverage. Coverage is structural, not semantic proof."""
@@ -91,6 +94,10 @@ This stage defines types and predicates only. Return primary_key=[] on ALL class
 Existing committed keys are restored by the controller. New keys are selected in the next stage
 from paths enumerated over your actual declared predicates. Never guess a key predicate name here.
 """
+
+
+REQUIREMENTS += temporal_guidance('requirements')
+DRAFT += temporal_guidance('draft')
 
 
 class KeyChoice(s.Strict):
@@ -257,7 +264,8 @@ def expand_references(patch, refs):
                 if alias in refs:
                     unit = refs[alias]
                     if ref["quote"] not in unit["quote"]:
-                        raise ValueError(f"Quote must belong to the referenced source unit {alias}")
+                        raise ValueError(f"Quote must belong to the referenced source unit {alias}. "
+                            f"Copy a short EXACT substring; preserve grammar/spelling. Original unit: {unit['quote'][:1400]!r}")
                     ref["source_id"] = unit["source_id"]
     return result
 

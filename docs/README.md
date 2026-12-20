@@ -12,6 +12,8 @@
 
 [有类型的领域函数组合](domain_function_composition_v6_zh.md) 说明完整领域调用、类型编译、输出依赖检查和逐函数验证修复。
 
+[共享时间表达提示规范](temporal_prompt_profile_v6_zh.md) 说明 Schema、构图和函数阶段如何统一处理时间精度、修饰与来源相对状态。
+
 [文本经历、指代与时间绑定](text_episodes_v6_zh.md) 记录固定 S 下的规划取证、经历抽取和两人物反例。
 
 [文本逐句抽取与覆盖检查](text_extraction_v6_zh.md) 记录固定 Schema 下的人物主体、球员与教练经历、时间限定及缺口对照。

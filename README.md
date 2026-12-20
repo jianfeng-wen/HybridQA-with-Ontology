@@ -14,6 +14,8 @@
 
 [领域函数组合](docs/domain_function_composition_v6_zh.md)：Composer 封装完整推理模式，编译类型适配并逐函数在 G 上测试，局部修复失败候选，保留有效工具。
 
+[共享时间表达规范](docs/temporal_prompt_profile_v6_zh.md)：R/S/G/F 使用同一时间提示规范，保留原文、精度、模糊限定与来源相对状态，合图后做结构审计。
+
 [需求规格、批量建模与表格抽取对照](docs/requirements_study_v6_zh.md) 从领域任务生成需求草案，检查声明的谓词路径，并对比单元格附表头与模型选列。
 
 [从实例学习类主键](docs/key_learning_v6_zh.md) 逐轮检验候选键，在原表检查误合并与误拆分，并用进球纪录验证事件类迁移和函数回放。
