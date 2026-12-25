@@ -83,6 +83,16 @@ task ID. Use actual Schema IDs; cite exact source or task:<ID> text and identify
 IDs. No gold, answers, function programs or scores are given. scope is a concise decision summary,
 not private reasoning. A contrast is a review trigger, not proof that any one value is correct."""
 
+REVIEW_EMPTY += """
+The first analysis's natural-language explanation is intentionally withheld: derive scope from
+the ORIGINAL question and associated source facts independently. Requirements describe modeling
+capabilities and may include hypotheses; they are not automatically query filters. Do not invent
+an obligatory or forbidden category from a paraphrase. Inspect the actual literal values on the
+connected candidate records. An assumed non-temporal category restriction is not a valid reason
+to dismiss temporal scope if that restriction is not supported by the question/source. Reassess
+the temporal contrast, or mark ambiguity, rather than treating the assumed restriction as fact.
+"""
+
 
 def fact_context(schema, graph):
     props = {p['id']: p for p in schema['data_properties'] if temporal_property(p)}
@@ -175,14 +185,13 @@ def plan(client, tasks, schema, graph, material, folder, *, requirements=None):
             return value
 
         reviewed, review_key = s.invoke(client, REVIEW_EMPTY,
-            {**payload, 'tasks': empty_tasks, 'initial_empty_contracts':
-             [r for r in initial['tasks'] if r['task'] in empty_ids]}, EmptyTemporalReviews,
+            {**payload, 'tasks': empty_tasks, 'review_trigger': 'initial_conditions_empty'}, EmptyTemporalReviews,
             validate_review, folder/'cache'/'temporal_empty_review')
         reviews = reviewed['reviews']
         replacements = {r['task']: r['contract'] for r in reviews}
         response['tasks'] = [replacements.get(r['task'], r) for r in response['tasks']]
     s.save(folder/'temporal_task_contract.json', {'enabled': True, 'request_key': key, **response,
-        'version': 'associated-facts-empty-review-v2', 'initial_tasks': initial['tasks'],
+        'version': 'associated-facts-blind-empty-review-v3', 'initial_tasks': initial['tasks'],
         'empty_reviews': reviews, 'review_request_key': review_key,
         'contrast_group_count': len(context['contrast_groups']),
                                                  'intent_semantics_verified': False, 'uses_gold': False})

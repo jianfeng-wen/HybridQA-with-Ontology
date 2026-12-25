@@ -193,6 +193,8 @@ def test_empty_temporal_conditions_receive_associated_fact_review(tmp_path, deci
             initial = {'task': 88, 'conditions': [], 'scope': 'No explicit date', 'unsupported_reason': None}
             if payload['output_schema']['title'] == 'TaskContracts':
                 return json.dumps({'tasks': [initial]}), {}, 'stop'
+            assert 'initial_empty_contracts' not in payload
+            assert payload['review_trigger'] == 'initial_conditions_empty'
             reviewed = deepcopy(initial)
             if decision == 'add_conditions':
                 reviewed['conditions'] = [{**contract()['conditions'][0],
