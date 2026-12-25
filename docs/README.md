@@ -20,6 +20,8 @@
 
 [分段构图与空时间条件复核](segmented_temporal_review_v6_zh.md) 说明共享 S/G 的分段验收、流式重复检测和完整事实关联下的空条件复核。
 
+[第2题分段与时间复核实验](question2_segment_review_api_v6_zh.md) 区分构图完成、整图质量失败、旧图答对与新图时间判断仍失败。
+
 [第2题兼容性与时间执行复测](question2_contracts_api_v6_zh.md) 区分范围补丁拦截、构图输出截断及固定图函数对照失败。
 
 [第2题接入时间模块后的 API 复测](question2_timecore_api_v6_zh.md) 分开记录固定模块复用、两轮候选图、函数失败与未采纳结果。
