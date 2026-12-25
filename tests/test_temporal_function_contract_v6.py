@@ -7,7 +7,7 @@ from fibo_hybridqa import schema_policy_v6 as policy
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa.function_composer_v6 import compose
 from fibo_hybridqa.oak_runtime_v6 import run_function
-from fibo_hybridqa.temporal_function_contract_v6 import require_task_execution
+from fibo_hybridqa.temporal_function_contract_v6 import plan, require_task_execution
 from fibo_hybridqa.typed_composition_v6 import compile_function
 
 
@@ -170,3 +170,60 @@ def test_composer_cannot_drop_an_independent_temporal_obligation_on_repair(tmp_p
     history = json.loads((tmp_path/'catalog_validation.json').read_text(encoding='utf-8'))
     assert history['rounds'][0]['execution_tests'][0]['status'] == 'failed'
     assert 'TEMPORAL_TASK_UNENFORCED' in history['rounds'][0]['execution_tests'][0]['error']
+
+
+@pytest.mark.parametrize('decision', ['add_conditions', 'no_temporal_constraint', 'ambiguous'])
+def test_empty_temporal_conditions_receive_associated_fact_review(tmp_path, decision):
+    sc, graph, _, material = fixture()
+    task = {'task': 88, 'question': 'List the relevant appointments'}
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def __init__(self):
+            self.titles = []
+
+        def complete(self, prompt, payload):
+            self.titles.append(payload['output_schema']['title'])
+            context = payload['fact_context']
+            assert context['object_facts'] == graph['object_facts']
+            assert context['data_facts'] == graph['data_facts']
+            assert context['contrast_groups'][0]['participant_id'] == 'o'
+            assert payload['temporal_facts'][0]['subject'] == 'a'
+            initial = {'task': 88, 'conditions': [], 'scope': 'No explicit date', 'unsupported_reason': None}
+            if payload['output_schema']['title'] == 'TaskContracts':
+                return json.dumps({'tasks': [initial]}), {}, 'stop'
+            reviewed = deepcopy(initial)
+            if decision == 'add_conditions':
+                reviewed['conditions'] = [{**contract()['conditions'][0],
+                    'evidence': [{'source_id': 'p', 'quote': 'Appointment Alpha is active.'}]}]
+            if decision == 'ambiguous':
+                reviewed['unsupported_reason'] = 'Scope is not resolved by the source and question'
+            return json.dumps({'reviews': [{'task': 88, 'decision': decision, 'contract': reviewed,
+                'reviewed_entity_ids': ['a', 'b', 'o'],
+                'evidence': [{'source_id': 'task:88', 'quote': task['question']}]}]}), {}, 'stop'
+
+    client = Client()
+    result = plan(client, [task], sc, graph, material, tmp_path)
+    assert client.titles == ['TaskContracts', 'EmptyTemporalReviews']
+    assert bool(result[88]['conditions']) == (decision == 'add_conditions')
+    assert bool(result[88]['unsupported_reason']) == (decision == 'ambiguous')
+    saved = json.loads((tmp_path/'temporal_task_contract.json').read_text(encoding='utf-8'))
+    assert saved['initial_tasks'][0]['conditions'] == [] and saved['empty_reviews']
+
+
+def test_empty_review_cannot_silently_invent_entities(tmp_path):
+    sc, graph, _, material = fixture()
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def complete(self, prompt, payload):
+            row = {'task': 88, 'conditions': [], 'scope': 'All appointments', 'unsupported_reason': None}
+            if payload['output_schema']['title'] == 'TaskContracts':
+                return json.dumps({'tasks': [row]}), {}, 'stop'
+            return json.dumps({'reviews': [{'task': 88, 'decision': 'no_temporal_constraint', 'contract': row,
+                'reviewed_entity_ids': ['invented'], 'evidence': [{'source_id': 'p', 'quote': 'Alpha'}]}]}), {}, 'stop'
+
+    with pytest.raises(s.ModelResponseValidationError, match='actual graph entity'):
+        plan(Client(), [{'task': 88, 'question': 'List all appointments'}], sc, graph, material, tmp_path)

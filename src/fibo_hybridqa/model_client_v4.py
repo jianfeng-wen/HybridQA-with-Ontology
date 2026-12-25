@@ -1,5 +1,6 @@
 """Stream either API, returning only a complete response to the existing pipeline."""
 import json
+from copy import copy
 import httpx
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -38,7 +39,7 @@ def stream_json(raw):
     return value
 
 
-def collect_openai(lines):
+def collect_openai(lines, on_text=None):
     text, usage, finish, done = [], None, None, False
     for raw in sse_events(lines):
         if raw.strip() == '[DONE]':
@@ -57,6 +58,8 @@ def collect_openai(lines):
             if content is not None:
                 if not isinstance(content, str):
                     raise ModelStreamError('Streamed text must be a string')
+                if on_text:
+                    on_text(content)
                 text.append(content)
             if choice.get('finish_reason') is not None:
                 finish = choice['finish_reason']
@@ -66,7 +69,7 @@ def collect_openai(lines):
     return ''.join(text), usage, finish
 
 
-def collect_anthropic(lines):
+def collect_anthropic(lines, on_text=None):
     blocks, usage, finish = {}, {}, None
     started, stopped, final_usage = False, False, False
     for raw in sse_events(lines):
@@ -80,12 +83,16 @@ def collect_anthropic(lines):
         elif kind == 'content_block_start':
             block = event.get('content_block') or {}
             if block.get('type') == 'text':
+                if on_text:
+                    on_text(block.get('text', ''))
                 blocks[event['index']] = [block.get('text', '')]
         elif kind == 'content_block_delta':
             delta = event.get('delta') or {}
             if delta.get('type') == 'text_delta':
                 if event['index'] not in blocks or not isinstance(delta.get('text'), str):
                     raise ModelStreamError('Text delta without a valid text block')
+                if on_text:
+                    on_text(delta['text'])
                 blocks[event['index']].append(delta['text'])
         elif kind == 'message_delta':
             reason = (event.get('delta') or {}).get('stop_reason')
@@ -106,6 +113,12 @@ def collect_anthropic(lines):
 
 
 class ModelClient(OriginalClient):
+    def complete_guarded(self, system, value, *, on_text, max_tokens):
+        view = copy(self)
+        view.env = {**self.env, 'LLM_MAX_TOKENS': str(max_tokens)}
+        view._text_callback = on_text
+        return view.complete(system, value)
+
     def __init__(self,env):
         super().__init__(env)
         proxy=env.get('LLM_HTTP_PROXY')
@@ -145,7 +158,7 @@ class ModelClient(OriginalClient):
             with self.client.stream('POST',endpoint,
                     headers={'x-api-key':self.env['OPENAI_API_KEY'],'anthropic-version':'2023-06-01'},json=body) as response:
                 response.raise_for_status()
-                return collect_anthropic(response.iter_lines())
+                return collect_anthropic(response.iter_lines(), getattr(self, '_text_callback', None))
         options={}
         if self.is_opencode_go:
             options['extra_headers']=self.go_headers
@@ -155,4 +168,4 @@ class ModelClient(OriginalClient):
                 messages=[{'role':'system','content':system},{'role':'user','content':json.dumps(value,ensure_ascii=False)}],
                 temperature=0,max_tokens=int(self.env.get('LLM_MAX_TOKENS','6000')),
                 response_format={'type':'json_object'},stream=True,stream_options={'include_usage':True},**options) as response:
-            return collect_openai(response.iter_lines())
+            return collect_openai(response.iter_lines(), getattr(self, '_text_callback', None))

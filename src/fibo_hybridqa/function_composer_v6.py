@@ -95,7 +95,8 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
     if max_rounds < 1 or max_rounds > 3:
         raise ValueError('Composer rounds must be in 1..3')
     indices = [q['task'] for q in payload['tasks']]
-    task_contracts = temporal_contract.plan(client, payload['tasks'], schema, graph, material, folder)
+    task_contracts = temporal_contract.plan(client, payload['tasks'], schema, graph, material, folder,
+                                           requirements=payload.get('requirements'))
     working = deepcopy(previous)
     observations, rounds, pending, unsupported = [], [], [], []
     for attempt in range(max_rounds):

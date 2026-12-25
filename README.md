@@ -18,6 +18,8 @@
 
 [Schema 继承兼容性与函数时间检查](docs/schema_temporal_execution_v6_zh.md)：修订关系端点时保护原有参与类型，函数通过声明、数据流和执行回执落实任务时间条件。
 
+[分段构图与空时间条件复核](docs/segmented_temporal_review_v6_zh.md)：整批共享 S/G，按原文归属验收各段并检测重复生成，保留事实关联后复核空时间条件。
+
 [需求规格、批量建模与表格抽取对照](docs/requirements_study_v6_zh.md) 从领域任务生成需求草案，检查声明的谓词路径，并对比单元格附表头与模型选列。
 
 [从实例学习类主键](docs/key_learning_v6_zh.md) 逐轮检验候选键，在原表检查误合并与误拆分，并用进球纪录验证事件类迁移和函数回放。

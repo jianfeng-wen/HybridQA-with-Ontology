@@ -44,6 +44,34 @@ def an_events(reason='end_turn'):
     ]
 
 
+def test_guarded_completion_closes_stream_without_changing_main_budget():
+    from fibo_hybridqa.segmented_graph_v6 import RepetitionError, StreamGuard
+    from fibo_hybridqa.temporal_foundation_v6 import POSITION
+    nodes = [{'id': 'e'+str(i), 'class_id': POSITION, 'label': '2001',
+              'evidence': [{'source_id': 'p', 'quote': '2001'}]} for i in range(5)]
+    content = json.dumps({'entities': nodes})
+    data = frames([{'choices': [{'index': 0, 'delta': {'content': content}}]}], True).encode()
+    c = ModelClient({'OPENAI_API_KEY': 'test', 'OPENAI_MODEL': 'test',
+                     'OPENAI_BASE_URL': 'https://test.invalid/v1', 'LLM_MAX_TOKENS': '1000'})
+    c.client.close()
+    stream = ByteChunks(data)
+    seen = []
+
+    def response(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, headers={'content-type': 'text/event-stream'}, stream=stream)
+
+    c.client = OpenAI(api_key='test', base_url=c.url, max_retries=0,
+        http_client=httpx.Client(transport=httpx.MockTransport(response)))
+    try:
+        with pytest.raises(RepetitionError):
+            c.complete_guarded('Build', {}, on_text=StreamGuard().feed, max_tokens=128)
+        assert stream.closed and seen[0]['max_tokens'] == 128
+        assert c.env['LLM_MAX_TOKENS'] == '1000'
+    finally:
+        c.close()
+
+
 class ByteChunks(httpx.SyncByteStream):
     def __init__(self, data, fail=False):
         self.data, self.fail, self.closed = data, fail, False

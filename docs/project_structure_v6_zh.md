@@ -10,6 +10,8 @@
 
 `schema_compatibility_v6.py` 检查端点和继承层次修订能否继续接受旧类型；`temporal_function_contract_v6.py` 从任务提取时间条件，核对函数数据流及执行回执。见[兼容性与执行检查](schema_temporal_execution_v6_zh.md)。
 
+`segmented_graph_v6.py` 按原文单元规划并验收构图段，`model_client_v4.py` 在流式响应中触发重复检测；时间需求分析保留完整事实关联，并对空条件独立复核。见[分段与复核](segmented_temporal_review_v6_zh.md)。
+
 [足球领域诊断与更新规则](domain_kernel_v6_zh.md) 说明 v6 的新流程。包内 `domain_kernel_v6.py` 管理抽样、签名保护和 S/F 联合更新，`domain_graph_v6.py` 检查列角色、引用、表文连接和 SHACL 约束，`domain_probes_v6.py` 从图内取值测试函数。离线入口为 `scripts/audit_domain_kernel_v6.py`。
 
 足球领域按行抽取和证据复核见 `football_paths_v6.py`。使用 `scripts/replay_football_paths_v6.py` 在固定历史训练图的副本上检查主场、效力和赞助关系及相应函数调用。

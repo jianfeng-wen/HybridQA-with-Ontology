@@ -218,8 +218,8 @@ def build_graph(client,prompt,source,schema,cache,*,recheck=None):
                    'other rows and passages. Diagnostics from a prior extraction are not evidence. '
                    'A missing citation may be appropriate. Preserve supported facts and their scope. '
                    'Never fill a cardinality gap by guessing. Report unresolved gaps as issues.')
-    graph,key=s.invoke(client,prompt,payload,CompactGraph,
-        lambda v:expand_graph(v,source,schema,context),cache)
+    from .segmented_graph_v6 import build as segmented_build
+    graph,key=segmented_build(client,prompt,payload,schema,source,context,cache,CompactGraph,expand_graph)
     graph['binding_issues']=binding_issues(schema,graph)
     graph['build_request_keys']=[key]
     cited={e['source_id'] for kind in ('entities','object_facts','data_facts') for f in graph[kind] for e in f.get('evidence',[])}

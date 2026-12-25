@@ -25,11 +25,19 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
         if len(seen)==1:return {'units':[],'bindings':[]},'units'
         return {'entities':[],'object_facts':[],'data_facts':[],'quarantined':[],'unit_resolution_issues':[]},'graph'
     monkeypatch.setattr(s,'invoke',invoke)
+    monkeypatch.setattr(build, 'expand_graph', lambda raw, *a: raw)
     from fibo_hybridqa import graph_bindings_v4
     monkeypatch.setattr(graph_bindings_v4,'binding_issues',lambda *a:[])
-    build.build_graph(None,'prompt',{'context_id':'source'},{},tmp_path)
+    source = {'context_id': 'source', 'table': {'cells': [
+        {'id': 'c', 'row': 0, 'column': 0, 'raw_text': 'Item', 'links': []}],
+        'header_rows': [], 'title': 'Items'}, 'paragraphs': []}
+    schema = s.Schema().model_dump()
+    build.build_graph(None,'prompt',source,schema,tmp_path)
     assert set(seen[0])=={'source','numeric_cells'}
-    assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings'}
+    assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings',
+                         'extraction_segment','accepted_entities','segment_feedback'}
+    assert seen[1]['extraction_segment']['owned_source_ids'] == ['c']
+    assert seen[1]['accepted_entities'] == []
 
 
 def test_build_prompt_contains_stable_binding_contract():
@@ -39,7 +47,7 @@ def test_build_prompt_contains_stable_binding_contract():
     assert 'Never attach a property to a different class' in prompt
     assert 'preserve the exact selected cell value' in prompt
     assert 'Do not replace a table-sourced key fact with a linked-passage full name' in prompt
-    assert 'no question, reference answer, prior graph or targeted repair feedback' in prompt
+    assert 'no question, reference answer, prior experimental graph or query-targeted repair feedback' in prompt
 
 
 def test_compact_graph_limits_aggregated_diagnostics():

@@ -1,0 +1,142 @@
+import json
+from copy import deepcopy
+
+import pytest
+
+from fibo_hybridqa import sequential_schema_v4 as s
+from fibo_hybridqa import temporal_foundation_v6 as core
+from fibo_hybridqa.model_client_v4 import collect_openai
+from fibo_hybridqa.segmented_graph_v6 import (
+    RepetitionError,
+    StreamGuard,
+    build,
+    combine,
+    duplicate_audit,
+    segments,
+)
+
+
+def source():
+    return {'context_id': 'source', 'table': {'cells': [
+        {'id': f'c{i}', 'row': i, 'column': 0, 'raw_text': f'Item{i}', 'links': []} for i in range(7)],
+        'header_rows': [], 'title': 'Items'}, 'paragraphs': [
+        {'id': f'p{i}', 'text': f'Passage{i}'} for i in range(5)]}
+
+
+def entity(eid, label='Example', sid='p'):
+    return {'id': eid, 'class_id': 'Item', 'label': label, 'evidence': [{'source_id': sid, 'quote': label}]}
+
+
+def graph(entities=()):
+    return {'entities': list(entities), 'object_facts': [], 'data_facts': [], 'issues': []}
+
+
+def test_plan_owns_every_original_unit_once_without_splitting_rows():
+    src = source()
+    src['table']['cells'].append({'id': 'second_column', 'row': 0, 'column': 1, 'raw_text': 'x'})
+    plan = segments(src, 2, 2)
+    owned = [sid for part in plan for sid in part['owned_source_ids']]
+    assert len(owned) == len(set(owned)) == len(s.source_material(src))
+    assert next(p for p in plan if 'c0' in p['owned_source_ids'])['owned_source_ids'][:2] == ['c0', 'second_column']
+    with pytest.raises(ValueError, match='positive'):
+        segments(src, 0)
+
+
+def test_stream_guard_stops_repeated_temporal_entities_before_json_finishes():
+    nodes = [{**entity('e'+str(i)), 'class_id': core.POSITION} for i in range(20)]
+    text = json.dumps(graph(nodes))
+    guard = StreamGuard()
+    with pytest.raises(RepetitionError):
+        for char in text:
+            guard.feed(char)
+    assert guard.count == 4 and len(guard.text) < len(text)
+
+
+def test_same_text_from_different_sources_is_not_automatically_deduplicated():
+    nodes = [{**entity('e'+str(i), sid='p'+str(i)), 'class_id': core.POSITION} for i in range(8)]
+    guard = StreamGuard()
+    guard.feed(json.dumps(graph(nodes)))
+    assert guard.count == 8
+    assert duplicate_audit(graph(nodes))['passed']
+
+
+def test_complete_page_duplicates_check_scope_instead_of_merging_by_name():
+    a, b = entity('a'), entity('b')
+    assert not duplicate_audit(graph([a, b]))['passed']
+    value = graph([a, b])
+    value['data_facts'] = [{'id': 'f'+eid, 'subject': eid, 'predicate': 'period', 'value': year,
+                            'evidence': a['evidence']} for eid, year in [('a', '2001'), ('b', '2002')]]
+    assert duplicate_audit(value)['passed']
+
+
+def test_registry_reuse_is_explicit_and_local_ids_do_not_collide():
+    part = {'id': 'Segment_001', 'owned_source_ids': ['p']}
+    first = combine(graph(), graph([entity('a')]), part)
+    assert first['entities'][0]['id'] == 'Segment_001_a'
+    reuse = graph([first['entities'][0]])
+    reuse['data_facts'] = [{'id': 'v', 'subject': 'Segment_001_a', 'predicate': 'name',
+                            'value': 'Example', 'evidence': entity('a')['evidence']}]
+    merged = combine(first, reuse, {**part, 'id': 'Segment_002'})
+    assert len(merged['entities']) == 1 and merged['data_facts'][0]['subject'] == 'Segment_001_a'
+    changed = deepcopy(reuse)
+    changed['entities'][0]['label'] = 'Other'
+    with pytest.raises(ValueError, match='cannot change meaning'):
+        combine(first, changed, part)
+    changed = deepcopy(reuse)
+    changed['data_facts'][0]['evidence'][0]['source_id'] = 'other'
+    with pytest.raises(ValueError, match='OWNERSHIP'):
+        combine(first, changed, part)
+
+
+def test_segments_share_full_source_schema_and_form_one_graph(tmp_path):
+    src = source()
+    sc = s.Schema.model_validate({'classes': [{'id': 'Item', 'label': 'Item', 'description': 'Item',
+        'evidence': [{'source_id': 'c0', 'quote': 'Item0'}]}]}).model_dump()
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def __init__(self):
+            self.calls = []
+
+        def complete(self, prompt, payload):
+            self.calls.append(payload)
+            material = s.source_material(payload['source'])
+            nodes = [entity('e'+str(i), material[sid], sid)
+                     for i, sid in enumerate(payload['extraction_segment']['owned_source_ids'])]
+            return json.dumps(graph(nodes)), {}, 'stop'
+
+    client = Client()
+    merged, key = build(client, '', {'source': src, 'schema': sc}, sc, src, {}, tmp_path,
+                        s.InstanceGraph, lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert len(merged['entities']) == 12 and key
+    assert all(call['source'] == src and call['schema'] == sc for call in client.calls)
+    assert len(client.calls) == 4 and client.calls[-1]['accepted_entities']
+    assert merged['segmented_extraction']['passed']
+    assert len(list(tmp_path.rglob('receipt.json'))) == 4
+
+
+def test_rejected_orphan_time_segment_does_not_become_a_partial_success(tmp_path):
+    src = {'context_id': 'x', 'table': {'cells': []}, 'paragraphs': [{'id': 'p', 'text': '2001'}]}
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def complete(self, prompt, payload):
+            return json.dumps(graph([{**entity('e', '2001'), 'class_id': core.POSITION}])), {}, 'stop'
+
+    with pytest.raises(ValueError, match='SEGMENT_FAILED.*attach every'):
+        build(Client(), '', {'source': src}, core.seed(), src, {}, tmp_path, s.InstanceGraph,
+              lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert not list(tmp_path.rglob('receipt.json'))
+    assert list(tmp_path.rglob('failure_01.json'))
+
+
+def test_openai_stream_calls_guard_before_returning_complete_response():
+    frames = ['data: '+json.dumps({'choices': [{'index': 0, 'delta': {'content': 'part'}}]}), '']
+
+    def fail(_):
+        raise RepetitionError('stop')
+
+    with pytest.raises(RepetitionError):
+        collect_openai(frames, fail)

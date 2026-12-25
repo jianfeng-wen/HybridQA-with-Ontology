@@ -18,6 +18,8 @@
 
 [Schema 继承兼容性与函数时间检查](schema_temporal_execution_v6_zh.md) 说明关系端点修订保护、独立任务条件、静态数据流和实际筛选回执。
 
+[分段构图与空时间条件复核](segmented_temporal_review_v6_zh.md) 说明共享 S/G 的分段验收、流式重复检测和完整事实关联下的空条件复核。
+
 [第2题兼容性与时间执行复测](question2_contracts_api_v6_zh.md) 区分范围补丁拦截、构图输出截断及固定图函数对照失败。
 
 [第2题接入时间模块后的 API 复测](question2_timecore_api_v6_zh.md) 分开记录固定模块复用、两轮候选图、函数失败与未采纳结果。
