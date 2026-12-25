@@ -182,7 +182,8 @@ def expand_graph(value,source,schema,context):
     clean['evidence_normalizations']=evidence_audit
     clean['date_resolution_issues']=date_audit
     clean['binding_report']=binding_report
-    from .temporal_foundation_v6 import source_groups
+    from .temporal_foundation_v6 import complete_evidence, source_groups
+    clean['temporal_evidence_completion'] = complete_evidence(schema, clean)
     clean['temporal_source_groups'] = source_groups(source)
     return clean
 

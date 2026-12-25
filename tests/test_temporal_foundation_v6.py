@@ -224,6 +224,31 @@ def test_table_time_evidence_uses_trusted_row_scope_and_survives_merge():
     assert 'temporal_provenance_mismatch' in codes(t.audit(schema, graph, material))
 
 
+def test_asserted_edges_complete_only_exact_existing_time_and_record_evidence():
+    schema, graph, material = role_example()
+    material.update(date_cell='June 2025', record_cell='Latest proposal')
+    record = next(e for e in graph['entities'] if e['id'] == 'usage2')
+    record['evidence'] = [{'source_id': 'record_cell', 'quote': 'Latest proposal'}]
+    raw = next(f for f in graph['data_facts'] if f['subject'] == 'usage2_decidedAt' and f['predicate'] == t.RAW)
+    raw['evidence'] = [{'source_id': 'date_cell', 'quote': 'June 2025'}]
+    assert not t.audit(schema, graph, material)['passed']
+    original_values = [(f['subject'], f['predicate'], f.get('object', f.get('value')))
+                       for kind in ('object_facts', 'data_facts') for f in graph[kind]]
+    receipt = t.complete_evidence(schema, graph)
+    assert receipt and t.audit(schema, graph, material)['passed']
+    assert [(f['subject'], f['predicate'], f.get('object', f.get('value')))
+            for kind in ('object_facts', 'data_facts') for f in graph[kind]] == original_values
+    assert not t.complete_evidence(schema, graph)  # Idempotent; receipts describe actual additions.
+    bad = deepcopy(graph)
+    raw = next(f for f in bad['data_facts'] if f['subject'] == 'usage2_decidedAt' and f['predicate'] == t.RAW)
+    raw['evidence'] = [{'source_id': 'date_cell', 'quote': 'June 2025'}]
+    edge = next(f for f in bad['object_facts'] if f['subject'] == 'usage2' and f['predicate'] == 'decidedAt')
+    edge['evidence'] = [{'source_id': 'other', 'quote': material['other']}]
+    receipt = t.complete_evidence(schema, bad)
+    assert not any(r['target_id'] == raw['id'] for r in receipt)
+    assert 'temporal_provenance_mismatch' in codes(t.audit(schema, bad, material))
+
+
 def test_modeling_design_checks_ownership_history_and_role_declarations():
     from fibo_hybridqa.requirements_v6 import check_modeling_design
     schema, _, _ = role_example()

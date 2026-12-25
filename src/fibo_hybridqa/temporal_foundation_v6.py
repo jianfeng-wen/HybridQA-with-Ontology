@@ -50,6 +50,37 @@ def source_groups(source):
             for c in source['table']['cells'] if c['row'] not in source['table'].get('header_rows', [])}
 
 
+def complete_evidence(schema, graph):
+    """Project already validated assertion evidence; never invent values or identity links."""
+    entities = {e['id']: e for e in graph['entities']}
+    raw = defaultdict(list)
+    for fact in graph['data_facts']:
+        if fact['predicate'] == RAW:
+            raw[fact['subject']].append(fact)
+    roles = role_properties(schema)
+    receipts = []
+
+    def add(target, evidence, source_fact, reason):
+        existing = {s.digest(ev) for ev in target['evidence']}
+        for ev in evidence:
+            token = s.digest(ev)
+            if token not in existing:
+                target['evidence'].append(deepcopy(ev))
+                existing.add(token)
+                receipts.append({'target_id': target['id'], 'source_fact_id': source_fact,
+                                 'reason': reason, 'evidence': deepcopy(ev)})
+
+    for edge in graph['object_facts']:
+        owner = entities.get(edge['subject'])
+        if owner and s.subclass(owner['class_id'], RECORD, schema) and edge['predicate'] in participant_properties(schema, owner['class_id']):
+            add(owner, edge['evidence'], edge['id'], 'asserted_participant_implies_record_existence')
+        if edge['predicate'] in {AT, BEGIN, END} | set(roles):
+            for fact in raw[edge['object']]:
+                quoted = [ev for ev in edge['evidence'] if fact['value'] in ev['quote']]
+                add(fact, quoted, edge['id'], 'existing_time_text_occurs_in_asserted_edge_quote')
+    return receipts
+
+
 def definitions():
     def element(identifier, description, **fields):
         return dict(id=identifier, label=identifier.removeprefix(PREFIX), description=description,
