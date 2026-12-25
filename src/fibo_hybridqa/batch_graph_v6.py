@@ -13,7 +13,12 @@ def merge(schema, graphs, material, batch_id):
     """Source-local IDs must already be disjoint. Labels never establish cross-source identity."""
     raw = {"entities": [], "object_facts": [], "data_facts": [], "issues": []}
     seen = set()
+    source_groups = {}
     for graph in graphs:
+        for sid, group in graph.get('temporal_source_groups', {}).items():
+            if sid in source_groups and source_groups[sid] != group:
+                raise ValueError('Conflicting temporal source row metadata: '+sid)
+            source_groups[sid] = group
         for e in graph["entities"]:
             if e["id"] in seen:
                 raise ValueError("Duplicate source entity ID; deduplicate input contexts before Build")
@@ -91,7 +96,9 @@ def merge(schema, graphs, material, batch_id):
                 f["object"] = remap[f["object"]]
     canonicalize_fact_ids(raw, batch_id)
     checked = s.check_graph(raw, schema, material)
-    return enrich(schema, checked), {
+    combined = enrich(schema, checked)
+    combined['temporal_source_groups'] = source_groups
+    return combined, {
         "version": "batch-key-merge-v1",
         "decisions": decisions,
         "sources": len(graphs),

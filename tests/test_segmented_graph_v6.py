@@ -155,11 +155,52 @@ def test_rejected_orphan_time_segment_does_not_become_a_partial_success(tmp_path
         def complete(self, prompt, payload):
             return json.dumps(graph([{**entity('e', '2001'), 'class_id': core.POSITION}])), {}, 'stop'
 
-    with pytest.raises(ValueError, match='SEGMENT_FAILED.*attach every'):
+    with pytest.raises(ValueError, match='SEGMENT_FAILED.*time roles'):
         build(Client(), '', {'source': src}, core.seed(), src, {}, tmp_path, s.InstanceGraph,
               lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
     assert not list(tmp_path.rglob('receipt.json'))
     assert list(tmp_path.rglob('failure_01.json'))
+
+
+def test_reused_entity_adds_new_source_evidence_without_mutating_previous_segment():
+    first = combine(graph(), graph([entity('a')]), {'id': 'A', 'owned_source_ids': ['p']})
+    reused = deepcopy(first['entities'][0])
+    reused['evidence'].append({'source_id': 'p2', 'quote': 'Example'})
+    merged = combine(first, graph([reused]), {'id': 'B', 'owned_source_ids': ['p2']})
+    assert {ev['source_id'] for ev in merged['entities'][0]['evidence']} == {'p', 'p2'}
+    assert {ev['source_id'] for ev in first['entities'][0]['evidence']} == {'p'}
+
+
+def test_segment_retries_invalid_temporal_status_instead_of_accepting_it(tmp_path):
+    from fibo_hybridqa import schema_policy_v6 as policy
+    text = 'Item is currently assigned.'
+    src = {'context_id': 'x', 'table': {'cells': []}, 'paragraphs': [{'id': 'p', 'text': text}]}
+    ev = [{'source_id': 'p', 'quote': text}]
+    sc = core.seed()
+    sc['classes'] += [{'id': cid, 'label': cid, 'description': cid, 'evidence': ev,
+                      'parents': parents} for cid, parents in [('Item', []), ('Assignment', [core.RECORD])]]
+    sc['object_properties'].append({'id': 'subject', 'label': 'Subject', 'description': 'Subject',
+        'domain': 'Assignment', 'range': 'Item', 'semantic_role': 'assignment_subject', 'evidence': ev})
+    sc = policy.check_schema(sc, {'p': text})
+
+    class Client:
+        env, protocol, calls = {}, 'fake', 0
+
+        def complete(self, prompt, payload):
+            self.calls += 1
+            if self.calls > 1:
+                assert 'Unknown source-relative temporal status' in payload['validation_feedback']
+            page = graph([{**entity('item'), 'evidence': ev},
+                          {**entity('record'), 'class_id': 'Assignment', 'evidence': ev}])
+            page['object_facts'] = [{'id': 'o', 'subject': 'record', 'predicate': 'subject', 'object': 'item', 'evidence': ev}]
+            page['data_facts'] = [{'id': 'd', 'subject': 'record', 'predicate': core.STATUS,
+                'value': 'plan' if self.calls == 1 else 'current_at_source', 'evidence': ev}]
+            return json.dumps(page), {}, 'stop'
+
+    client = Client()
+    accepted, _ = build(client, '', {'source': src}, sc, src, {}, tmp_path, s.InstanceGraph,
+        lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert client.calls == 2 and core.audit(sc, accepted)['passed']
 
 
 def test_openai_stream_calls_guard_before_returning_complete_response():

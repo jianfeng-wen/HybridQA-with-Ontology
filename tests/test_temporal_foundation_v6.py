@@ -198,6 +198,32 @@ def test_named_interval_role_reuses_boundary_validation():
     assert t.audit(schema, graph, material)['passed']
 
 
+def test_table_time_evidence_uses_trusted_row_scope_and_survives_merge():
+    from fibo_hybridqa.batch_graph_v6 import merge
+    schema, graph, material = role_example()
+    table = {'context_id': 'rows', 'table': {'header_rows': [0], 'cells': [
+        {'id': 'header', 'row': 0}, {'id': 'subject', 'row': 1}, {'id': 'time', 'row': 1},
+        {'id': 'other_time', 'row': 2}]}}
+    material.update(subject='Venue A', time='April 2010', other_time='April 2010', header='Opening')
+    ev_owner = [{'source_id': 'subject', 'quote': 'Venue A'}]
+    ev_time = [{'source_id': 'time', 'quote': 'April 2010'}]
+    next(e for e in graph['entities'] if e['id'] == 'venue')['evidence'] = ev_owner
+    for fact in graph['data_facts']:
+        if fact['subject'] == 'venue_openedAt':
+            fact['evidence'] = deepcopy(ev_time)
+    next(f for f in graph['object_facts'] if f['predicate'] == 'openedAt')['evidence'] = ev_owner + ev_time
+    graph['temporal_source_groups'] = t.source_groups(table)
+    assert 'header' not in graph['temporal_source_groups']
+    assert t.audit(schema, graph, material)['passed']
+    combined, _ = merge(schema, [graph], material, 'row-smoke')
+    assert combined['temporal_source_groups'] == graph['temporal_source_groups']
+    assert t.audit(schema, combined, material)['passed']
+    for fact in graph['data_facts']:
+        if fact['subject'] == 'venue_openedAt':
+            fact['evidence'] = [{'source_id': 'other_time', 'quote': 'April 2010'}]
+    assert 'temporal_provenance_mismatch' in codes(t.audit(schema, graph, material))
+
+
 def test_modeling_design_checks_ownership_history_and_role_declarations():
     from fibo_hybridqa.requirements_v6 import check_modeling_design
     schema, _, _ = role_example()

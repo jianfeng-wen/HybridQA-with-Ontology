@@ -175,6 +175,9 @@ def combine(previous, page, segment):
         if e['id'] in existing:
             if any(e[k] != existing[e['id']][k] for k in ('class_id', 'label')):
                 raise ValueError('SEGMENT_IDS: a registered ID cannot change meaning')
+            target = next(item for item in raw['entities'] if item['id'] == e['id'])
+            evidence = {s.digest(ev): ev for ev in target['evidence'] + e['evidence']}
+            target['evidence'] = list(evidence.values())
             continue
         raw['entities'].append({**deepcopy(e), 'id': remap[e['id']]})
     known = {e['id'] for e in raw['entities']}
@@ -221,9 +224,9 @@ def build(client, prompt, payload, schema, source, context, cache, model, expand
                 if not accepted.get('binding_report', {}).get('passed', True):
                     raise ValueError('SEGMENT_BINDING: '+str(accepted['binding_report']['issues'][-6:]))
                 temporal = timecore.audit(schema, accepted)
-                orphan = [e for e in temporal.get('errors', []) if e.get('code', '').startswith('orphan_temporal_')]
-                if orphan:
-                    raise ValueError('SEGMENT_TEMPORAL: attach every emitted time node to a business fact: '+str(orphan[:4]))
+                if temporal.get('errors'):
+                    raise ValueError('SEGMENT_TEMPORAL: correct time roles, values and source-backed business connections: '
+                                     +str(temporal['errors'][:4]))
                 return page
             try:
                 cached_page = target/'accepted_raw.json'

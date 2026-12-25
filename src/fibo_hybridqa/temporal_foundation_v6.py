@@ -44,6 +44,12 @@ def role_properties(schema):
             if p.get('semantic_role', '').startswith(ROLE_PREFIX)}
 
 
+def source_groups(source):
+    """Trusted source adapter metadata: cells in one row may jointly support a fact."""
+    return {c['id']: 'table_row:'+s.digest([source['context_id'], c['row']])
+            for c in source['table']['cells'] if c['row'] not in source['table'].get('header_rows', [])}
+
+
 def definitions():
     def element(identifier, description, **fields):
         return dict(id=identifier, label=identifier.removeprefix(PREFIX), description=description,
@@ -245,7 +251,9 @@ def audit(schema, graph, material=None):
     reached_positions, reached_intervals = set(), set()
 
     def sources(item):
-        return {e['source_id'] for e in item.get('evidence', []) if e['source_id'] != SOURCE_ID}
+        groups = graph.get('temporal_source_groups', {})
+        return {groups.get(e['source_id'], 'unit:'+e['source_id']) for e in item.get('evidence', [])
+                if e['source_id'] != SOURCE_ID}
 
     for item in [*entities.values(), *graph['object_facts'], *graph['data_facts']]:
         if any(ev['source_id'] == SOURCE_ID for ev in item.get('evidence', [])):
@@ -333,7 +341,8 @@ def audit(schema, graph, material=None):
                     for path_edge in path:
                         shared &= sources(path_edge)
                     if not shared:
-                        error('temporal_provenance_mismatch', i, 'Record, participant, time and connecting edges lack a common corpus source.')
+                        error('temporal_provenance_mismatch', i,
+                              'Owner, participant, time and connecting edges lack a common paragraph or trusted table row.')
         for text in data[(i, TEXT)]:
             if attached and (not linked_raw or any(raw not in text['value'] for raw in linked_raw)):
                 error('temporal_binding_text_mismatch', i, 'Every attached time expression must occur in the record time text.')
@@ -358,4 +367,4 @@ def audit(schema, graph, material=None):
             'orphan_position_count': len(positions-reached_positions),
             'orphan_interval_count': len(intervals-reached_intervals),
             'semantics_verified': False, 'source_coverage_verified': False,
-            'interpretation': 'Structural/evidence compatibility only; shared source does not prove semantic attachment.'}
+            'interpretation': 'Structural/evidence compatibility only; a shared paragraph or table row does not prove semantic attachment.'}
