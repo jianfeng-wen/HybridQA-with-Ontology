@@ -78,10 +78,12 @@ Copy candidate IDs, never invent a property name. Multiple IDs form independent 
 Select no candidates if identity is not justified. Use semantic identity and scope, not just
 uniqueness in the observed rows. Consider repeated participants, time, aggregation and geography.
 Do not use a task selector or a numerical measurement as identity merely because it selects
-one answer. Include every supplied class once. Keys for committed classes are not being edited."""
+one answer. With identity_designs supplied, select all components of ONE global-scope candidate
+or none; source-scoped candidates are not eligible for cross-source merges. A name alone is not
+a global key. Include every supplied class once. Keys for committed classes are not being edited."""
 
 
-def key_menus(schema, previous):
+def key_menus(schema, previous, designs=None):
     old = {c["id"] for c in previous["classes"]}
     menus = {}
     for cls in schema["classes"]:
@@ -105,11 +107,16 @@ def key_menus(schema, previous):
                     follow(prop["range"], path + [prop["id"]], depth - 1)
 
         follow(cls["id"], [], 2)
+        if designs is not None:
+            eligible = {tuple(path) for d in designs if d['class_id'] == cls['id']
+                        for candidate in d.get('key_candidates', []) if candidate['scope'] == 'global'
+                        for path in candidate['paths']}
+            choices = [path for path in choices if tuple(path) in eligible]
         menus[cls["id"]] = {f"K{i}": p for i, p in enumerate(choices)}
     return menus
 
 
-def apply_keys(value, schema, menus, previous, material):
+def apply_keys(value, schema, menus, previous, material, designs=None):
     if sorted(x["class_id"] for x in value["keys"]) != sorted(menus):
         raise ValueError("Select keys once for every new class")
     candidate = deepcopy(schema)
@@ -121,6 +128,12 @@ def apply_keys(value, schema, menus, previous, material):
         if len(ids) != len(set(ids)) or not set(ids) <= menus[cls["id"]].keys():
             raise ValueError(f"Choose distinct candidate IDs from {list(menus[cls['id']])}")
         cls["primary_key"] = [menus[cls["id"]][k] for k in ids]
+        if ids and designs is not None:
+            selected_paths = {tuple(path) for path in cls['primary_key']}
+            allowed = [{tuple(path) for path in key['paths']} for d in designs if d['class_id'] == cls['id']
+                       for key in d.get('key_candidates', []) if key['scope'] == 'global']
+            if selected_paths not in allowed:
+                raise ValueError('Select one complete global-scope identity candidate; partial or source-local keys cannot drive cross-source merges: '+cls['id'])
     candidate = policy.check_schema(candidate, material)
     guard_schema(previous, candidate)
     return candidate
@@ -314,19 +327,21 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
     s.save(folder / 'temporal_schema_integration.json',
            require_integration(schema, result['temporal_bindings'], req, result['coverage']))
     s.save(folder / "schema_proposal.json", {"request_key": key, "proposal": result})
-    menus = key_menus(schema, previous)
+    menus = key_menus(schema, previous, result['modeling_decisions'])
     if menus:
         identity, key = s.invoke(
             client,
             KEYS,
-            {"schema": schema, "requirements": req, "batch": payload, "menus": menus},
+            {"schema": schema, "requirements": req, "batch": payload, "menus": menus,
+             'identity_designs': result['modeling_decisions']},
             Keys,
-            lambda v: {"schema": apply_keys(v, schema, menus, previous, material), "choices": v},
+            lambda v: {"schema": apply_keys(v, schema, menus, previous, material, result['modeling_decisions']), "choices": v},
             folder / "cache",
         )
         schema = identity["schema"]
         s.save(
             folder / "key_selection.json",
-            {"request_key": key, "menus": menus, "choices": identity["choices"], "status": "provisional"},
+            {"request_key": key, "menus": menus, "choices": identity["choices"],
+             'identity_designs': result['modeling_decisions'], "status": "provisional"},
         )
     return schema, req, result["coverage"], material, current

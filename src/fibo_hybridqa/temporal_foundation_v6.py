@@ -180,9 +180,11 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
                 continue
             if prop['id'] in ('nameAliasValidFrom', 'nameAliasValidTo'):
                 errors.append('Legacy alias date property is not part of the temporal interface: '+prop['id'])
-            if prop['domain'].startswith(PREFIX) or any(target in canonical_ids
-                    for key in ('equivalent_properties', 'superproperties', 'inverse_properties')
-                    for target in prop.get(key, [])):
+            if prop['domain'].startswith(PREFIX):
+                errors.append('Do not extend immutable system class '+prop['domain']+' with property '+prop['id']
+                              +'; remove this addition or declare it on a business class. Source citations already use evidence metadata.')
+            if any(target in canonical_ids for key in ('equivalent_properties', 'superproperties', 'inverse_properties')
+                   for target in prop.get(key, [])):
                 errors.append('Do not extend or alias system temporal properties: '+prop['id'])
             if prop['id'] in roles:
                 if (not re.fullmatch(r'temporal_role:[a-z][a-z0-9_]*', prop['semantic_role'])

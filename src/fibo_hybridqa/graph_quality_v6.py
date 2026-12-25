@@ -45,6 +45,27 @@ def assess_graph_quality(schema,graph,coverage=None):
     entities={e['id']:e for e in graph.get('entities',[])}
     probes=[]
     issues=[]
+    identity_checks = []
+    identity_props = [p for p in schema.get('data_properties', [])
+                      if p.get('semantic_role') in ('identity_name', 'identity_identifier', 'identity_alias', 'identity_descriptor')]
+    from .graph_bindings_v4 import identity_rule
+    for entity in entities.values():
+        descriptors = [p['id'] for p in identity_props if s.subclass(entity['class_id'], p['domain'], schema)]
+        if not descriptors:
+            continue  # Historical schemas are not silently migrated.
+        found = [f for f in graph.get('data_facts', []) if f['subject'] == entity['id']
+                 and f['predicate'] in descriptors and str(f['value']).strip() and f.get('evidence')]
+        _, keys = identity_rule(schema, entity['class_id'])
+        identity_checks.append({'entity_id': entity['id'], 'descriptor_fact_count': len(found),
+                                'declared_key': bool(keys)})
+        if not found:
+            issues.append({'code': 'identity_attribute_missing', 'severity': 'critical',
+                'entity_id': entity['id'], 'property_ids': descriptors,
+                'message': 'Declared identity attributes must be extracted as facts; a label is insufficient.'})
+        elif not keys:
+            issues.append({'code': 'identity_merge_key_unresolved', 'severity': 'warning',
+                'entity_id': entity['id'],
+                'message': 'Identity descriptors exist but no declared cross-source key; preserve source-local identity.'})
     if isinstance(coverage,dict) and (coverage.get('error') or coverage.get('all_required_covered') is False):
         issues.append({'code':'requirements_coverage_unverified','severity':'warning',
             'message':'Requirement-to-Schema coverage is unavailable; association path probes were not inferred from the full Schema.'})
@@ -110,6 +131,7 @@ def assess_graph_quality(schema,graph,coverage=None):
     severity=Counter(row['severity'] for row in issues)
     return {'version':'concept-path-quality-v1',
             'temporal_connectivity':temporal,
+            'identity_readiness': {'checks': identity_checks, 'semantics_verified': False},
         'uses_question_literals':False,'uses_gold':False,
         'probe_count':len(probes),'passed_probe_count':sum(r['status']=='passed' for r in probes),
         'probes':probes,'issues':issues,

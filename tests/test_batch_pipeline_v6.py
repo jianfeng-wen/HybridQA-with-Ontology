@@ -33,7 +33,7 @@ def schema(key=True):
         {
             "classes": [e("Person", primary_key=[["name"]] if key else [])],
             "data_properties": [
-                e("name", domain="Person", datatype="string", semantic_role="name"),
+                e("name", domain="Person", datatype="string", semantic_role="identity_name"),
                 e("country", domain="Person", datatype="string", semantic_role="country"),
             ],
         }
@@ -277,7 +277,7 @@ def test_real_batch_requirements_and_schema_calls_share_the_batch(tmp_path):
                     json.dumps(
                         {
                             "keys": [
-                                {"class_id": k, "candidates": ["K0"], "rationale": "Name"}
+                                {"class_id": k, "candidates": [], "rationale": "Name alone is not a global key"}
                                 for k in payload["menus"]
                             ]
                         }
@@ -294,7 +294,9 @@ def test_real_batch_requirements_and_schema_calls_share_the_batch(tmp_path):
                     },
                     'modeling_decisions': [{'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
                         'owned_properties': [p['id'] for p in schema()['data_properties']],
-                        'temporal_roles': [], 'current_value_policy': 'intrinsic'}],
+                        'temporal_roles': [], 'current_value_policy': 'intrinsic',
+                        'identity_properties': ['name'],
+                        'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local descriptor only'}]}],
                     "coverage": [
                         {
                             "requirement_id": "N",
@@ -344,6 +346,86 @@ def test_key_selection_can_only_use_declared_paths_and_keeps_committed_keys():
     assert br.key_menus(committed, committed) == {}
     with pytest.raises(ValueError, match="every new class"):
         br.apply_keys(choice, committed, {}, committed, material())
+
+
+def test_identity_design_requires_descriptors_and_rejects_name_only_global_keys():
+    from fibo_hybridqa.requirements_v6 import check_modeling_design
+    sc = schema(False)
+    d = {'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
+         'owned_properties': ['name', 'country'], 'temporal_roles': [], 'current_value_policy': 'intrinsic'}
+    with pytest.raises(ValueError, match='label is not'):
+        check_modeling_design(sc, [d])
+    d['identity_properties'] = ['name']
+    d['key_candidates'] = [{'paths': [['name']], 'scope': 'source', 'reason': 'Source-local descriptor'}]
+    assert check_modeling_design(sc, [d])['identity_scope_reviewed']
+    d['key_candidates'][0]['scope'] = 'global'
+    with pytest.raises(ValueError, match='name or alias alone'):
+        check_modeling_design(sc, [d])
+    d['key_candidates'][0].update(paths=[['missing']])
+    with pytest.raises(ValueError, match='unknown/incompatible'):
+        check_modeling_design(sc, [d])
+
+
+def test_key_selection_cannot_promote_local_or_partial_compound_identity():
+    from fibo_hybridqa.requirements_v6 import check_modeling_design
+    sc = schema(False)
+    for pid, role in [('registry', 'identity_descriptor'), ('code', 'identity_identifier')]:
+        sc['data_properties'].append({**deepcopy(sc['data_properties'][0]), 'id': pid, 'semantic_role': role})
+    sc = policy.check_schema(sc, material())
+    design = [{'class_id': 'Person', 'kind': 'entity', 'grain': 'One registered person',
+        'owned_properties': ['name', 'country', 'registry', 'code'], 'temporal_roles': [],
+        'current_value_policy': 'intrinsic', 'identity_properties': ['name', 'registry', 'code'],
+        'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local name'},
+                           {'paths': [['registry'], ['code']], 'scope': 'global', 'reason': 'Registry-qualified code'}]}]
+    check_modeling_design(sc, design)
+    old = policy.Schema().model_dump()
+    menus = br.key_menus(sc, old, design)
+    assert list(menus['Person'].values()) == [['registry'], ['code']]
+    choice = {'keys': [{'class_id': 'Person', 'candidates': ['K0'], 'rationale': 'Incomplete'}]}
+    with pytest.raises(ValueError, match='one complete global'):
+        br.apply_keys(choice, sc, menus, old, material(), design)
+    choice['keys'][0]['candidates'] = ['K0', 'K1']
+    keyed = br.apply_keys(choice, sc, menus, old, material(), design)
+    assert keyed['classes'][0]['primary_key'] == [['registry'], ['code']]
+    local_only = deepcopy(design)
+    local_only[0]['key_candidates'] = local_only[0]['key_candidates'][:1]
+    assert br.key_menus(sc, old, local_only) == {'Person': {}}
+
+
+def test_cross_source_merge_uses_business_identity_and_never_equal_labels_alone():
+    sc = schema(False)
+    sc['data_properties'].append({**deepcopy(sc['data_properties'][0]), 'id': 'code', 'semantic_role': 'identity_identifier'})
+    sc['data_properties'].append({**deepcopy(sc['data_properties'][0]), 'id': 'issuer', 'semantic_role': 'identity_descriptor'})
+    sc['classes'][0]['primary_key'] = [['issuer'], ['code']]
+    mat = {**material(), 'a': 'RegistryA Alice code X17', 'b': 'RegistryA A. Example code X17',
+           'c': 'RegistryA Alice code X18', 'd': 'RegistryB Alice code X17'}
+    sc = policy.check_schema(sc, mat)
+    graphs = []
+    for sid, issuer, label, code in [('a', 'RegistryA', 'Alice', 'X17'), ('b', 'RegistryA', 'A. Example', 'X17'),
+                                    ('c', 'RegistryA', 'Alice', 'X18'), ('d', 'RegistryB', 'Alice', 'X17')]:
+        ev = [{'source_id': sid, 'quote': mat[sid]}]
+        graphs.append({'entities': [{'id': sid, 'class_id': 'Person', 'label': label, 'evidence': ev}],
+            'object_facts': [], 'issues': [], 'data_facts': [
+                {'id': sid+pid, 'subject': sid, 'predicate': pid, 'value': value, 'evidence': ev}
+                for pid, value in [('name', label), ('code', code), ('issuer', issuer)]]})
+    merged, audit = bg.merge(sc, graphs, mat, 'identity-example')
+    assert len(merged['entities']) == 3
+    assert all(d['strategy'] == 'declared_complete_key' for d in audit['decisions'])
+    sc['classes'][0]['primary_key'] = []
+    unkeyed, audit = bg.merge(sc, graphs, mat, 'identity-unresolved')
+    assert len(unkeyed['entities']) == 4
+    assert all(d['strategy'] == 'source_local' for d in audit['decisions'])
+
+
+def test_graph_quality_rejects_label_only_identity_and_reports_unresolved_merge_scope():
+    from fibo_hybridqa.graph_quality_v6 import assess_graph_quality
+    sc = schema(False)
+    g = graph(1)
+    g['data_facts'] = [f for f in g['data_facts'] if f['predicate'] != 'name']
+    quality = assess_graph_quality(sc, g)
+    assert not quality['passed'] and any(i['code'] == 'identity_attribute_missing' for i in quality['issues'])
+    quality = assess_graph_quality(sc, graph(1))
+    assert quality['passed'] and any(i['code'] == 'identity_merge_key_unresolved' for i in quality['issues'])
 
 
 @pytest.mark.parametrize("repair", [False, True])

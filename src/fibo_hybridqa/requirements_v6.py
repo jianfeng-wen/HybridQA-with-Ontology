@@ -66,6 +66,12 @@ def analyze(client,prompt,task,question,source,cache,*,domain_spec=None):
     return result
 
 
+class IdentityKeyCandidate(s.Strict):
+    paths: list[list[str]] = Field(min_length=1)
+    scope: Literal['global', 'source']
+    reason: str = Field(min_length=1)
+
+
 class ClassDesign(s.Strict):
     class_id: str
     kind: Literal['entity', 'event', 'association', 'history']
@@ -75,6 +81,9 @@ class ClassDesign(s.Strict):
     supersedes_property: str | None = None
     temporal_roles: list[str]
     current_value_policy: Literal['intrinsic', 'derive_from_history', 'not_applicable']
+    identity_properties: list[str] = Field(default_factory=list)
+    key_candidates: list[IdentityKeyCandidate] = Field(default_factory=list)
+    identity_limitation: str | None = None
 
 
 def changed_design_classes(patch):
@@ -100,6 +109,33 @@ def check_modeling_design(schema, decisions, required_classes=()):
                       and not pid.startswith('TimeCore_')}
         if set(d['owned_properties']) != applicable or len(d['owned_properties']) != len(applicable):
             raise ValueError('Declare every owned business property exactly once: '+cid)
+        descriptors = d['identity_properties']
+        if len(descriptors) != len(set(descriptors)) or any(pid not in applicable or 'datatype' not in props[pid]
+                or props[pid].get('semantic_role') not in ('identity_name', 'identity_identifier', 'identity_alias', 'identity_descriptor')
+                for pid in descriptors):
+            raise ValueError('Identity properties must name owned literal identity descriptors: '+cid)
+        if d['kind'] == 'entity' and not descriptors and not (d['identity_limitation'] or '').strip():
+            raise ValueError('Entity design needs explicit identity properties or a justified identity limitation; label is not a Schema attribute: '+cid)
+        if d['kind'] == 'entity' and not d['key_candidates'] and not (d['identity_limitation'] or '').strip():
+            raise ValueError('Entity design must declare scoped key candidates or explain why identity remains unresolved: '+cid)
+        for candidate in d['key_candidates']:
+            paths = candidate['paths']
+            if len({tuple(path) for path in paths}) != len(paths):
+                raise ValueError('Identity candidate needs distinct key components: '+cid)
+            for path in paths:
+                current = cid
+                if not path:
+                    raise ValueError('Identity candidate needs nonempty paths: '+cid)
+                for index, pid in enumerate(path):
+                    prop = props.get(pid)
+                    if prop is None or not s.subclass(current, prop['domain'], schema):
+                        raise ValueError('Identity candidate path has an unknown/incompatible property: '+cid)
+                    if index < len(path)-1:
+                        if 'range' not in prop:
+                            raise ValueError('Identity candidate path cannot traverse a literal: '+cid)
+                        current = prop['range']
+            if candidate['scope'] == 'global' and len(paths) == 1 and props[paths[0][-1]].get('semantic_role') in ('identity_name', 'identity_alias'):
+                raise ValueError('A name or alias alone cannot establish a global identity key: '+cid)
         expected_roles = set(roles) & applicable
         if set(d['temporal_roles']) != expected_roles or len(d['temporal_roles']) != len(expected_roles):
             raise ValueError('Temporal role design must match owned role properties: '+cid)
@@ -120,7 +156,8 @@ def check_modeling_design(schema, decisions, required_classes=()):
                 for p in schema['object_properties'])):
             raise ValueError('Derived current view requires an incoming business record: '+cid)
     return {'passed': True, 'decisions': parsed, 'semantics_verified': False,
-            'normal_form_proven': False, 'current_projection_executed': False}
+            'normal_form_proven': False, 'current_projection_executed': False,
+            'identity_scope_reviewed': True, 'identity_semantics_verified': False}
 
 
 class Draft(s.Strict):

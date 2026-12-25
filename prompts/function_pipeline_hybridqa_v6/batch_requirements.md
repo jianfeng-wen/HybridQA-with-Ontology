@@ -2,6 +2,7 @@ Task: Analyze task_description T and the complete batch Dt into ONE reusable ont
 
 Evidence and scope:
 - Distinguish stable entities, association/event records and aggregates. Preserve identity, participants, roles, time, geography, equality and aggregation scope.
+- Require explicit, source-grounded identity descriptors (names, codes, identifiers, scope/issuer where present). Node labels and internal IDs do not replace Schema attributes. Separate a descriptor used to find candidates from a key justified to merge entities across sources; do not infer identifier scope or uniqueness from one observed row.
 - Identify table row grain and attribute ownership, using text to supplement or correct headers. Distinguish intrinsic properties from versioned facts; request history only when changes or historical queries warrant it. Name each time's business role: the value being dated, when a decision/event occurred, when it applies, and when the system learned it are different. Do not assume two dates are interval boundaries or every dated attribute needs a log class.
 - Use basis=task for needs derived from T/questions, corpus for observed structure, and modeling_hypothesis for domain knowledge needing validation. A hypothesis is not a proven fact, primary key or cardinality.
 - Select displayed source_refs; do not write quotes or invent/concatenate addresses. The controller restores original text. Corpus needs require source_refs; task/hypothesis needs may omit them.

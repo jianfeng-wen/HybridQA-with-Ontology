@@ -254,7 +254,8 @@ def test_modeling_design_checks_ownership_history_and_role_declarations():
     schema, _, _ = role_example()
     decisions = [
         {'class_id': 'Venue', 'kind': 'entity', 'grain': 'One venue', 'owned_properties': ['openedAt'],
-         'temporal_roles': ['openedAt'], 'current_value_policy': 'derive_from_history'},
+         'temporal_roles': ['openedAt'], 'current_value_policy': 'derive_from_history',
+         'identity_limitation': 'This structural fixture has no identity attribute'},
         {'class_id': 'NameUsage', 'kind': 'history', 'grain': 'One name proposal version',
          'owned_properties': ['nameText', 'namedSubject', 'proposedUseAt', 'decidedAt', 'replaces'],
          'history_owner_property': 'namedSubject', 'supersedes_property': 'replaces',
@@ -474,7 +475,8 @@ def test_formal_drafting_reuses_the_seed_and_checks_requirement_bindings(tmp_pat
                          'temporal_bindings': [{'requirement_id': 'T', 'class_id': 'NameUsage', 'kind': 'interval'}],
                          'modeling_decisions': [
                              {'class_id': 'Venue', 'kind': 'entity', 'grain': 'One physical venue',
-                              'owned_properties': [], 'temporal_roles': [], 'current_value_policy': 'intrinsic'},
+                              'owned_properties': [], 'temporal_roles': [], 'current_value_policy': 'intrinsic',
+                              'identity_limitation': 'This structural fixture has no identity attribute'},
                              {'class_id': 'NameUsage', 'kind': 'history', 'grain': 'One scoped name use',
                               'owned_properties': ['namedSubject', 'nameText'], 'history_owner_property': 'namedSubject',
                               'temporal_roles': [], 'current_value_policy': 'not_applicable'}]}
