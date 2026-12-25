@@ -13,7 +13,7 @@ from .coverage_policy_v6 import coverage_report, require_valid_references
 from .domain_kernel_v6 import domain_sample, guard_schema
 from .hybridqa_data import sampled_source
 from .prompt_templates_v6 import load_prompt
-from .requirements_v6 import Draft
+from .requirements_v6 import Draft, changed_design_classes, check_modeling_design
 from .schema_compatibility_v6 import report as compatibility_report
 from .temporal_foundation_v6 import active, require_integration
 from .temporal_profile_v6 import guidance as temporal_guidance
@@ -292,6 +292,7 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
         sc = guard_patch(previous, value["schema_patch"], material, current)
         require_valid_references(coverage_report(req, sc, value["coverage"]))
         require_integration(sc, value['temporal_bindings'], req, value['coverage'])
+        check_modeling_design(sc, value['modeling_decisions'], changed_design_classes(value['schema_patch']))
         return value
 
     result, key = s.invoke(

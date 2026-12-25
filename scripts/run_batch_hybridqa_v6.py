@@ -495,6 +495,11 @@ def train(output, indices, batch_size=7, repair_budget=1, *, initial_function_li
                                         )
                     require_valid_references(coverage_report(req, sc, v["coverage"]))
                     temporal_core.require_integration(sc, v['temporal_bindings'], req, v['coverage'])
+                    from fibo_hybridqa.requirements_v6 import (
+                        changed_design_classes,
+                        check_modeling_design,
+                    )
+                    check_modeling_design(sc, v['modeling_decisions'], changed_design_classes(v['schema_patch']))
                     return v
 
                 revision, key = s.invoke(

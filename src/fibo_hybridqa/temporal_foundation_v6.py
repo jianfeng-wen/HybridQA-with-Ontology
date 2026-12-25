@@ -4,6 +4,7 @@ This is a small project vocabulary, not an import of the full OWL-Time ontology.
 System definition evidence is trusted ONLY while validating the Schema. Instance
 evidence must still come from the supplied corpus.
 """
+import re
 from collections import defaultdict
 from copy import deepcopy
 from typing import Literal
@@ -27,12 +28,20 @@ PRECISION = PREFIX+'precision'
 MODIFIER = PREFIX+'modifier'
 STATUS = PREFIX+'status'
 TEXT = PREFIX+'timeText'
+ROLE_PREFIX = 'temporal_role:'
 
 
 class TemporalBinding(s.Strict):
     requirement_id: str
     class_id: str
     kind: Literal['point', 'interval', 'status']
+    property_id: str | None = None
+
+
+def role_properties(schema):
+    """Domain-named time roles reuse immutable value types, not a generic validity slot."""
+    return {p['id']: p for p in schema['object_properties']
+            if p.get('semantic_role', '').startswith(ROLE_PREFIX)}
 
 
 def definitions():
@@ -72,7 +81,8 @@ def definitions():
 
 def manifest():
     return {'version': VERSION, 'sha256': s.digest(definitions()), 'source_id': SOURCE_ID,
-            'definition_origin': 'system_definition', 'full_owl_time_import': False}
+            'definition_origin': 'system_definition', 'full_owl_time_import': False,
+            'role_interface': 'domain-time-roles-v1'}
 
 
 def active(schema):
@@ -126,6 +136,7 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
     except ValueError as exc:
         errors.append(str(exc))
     canonical_ids = {e['id'] for values in definitions().values() for e in values}
+    roles = role_properties(schema)
     for kind in ('object_properties', 'data_properties'):
         for prop in schema[kind]:
             if prop['id'] in canonical_ids:
@@ -136,9 +147,14 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
                     for key in ('equivalent_properties', 'superproperties', 'inverse_properties')
                     for target in prop.get(key, [])):
                 errors.append('Do not extend or alias system temporal properties: '+prop['id'])
-            if prop.get('semantic_role', '').startswith('temporal_'):
+            if prop['id'] in roles:
+                if (not re.fullmatch(r'temporal_role:[a-z][a-z0-9_]*', prop['semantic_role'])
+                        or prop['range'] not in (POSITION, INTERVAL)
+                        or prop['domain'].startswith(PREFIX)):
+                    errors.append('Temporal role requires a domain owner, a named role and a foundation time range: '+prop['id'])
+            elif prop.get('semantic_role', '').startswith('temporal_'):
                 errors.append('Reuse foundation temporal property instead of '+prop['id'])
-            if kind == 'object_properties' and prop['range'] in (POSITION, INTERVAL):
+            if kind == 'object_properties' and prop['range'] in (POSITION, INTERVAL) and prop['id'] not in roles:
                 errors.append('Reuse validAt/validDuring on a QualifiedFact subclass: '+prop['id'])
     for cls in schema['classes']:
         if cls['id'] in canonical_ids:
@@ -156,8 +172,9 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
             errors.append('Do not add constraints to system temporal classes: '+constraint['id'])
     parsed = [TemporalBinding.model_validate(b).model_dump() for b in bindings]
     ids = [b['requirement_id'] for b in parsed]
-    if len(ids) != len(set(ids)):
-        errors.append('One temporal binding per requirement is required')
+    signatures = [(b['requirement_id'], b['class_id'], b['property_id'], b['kind']) for b in parsed]
+    if len(signatures) != len(set(signatures)):
+        errors.append('Duplicate temporal requirement binding')
     needs = {n['id']: n for n in (requirements or {}).get('needs', [])}
     covered = {c['requirement_id'] for c in coverage if c['status'] == 'covered'}
     expected = {i for i, n in needs.items() if n.get('temporal') and i in covered}
@@ -169,9 +186,15 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
         if needs and (binding['requirement_id'] not in needs
                       or not needs[binding['requirement_id']].get('temporal')):
             errors.append('Temporal binding must reference a temporal requirement: '+binding['requirement_id'])
-        if cid not in classes or cid == RECORD or not s.subclass(cid, RECORD, schema):
+        if binding['property_id'] is not None:
+            prop = roles.get(binding['property_id'])
+            target = {'point': POSITION, 'interval': INTERVAL}.get(binding['kind'])
+            if (cid not in classes or prop is None or target is None or prop['range'] != target
+                    or not s.subclass(cid, prop['domain'], schema)):
+                errors.append('Temporal binding must match an owned temporal role and its point/interval kind: '+cid)
+        elif cid not in classes or cid == RECORD or not s.subclass(cid, RECORD, schema):
             errors.append('Temporal requirement must bind a QualifiedFact subclass: '+cid)
-        elif not participant_properties(schema, cid):
+        if cid in classes and s.subclass(cid, RECORD, schema) and not participant_properties(schema, cid):
             errors.append('Temporal requirement lacks a business anchor: '+cid)
     return {'version': VERSION, 'enabled': True, 'passed': not errors,
             'errors': errors, 'bindings': parsed, 'semantics_verified': False}
@@ -199,9 +222,10 @@ def audit(schema, graph, material=None):
         error('temporal_schema_invalid', VERSION, message)
 
     entities = {e['id']: e for e in graph['entities']}
+    roles = role_properties(schema)
     for rejected in graph.get('quarantined', []):
         item = rejected.get('item', {})
-        if (item.get('predicate', '').startswith(PREFIX)
+        if (item.get('predicate', '').startswith(PREFIX) or item.get('predicate') in roles
                 or item.get('class_id', '') in (RECORD, POSITION, INTERVAL)
                 or s.subclass(item.get('class_id', ''), RECORD, schema)
                 or any(ev['source_id'] == SOURCE_ID for ev in item.get('evidence', []))):
@@ -261,26 +285,40 @@ def audit(schema, graph, material=None):
         beginning, end = exact_boundary(BEGIN), exact_boundary(END)
         if beginning and end and beginning[1] == end[1] and beginning[0] > end[0]:
             error('reversed_temporal_interval', i, 'Start is after end at the same unmodified precision.')
-    for i in records:
+    role_owners = {f['subject'] for f in graph['object_facts'] if f['predicate'] in roles}
+    for i in records | role_owners:
+        if i not in entities:
+            error('temporal_role_owner', i, 'Temporal role requires an existing business owner.')
+            continue
         anchor_ids = set(participant_properties(schema, entities[i]['class_id']))
         anchors = [f for f in graph['object_facts'] if f['predicate'] in anchor_ids
                    and i in (f['subject'], f['object'])]
-        if not anchors:
+        if i in records and not anchors:
             error('temporal_record_without_participant', i, 'Qualified record has no actual business participant edge.')
-        anchor_sources = sources(entities[i]) & {sid for f in anchors for sid in sources(f)}
+        anchor_sources = sources(entities[i])
+        if i in records:
+            anchor_sources &= {sid for f in anchors for sid in sources(f)}
         attached = objects[(i, AT)] + objects[(i, DURING)]
         if len(attached) > 1:
             error('multiple_record_valid_times', i, 'Use one valid-time position or interval per scoped fact record.')
         if data[(i, TEXT)] and not attached:
             error('temporal_text_without_connection', i, 'A stated valid-time expression requires validAt or validDuring.')
+        role_edges = [f for pid in roles for f in objects[(i, pid)]]
+        for pid in roles:
+            if len(objects[(i, pid)]) > 1:
+                error('multiple_role_times', i, 'One time value per role and scoped record; separate distinct versions.')
         linked_raw = []
-        for edge in attached:
+        for edge in attached + role_edges:
             target = edge['object']
             endpoints = []
-            if edge['predicate'] == AT and target in positions:
+            prop = roles.get(edge['predicate'])
+            if prop and not s.subclass(entities[i]['class_id'], prop['domain'], schema):
+                error('temporal_role_owner', edge['id'], 'Time role is not declared on this owner class.')
+            expected = prop['range'] if prop else POSITION if edge['predicate'] == AT else INTERVAL
+            if expected == POSITION and target in positions:
                 reached_positions.add(target)
                 endpoints = [(target, [edge])]
-            elif edge['predicate'] == DURING and target in intervals:
+            elif expected == INTERVAL and target in intervals:
                 reached_intervals.add(target)
                 endpoints = [(f['object'], [edge, f]) for predicate in (BEGIN, END)
                              for f in objects[(target, predicate)] if f['object'] in positions]
@@ -289,7 +327,8 @@ def audit(schema, graph, material=None):
                 error('temporal_endpoint_type', edge['id'], 'Temporal edge has an unknown or incompatible target.')
             for position, path in endpoints:
                 for raw in data[(position, RAW)]:
-                    linked_raw.append(raw['value'])
+                    if not prop:
+                        linked_raw.append(raw['value'])
                     shared = anchor_sources & sources(raw)
                     for path_edge in path:
                         shared &= sources(path_edge)
@@ -302,9 +341,9 @@ def audit(schema, graph, material=None):
             if not sources(status) & anchor_sources:
                 error('temporal_status_provenance', status['id'], 'Status is not grounded in the record/participant source.')
     for i in positions - reached_positions:
-        error('orphan_temporal_position', i, 'Time position is not reachable from a qualified business fact.')
+        error('orphan_temporal_position', i, 'Time position is not reachable from a business owner and declared role.')
     for i in intervals - reached_intervals:
-        error('orphan_temporal_interval', i, 'Interval is not attached to a qualified business fact.')
+        error('orphan_temporal_interval', i, 'Interval is not attached to a business owner and declared role.')
     formatted = value_audit(schema, graph)
     errors.extend({'code': 'temporal_value_invalid', **row} for row in formatted['errors'])
     if material is not None:
@@ -315,6 +354,7 @@ def audit(schema, graph, material=None):
                 error('temporal_corpus_evidence_invalid', item['id'], str(exc))
     return {'version': VERSION, 'enabled': True, 'passed': not errors, 'errors': errors,
             'position_count': len(positions), 'interval_count': len(intervals), 'record_count': len(records),
+            'role_property_count': len(roles), 'role_owner_count': len(role_owners),
             'orphan_position_count': len(positions-reached_positions),
             'orphan_interval_count': len(intervals-reached_intervals),
             'semantics_verified': False, 'source_coverage_verified': False,

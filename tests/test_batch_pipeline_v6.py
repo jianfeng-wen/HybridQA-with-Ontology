@@ -292,6 +292,9 @@ def test_real_batch_requirements_and_schema_calls_share_the_batch(tmp_path):
                         "data_properties_upsert": schema()["data_properties"],
                         "rationale": "People",
                     },
+                    'modeling_decisions': [{'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
+                        'owned_properties': [p['id'] for p in schema()['data_properties']],
+                        'temporal_roles': [], 'current_value_policy': 'intrinsic'}],
                     "coverage": [
                         {
                             "requirement_id": "N",

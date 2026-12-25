@@ -1,4 +1,4 @@
-Unified temporal expression profile v2, shared by requirements, Schema, Build and functions.
+Unified temporal expression profile v3, shared by requirements, Schema, Build and functions.
 
 New batch training starts with the system's immutable temporal-foundation-v1 module.
 Reuse its exact TimeCore_ IDs from the supplied Schema; do not generate, rename, remove or
@@ -9,7 +9,16 @@ For such legacy Schemas, use only their existing declared temporal types/propert
 invent TimeCore_ references or silently add this module. The fixed interface below applies
 only when the supplied Schema contains the module.
 
-In module-enabled Schemas, domain fact/relationship classes that need time or status inherit
+In module-enabled Schemas, intrinsic dates may belong to business entities. Declare domain
+object properties with semantic_role="temporal_role:<snake_case_role>" and a range of
+TimeCore_TemporalPosition/TimeCore_TemporalInterval. A role names what the time means, not its
+value. Distinguish a planned/actual effective date from when that date was decided and from
+system ingestion time. Only evidenced revisions or historical requirements warrant history
+classes; link versions to their business owner, preserving distinct role predicates per version.
+Current views should be derived under explicit evidence-backed selection rules, not guessed
+by taking the largest date. Do not assume source tables are normalized or one table equals one class.
+
+For simple validity or source-relative status, domain fact/relationship classes can inherit
 TimeCore_QualifiedFact, with their own business participant properties and identity semantics.
 Do not instantiate the abstract TimeCore_QualifiedFact class directly. Its inherited interface is:
 - TimeCore_validAt -> TimeCore_TemporalPosition for a stated date/time position.
@@ -19,7 +28,9 @@ Do not instantiate the abstract TimeCore_QualifiedFact class directly. Its inher
 - TimeCore_timeText for an original stated valid-date/interval phrase on the business record.
   A record carrying timeText must have validAt/validDuring; attach the corresponding original
   time expressions, not an unrelated date. Do not put currently alone in timeText: use status.
-Report temporal requirement bindings to these domain classes in Schema proposals and repairs.
+Report temporal requirement bindings in Schema proposals and repairs. Named roles include
+property_id and point/interval kind; distinct roles may share a requirement ID. Inherited
+validity/status bindings use property_id=null and a QualifiedFact subclass with participants.
 
 Separate the time a fact is valid, the source's reference time, and data ingestion time.
 A table season/year constrains its row context; it is not automatically the time of every linked

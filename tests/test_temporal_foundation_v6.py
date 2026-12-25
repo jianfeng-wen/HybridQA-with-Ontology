@@ -79,6 +79,149 @@ def codes(report):
     return {e['code'] for e in report['errors']}
 
 
+def role_example():
+    schema, graph, material = example('none')
+    material['p'] = ('Venue A opened in April 2010. In May 2025 East Park was proposed for July 2025; '
+                     'in June 2025 the proposal was replaced with August 2025.')
+    ev = [{'source_id': 'p', 'quote': material['p']}]
+    for group in ('classes', 'object_properties', 'data_properties'):
+        for item in schema[group]:
+            if not item['id'].startswith(t.PREFIX):
+                item['evidence'] = deepcopy(ev)
+    for group in ('entities', 'object_facts', 'data_facts'):
+        for item in graph[group]:
+            item['evidence'] = deepcopy(ev)
+    for pid, owner, role in [('openedAt', 'Venue', 'opening'), ('proposedUseAt', 'NameUsage', 'planned_use'),
+                             ('decidedAt', 'NameUsage', 'decision')]:
+        schema['object_properties'].append({'id': pid, 'label': pid, 'description': role,
+            'domain': owner, 'range': t.POSITION, 'semantic_role': t.ROLE_PREFIX+role, 'evidence': deepcopy(ev)})
+    schema['object_properties'].append({'id': 'replaces', 'label': 'Replaces', 'description': 'Replaces a proposal',
+        'domain': 'NameUsage', 'range': 'NameUsage', 'semantic_role': 'supersedes', 'evidence': deepcopy(ev)})
+    schema = policy.check_schema(schema, material)
+
+    def edge(subject, predicate, target):
+        graph['object_facts'].append({'id': 'role'+str(len(graph['object_facts'])), 'subject': subject,
+            'predicate': predicate, 'object': target, 'evidence': deepcopy(ev)})
+
+    def position(owner, pid, raw, normalized):
+        identifier = owner+'_'+pid
+        graph['entities'].append({'id': identifier, 'class_id': t.POSITION, 'label': raw, 'evidence': deepcopy(ev)})
+        edge(owner, pid, identifier)
+        for prop, value in [(t.RAW, raw), (t.VALUE, normalized), (t.PRECISION, 'month'), (t.MODIFIER, 'NONE')]:
+            graph['data_facts'].append({'id': 'roledata'+str(len(graph['data_facts'])), 'subject': identifier,
+                'predicate': prop, 'value': value, 'evidence': deepcopy(ev)})
+
+    graph['entities'].append({'id': 'usage2', 'class_id': 'NameUsage', 'label': 'Revised proposal', 'evidence': deepcopy(ev)})
+    edge('usage2', 'namedSubject', 'venue')
+    edge('usage2', 'replaces', 'usage')
+    position('venue', 'openedAt', 'April 2010', '2010-04')
+    position('usage', 'proposedUseAt', 'July 2025', '2025-07')
+    position('usage', 'decidedAt', 'May 2025', '2025-05')
+    position('usage2', 'proposedUseAt', 'August 2025', '2025-08')
+    position('usage2', 'decidedAt', 'June 2025', '2025-06')
+    return schema, graph, material
+
+
+def test_intrinsic_entity_time_and_multiple_version_roles_are_distinct():
+    schema, graph, material = role_example()
+    s.check_graph(graph, schema, material)
+    report = t.audit(schema, graph, material)
+    assert report['passed'] and report['position_count'] == 5
+    # Decision and planned use are NOT the beginning/end of a validity interval.
+    assert report['interval_count'] == 0 and report['record_count'] == 2
+    assert not report['semantics_verified']
+
+
+def test_one_need_can_bind_multiple_owned_roles_and_an_entity_date():
+    schema, _, _ = role_example()
+    bindings = [{'requirement_id': 'T', 'class_id': owner, 'kind': 'point', 'property_id': pid}
+                for owner, pid in [('Venue', 'openedAt'), ('NameUsage', 'proposedUseAt'), ('NameUsage', 'decidedAt')]]
+    assert t.require_integration(schema, bindings, {'needs': [{'id': 'T', 'temporal': True}]},
+        [{'requirement_id': 'T', 'status': 'covered'}])['passed']
+    with pytest.raises(ValueError, match='Duplicate'):
+        t.require_integration(schema, bindings+bindings[:1])
+
+
+@pytest.mark.parametrize('change', ['unnamed', 'invalid_role', 'business_range', 'system_owner'])
+def test_domain_time_roles_cannot_bypass_the_shared_value_interface(change):
+    schema, _, material = role_example()
+    prop = next(p for p in schema['object_properties'] if p['id'] == 'decidedAt')
+    prop.update({'unnamed': {'semantic_role': 'date'},
+                 'invalid_role': {'semantic_role': t.ROLE_PREFIX+'Decision Time'},
+                 'business_range': {'range': 'Venue'},
+                 'system_owner': {'domain': t.POSITION}}[change])
+    with pytest.raises(ValueError, match='Temporal|temporal|Reuse validAt'):
+        policy.check_schema(schema, material)
+
+
+@pytest.mark.parametrize('change', ['wrong_owner', 'wrong_kind', 'missing_role'])
+def test_role_binding_cannot_fall_back_to_an_unrelated_time(change):
+    schema, _, _ = role_example()
+    binding = {'requirement_id': 'T', 'class_id': 'NameUsage', 'kind': 'point', 'property_id': 'decidedAt'}
+    binding.update({'wrong_owner': {'class_id': 'Venue'}, 'wrong_kind': {'kind': 'interval'},
+                    'missing_role': {'property_id': 'absent'}}[change])
+    with pytest.raises(ValueError, match='owned temporal role'):
+        t.require_integration(schema, [binding])
+
+
+@pytest.mark.parametrize('change', ['two_values', 'orphan', 'wrong_owner', 'wrong_range', 'source', 'quarantine'])
+def test_role_graph_rejects_structural_and_provenance_errors(change):
+    schema, graph, material = role_example()
+    edge = next(f for f in graph['object_facts'] if f['predicate'] == 'decidedAt')
+    expected = {'two_values': 'multiple_role_times', 'orphan': 'orphan_temporal_position',
+                'wrong_owner': 'temporal_role_owner', 'wrong_range': 'temporal_endpoint_type',
+                'source': 'temporal_provenance_mismatch', 'quarantine': 'quarantined_temporal_material'}[change]
+    if change == 'two_values':
+        graph['object_facts'].append({**deepcopy(edge), 'id': 'duplicate', 'object': 'usage2_decidedAt'})
+    elif change == 'orphan':
+        graph['object_facts'].remove(edge)
+    elif change == 'wrong_owner':
+        edge['subject'] = 'venue'
+    elif change == 'wrong_range':
+        edge['object'] = 'venue'
+    elif change == 'source':
+        edge['evidence'] = [{'source_id': 'other', 'quote': material['other']}]
+    else:
+        graph['quarantined'] = [{'item': deepcopy(edge)}]
+    assert expected in codes(t.audit(schema, graph, material))
+
+
+def test_named_interval_role_reuses_boundary_validation():
+    schema, graph, material = example()
+    old = next(p for p in schema['object_properties'] if p['id'] == t.DURING)
+    schema['object_properties'].append({**deepcopy(old), 'id': 'licensedPeriod', 'domain': 'Venue',
+        'origin': 'explicit', 'semantic_role': t.ROLE_PREFIX+'licensed_period',
+        'evidence': [{'source_id': 'p', 'quote': material['p']}]})
+    next(f for f in graph['object_facts'] if f['predicate'] == t.DURING).update(subject='venue', predicate='licensedPeriod')
+    graph['data_facts'] = [f for f in graph['data_facts'] if f['predicate'] != t.TEXT]
+    schema = policy.check_schema(schema, material)
+    assert t.audit(schema, graph, material)['passed']
+
+
+def test_modeling_design_checks_ownership_history_and_role_declarations():
+    from fibo_hybridqa.requirements_v6 import check_modeling_design
+    schema, _, _ = role_example()
+    decisions = [
+        {'class_id': 'Venue', 'kind': 'entity', 'grain': 'One venue', 'owned_properties': ['openedAt'],
+         'temporal_roles': ['openedAt'], 'current_value_policy': 'derive_from_history'},
+        {'class_id': 'NameUsage', 'kind': 'history', 'grain': 'One name proposal version',
+         'owned_properties': ['nameText', 'namedSubject', 'proposedUseAt', 'decidedAt', 'replaces'],
+         'history_owner_property': 'namedSubject', 'supersedes_property': 'replaces',
+         'temporal_roles': ['proposedUseAt', 'decidedAt'], 'current_value_policy': 'not_applicable'}]
+    report = check_modeling_design(schema, decisions, ['Venue', 'NameUsage'])
+    assert report['passed'] and not report['normal_form_proven'] and not report['current_projection_executed']
+    with pytest.raises(ValueError, match='cover each changed'):
+        check_modeling_design(schema, decisions[:1], ['Venue', 'NameUsage'])
+    for field, value, match in [('owned_properties', ['nameText'], 'owned business'),
+                                ('temporal_roles', ['proposedUseAt'], 'Temporal role'),
+                                ('history_owner_property', 'replaces', 'business owner'),
+                                ('supersedes_property', 'namedSubject', 'compatible history')]:
+        bad = deepcopy(decisions)
+        bad[1][field] = value
+        with pytest.raises(ValueError, match=match):
+            check_modeling_design(schema, bad)
+
+
 def test_system_module_is_source_independent_and_versioned():
     material = {}
     schema = policy.check_schema(t.seed(), material)
@@ -277,7 +420,13 @@ def test_formal_drafting_reuses_the_seed_and_checks_requirement_bindings(tmp_pat
                 value = {'schema_patch': {**patch, 'rationale': 'Source-grounded domain records'},
                          'coverage': [{'requirement_id': 'T', 'status': 'covered',
                                        'schema_ids': [t.VALUE], 'reason': 'Through the qualified record interface'}],
-                         'temporal_bindings': [{'requirement_id': 'T', 'class_id': 'NameUsage', 'kind': 'interval'}]}
+                         'temporal_bindings': [{'requirement_id': 'T', 'class_id': 'NameUsage', 'kind': 'interval'}],
+                         'modeling_decisions': [
+                             {'class_id': 'Venue', 'kind': 'entity', 'grain': 'One physical venue',
+                              'owned_properties': [], 'temporal_roles': [], 'current_value_policy': 'intrinsic'},
+                             {'class_id': 'NameUsage', 'kind': 'history', 'grain': 'One scoped name use',
+                              'owned_properties': ['namedSubject', 'nameText'], 'history_owner_property': 'namedSubject',
+                              'temporal_roles': [], 'current_value_policy': 'not_applicable'}]}
             return json.dumps(value), {}, 'stop'
 
     sc, req, _, all_material, _ = br.draft(Client(), {'small': source},

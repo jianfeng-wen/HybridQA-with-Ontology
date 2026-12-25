@@ -1,11 +1,13 @@
 """Requirements-to-Schema mappings for the extended TBox policy."""
+from typing import Literal
+
 from pydantic import Field
 
 from . import sequential_schema_v4 as s
 from .coverage_policy_v6 import Coverage, coverage_report, require_valid_references
 from .requirements_v2 import Requirements, validate_requirements
 from .schema_policy_v6 import Patch, patch_schema
-from .temporal_foundation_v6 import TemporalBinding
+from .temporal_foundation_v6 import RECORD, TemporalBinding, role_properties
 
 
 def validate_with_evidence_feedback(value,question,material,normalizations=None):
@@ -64,10 +66,68 @@ def analyze(client,prompt,task,question,source,cache,*,domain_spec=None):
     return result
 
 
+class ClassDesign(s.Strict):
+    class_id: str
+    kind: Literal['entity', 'event', 'association', 'history']
+    grain: str = Field(min_length=1)
+    owned_properties: list[str]
+    history_owner_property: str | None = None
+    supersedes_property: str | None = None
+    temporal_roles: list[str]
+    current_value_policy: Literal['intrinsic', 'derive_from_history', 'not_applicable']
+
+
+def changed_design_classes(patch):
+    return sorted({c['id'] for c in patch.get('classes_upsert', []) if not c['id'].startswith('TimeCore_')}
+                  | {p['domain'] for group in ('object_properties_upsert', 'data_properties_upsert')
+                     for p in patch.get(group, []) if not p['domain'].startswith('TimeCore_')})
+
+
+def check_modeling_design(schema, decisions, required_classes=()):
+    """Check public design declarations, not inferred functional dependencies or 3NF proofs."""
+    parsed = [ClassDesign.model_validate(d).model_dump() for d in decisions]
+    classes = {c['id'] for c in schema['classes']}
+    props = {p['id']: p for group in ('object_properties', 'data_properties') for p in schema[group]}
+    roles = role_properties(schema)
+    ids = [d['class_id'] for d in parsed]
+    if len(ids) != len(set(ids)) or not set(required_classes) <= set(ids):
+        raise ValueError('Modeling design must cover each changed business class exactly once')
+    for d in parsed:
+        cid = d['class_id']
+        if cid not in classes or cid.startswith('TimeCore_'):
+            raise ValueError('Modeling design requires a business class: '+cid)
+        applicable = {pid for pid, p in props.items() if s.subclass(cid, p['domain'], schema)
+                      and not pid.startswith('TimeCore_')}
+        if set(d['owned_properties']) != applicable or len(d['owned_properties']) != len(applicable):
+            raise ValueError('Declare every owned business property exactly once: '+cid)
+        expected_roles = set(roles) & applicable
+        if set(d['temporal_roles']) != expected_roles or len(d['temporal_roles']) != len(expected_roles):
+            raise ValueError('Temporal role design must match owned role properties: '+cid)
+        owner = props.get(d['history_owner_property'])
+        if d['kind'] == 'history':
+            if (not s.subclass(cid, RECORD, schema) or owner is None or owner['id'] not in applicable or 'range' not in owner
+                    or owner['range'].startswith('TimeCore_') or s.subclass(owner['range'], cid, schema)):
+                raise ValueError('History design requires a QualifiedFact subclass and explicit business owner reference: '+cid)
+        elif d['history_owner_property'] is not None:
+            raise ValueError('Only history classes declare history_owner_property: '+cid)
+        if d['supersedes_property'] is not None:
+            prop = props.get(d['supersedes_property'])
+            if (d['kind'] != 'history' or prop is None or prop['id'] not in applicable
+                    or 'range' not in prop or not s.subclass(cid, prop['range'], schema)):
+                raise ValueError('Supersedes must relate compatible history records: '+cid)
+        if d['current_value_policy'] == 'derive_from_history' and (d['kind'] != 'entity' or not any(
+                p.get('range') == cid and s.subclass(p['domain'], RECORD, schema)
+                for p in schema['object_properties'])):
+            raise ValueError('Derived current view requires an incoming business record: '+cid)
+    return {'passed': True, 'decisions': parsed, 'semantics_verified': False,
+            'normal_form_proven': False, 'current_projection_executed': False}
+
+
 class Draft(s.Strict):
     schema_patch: Patch
     coverage: list[Coverage]
     temporal_bindings: list[TemporalBinding] = Field(default_factory=list)
+    modeling_decisions: list[ClassDesign] = Field(default_factory=list)
 
 
 class Repair(s.Strict):
