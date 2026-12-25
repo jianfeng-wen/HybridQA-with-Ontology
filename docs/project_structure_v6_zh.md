@@ -6,6 +6,8 @@
 
 ## 领域内核
 
+通用时间接口由 `temporal_foundation_v6.py` 预定义，负责可信模块定义、Schema 接入检查和图中时间连接校验；`temporal_profile_v6.py` 提供共享提示及时间值格式检查。新批次加载固定模块，领域模型生成可限定时间的业务记录子类。见[实现与小样例](temporal_foundation_v6_zh.md)。
+
 [足球领域诊断与更新规则](domain_kernel_v6_zh.md) 说明 v6 的新流程。包内 `domain_kernel_v6.py` 管理抽样、签名保护和 S/F 联合更新，`domain_graph_v6.py` 检查列角色、引用、表文连接和 SHACL 约束，`domain_probes_v6.py` 从图内取值测试函数。离线入口为 `scripts/audit_domain_kernel_v6.py`。
 
 足球领域按行抽取和证据复核见 `football_paths_v6.py`。使用 `scripts/replay_football_paths_v6.py` 在固定历史训练图的副本上检查主场、效力和赞助关系及相应函数调用。

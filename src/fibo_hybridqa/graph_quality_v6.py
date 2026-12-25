@@ -19,6 +19,10 @@ def concept_path_probes(schema,coverage=None):
     classes={c['id']:c for c in schema.get('classes',[])}
     probes=[]
     for class_id,association in classes.items():
+        # Foundation interval boundaries are optional when the source omits one;
+        # they are not business participants required by every instance.
+        if class_id.startswith('TimeCore_'):
+            continue
         participants=[p for p in schema.get('object_properties',[]) if p.get('domain')==class_id
                       and (not covered or p['id'] in covered)]
         if len(participants)!=2:continue
@@ -100,8 +104,12 @@ def assess_graph_quality(schema,graph,coverage=None):
         issues.append({'code':'critical_binding_failures','severity':'critical',
             'count':binding_critical,
             'message':'Critical typed-reference binding failures remain in the graph.'})
+    from .temporal_foundation_v6 import audit as temporal_audit
+    temporal = temporal_audit(schema, graph)
+    issues.extend({**row, 'severity': 'critical'} for row in temporal['errors'])
     severity=Counter(row['severity'] for row in issues)
     return {'version':'concept-path-quality-v1',
+            'temporal_connectivity':temporal,
         'uses_question_literals':False,'uses_gold':False,
         'probe_count':len(probes),'passed_probe_count':sum(r['status']=='passed' for r in probes),
         'probes':probes,'issues':issues,

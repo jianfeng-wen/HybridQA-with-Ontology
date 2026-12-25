@@ -1,8 +1,11 @@
 """Requirements-to-Schema mappings for the extended TBox policy."""
+from pydantic import Field
+
 from . import sequential_schema_v4 as s
-from .schema_policy_v6 import Patch, patch_schema
-from .requirements_v2 import Requirements, validate_requirements
 from .coverage_policy_v6 import Coverage, coverage_report, require_valid_references
+from .requirements_v2 import Requirements, validate_requirements
+from .schema_policy_v6 import Patch, patch_schema
+from .temporal_foundation_v6 import TemporalBinding
 
 
 def validate_with_evidence_feedback(value,question,material,normalizations=None):
@@ -64,6 +67,7 @@ def analyze(client,prompt,task,question,source,cache,*,domain_spec=None):
 class Draft(s.Strict):
     schema_patch: Patch
     coverage: list[Coverage]
+    temporal_bindings: list[TemporalBinding] = Field(default_factory=list)
 
 
 class Repair(s.Strict):

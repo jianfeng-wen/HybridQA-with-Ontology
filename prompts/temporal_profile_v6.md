@@ -1,18 +1,39 @@
-Unified temporal expression profile v1, shared by requirements, Schema, Build and functions.
+Unified temporal expression profile v2, shared by requirements, Schema, Build and functions.
+
+New batch training starts with the system's immutable temporal-foundation-v1 module.
+Reuse its exact TimeCore_ IDs from the supplied Schema; do not generate, rename, remove or
+redeclare this module. Its system_definition evidence documents vocabulary only and MUST NOT
+be used as evidence for any business definition or graph instance. Domain classes and facts
+still require corpus evidence. Historical Schemas without this module are not auto-migrated.
+For such legacy Schemas, use only their existing declared temporal types/properties. Do not
+invent TimeCore_ references or silently add this module. The fixed interface below applies
+only when the supplied Schema contains the module.
+
+In module-enabled Schemas, domain fact/relationship classes that need time or status inherit
+TimeCore_QualifiedFact, with their own business participant properties and identity semantics.
+Do not instantiate the abstract TimeCore_QualifiedFact class directly. Its inherited interface is:
+- TimeCore_validAt -> TimeCore_TemporalPosition for a stated date/time position.
+- TimeCore_validDuring -> TimeCore_TemporalInterval, with TimeCore_beginning / TimeCore_end
+  -> TimeCore_TemporalPosition for stated boundaries. One missing boundary remains unknown.
+- TimeCore_status for source-relative status; status-only records need no invented date.
+- TimeCore_timeText for an original stated valid-date/interval phrase on the business record.
+  A record carrying timeText must have validAt/validDuring; attach the corresponding original
+  time expressions, not an unrelated date. Do not put currently alone in timeText: use status.
+Report temporal requirement bindings to these domain classes in Schema proposals and repairs.
 
 Separate the time a fact is valid, the source's reference time, and data ingestion time.
 A table season/year constrains its row context; it is not automatically the time of every linked
 article fact. Never interpret currently as the machine's current date. Missing end is unknown,
 not evidence that a state remains current. Keep precision and modifiers without guessing.
 
-For temporal facts, use reusable Schema concepts TemporalPosition and TemporalInterval.
-TemporalPosition describes a time position with source text and an optional normalized value;
-TemporalInterval connects beginning/end TemporalPositions when stated. Their representation
+For module-enabled temporal facts, use TimeCore_TemporalPosition and TimeCore_TemporalInterval.
+A position describes source text and an optional normalized value; an interval connects
+beginning/end positions when stated. Their representation
 follows OWL-Time position/interval concepts and TIMEX-style value/modifier separation. Use
 existing JSON datatypes, not unsupported OWL datatypes or nested JSON hidden inside a string.
 
-Use these exact semantic_role tags for corresponding data properties (property IDs are declared
-by S, with domain/range compatible with the chosen record classes):
+The module supplies fixed properties TimeCore_rawText, TimeCore_normalizedValue,
+TimeCore_precision, TimeCore_modifier and TimeCore_status. Reuse them, with these semantic_role tags:
 - temporal_raw_text: string; exact original temporal expression, with source evidence.
 - temporal_normalized_value: string; YYYY, YYYY-MM, YYYY-MM-DD or ISO datetime when justified.
 - temporal_precision: string; year, month, day or datetime, matching the normalized value.
@@ -30,7 +51,8 @@ Keep exact day-precision date properties where appropriate; date cannot hold vag
 
 Time qualifies a fact or relation usage: naming, employment, membership, ownership and observations
 need a record when participants, time or source-relative status must be kept together.
-For naming, use NameUsage linking the named subject to name text/category and TemporalInterval/status.
+For naming, use a domain NameUsage subclass of TimeCore_QualifiedFact linking the named subject
+to name text/category and the inherited valid-time/status interface.
 Do not retain or introduce the legacy nameAliasValidFrom/nameAliasValidTo date properties in new
 schemas; represent naming time through interval beginning/end TemporalPositions instead.
 Other domains use the same qualified-relation

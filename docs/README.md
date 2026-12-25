@@ -14,7 +14,9 @@
 
 [三题实验简报](three_question_experiment_report_v6_zh.md) 用通俗语言汇总第 2、14、29 题的设置、结果与分析，单独说明第 2 题后续复测。
 
-[共享时间表达提示规范](temporal_prompt_profile_v6_zh.md) 说明 Schema、构图和函数阶段如何统一处理时间精度、修饰与来源相对状态。
+[通用时间基础模块](temporal_foundation_v6_zh.md) 说明固定时间词汇、Schema 接入声明、构图连接门禁和无 API 小样例验证。
+
+[时间提示规范与历史复测](temporal_prompt_profile_v6_zh.md) 记录早期提示引导和第 2 题时间优化结果。
 
 [五题整批时间建模实验](batch_five_temporal_v6_zh.md) 使用另外五题从空内核训练，并取消旧别名时间字段的兼容要求。
 

@@ -36,7 +36,7 @@ class Element(Strict):
     label: str
     description: str
     evidence: list[Evidence] = Field(min_length=1)
-    origin: Literal['explicit', 'modeling_inference'] = 'modeling_inference'
+    origin: Literal['explicit', 'modeling_inference', 'system_definition'] = 'modeling_inference'
 
 
 class ClassDef(Element):

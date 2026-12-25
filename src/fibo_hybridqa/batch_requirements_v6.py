@@ -13,6 +13,7 @@ from .coverage_policy_v6 import coverage_report, require_valid_references
 from .domain_kernel_v6 import domain_sample, guard_schema
 from .hybridqa_data import sampled_source
 from .requirements_v6 import Draft
+from .temporal_foundation_v6 import active, require_integration
 from .temporal_profile_v6 import guidance as temporal_guidance
 
 
@@ -24,6 +25,7 @@ class BatchNeed(s.Strict):
     tasks: list[int] = Field(min_length=1)
     basis: Literal['task', 'corpus', 'modeling_hypothesis']
     source_refs: list[str] = Field(default_factory=list)
+    temporal: bool = False
 
 
 class Competency(s.Strict):
@@ -73,6 +75,8 @@ Requirements such as supporting an alias or temporal role need not assert any pa
 Use domain knowledge as modeling hypotheses, never as factual evidence. Observed uniqueness
 is not a universal key or cardinality. Do not create classes for particular names or numbers.
 A task selector is not an identity definition. Explain unsupported scope without inventing facts.
+Set temporal=true on needs requiring valid dates, intervals or source-relative status. Keep
+such needs distinct enough to bind to a fact/relationship record in the next Schema stage.
 Include one competency per supplied task, in order. Only original task IDs are allowed."""
 
 DRAFT = """Construct ONE incremental Schema for the complete batch using the shared requirements,
@@ -95,6 +99,11 @@ DRAFT += """
 This stage defines types and predicates only. Return primary_key=[] on ALL class upserts.
 Existing committed keys are restored by the controller. New keys are selected in the next stage
 from paths enumerated over your actual declared predicates. Never guess a key predicate name here.
+The previous Schema includes a fixed TimeCore_ foundation when enabled. Reuse it unchanged.
+For each covered temporal=true requirement return a temporal_bindings entry with requirement_id,
+class_id and kind=point/interval/status. The class must be a domain subclass of TimeCore_QualifiedFact
+with actual business participant predicates. Inherited validAt/validDuring/status are already
+available: do not invent parallel temporal classes/properties. Unsupported needs must be explicit.
 """
 
 
@@ -240,7 +249,11 @@ def validate(value, indices, refs):
     return result
 
 
-def contract(refs):
+def contract(refs, *, foundation_enabled=False):
+    if foundation_enabled:
+        need = create_model('TemporalBatchNeed', __base__=BatchNeed, temporal=(bool, ...))
+        return create_model('TemporalRequirements', __base__=Requirements,
+                            needs=(list[need], Field(min_length=1)))
     return Requirements
 
 
@@ -290,7 +303,7 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
         client,
         REQUIREMENTS,
         payload,
-        contract(refs),
+        contract(refs, foundation_enabled=active(previous)),
         lambda v: validate(v, indices, refs),
         folder / "cache",
     )
@@ -327,6 +340,7 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
             policy.tbox_sample_guard(previous, value["schema_patch"], task["source"])
         sc = guard_patch(previous, value["schema_patch"], material, current)
         require_valid_references(coverage_report(req, sc, value["coverage"]))
+        require_integration(sc, value['temporal_bindings'], req, value['coverage'])
         return value
 
     result, key = s.invoke(
@@ -344,6 +358,8 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
         folder / "cache",
     )
     schema = guard_patch(previous, result["schema_patch"], material, current)
+    s.save(folder / 'temporal_schema_integration.json',
+           require_integration(schema, result['temporal_bindings'], req, result['coverage']))
     s.save(folder / "schema_proposal.json", {"request_key": key, "proposal": result})
     menus = key_menus(schema, previous)
     if menus:

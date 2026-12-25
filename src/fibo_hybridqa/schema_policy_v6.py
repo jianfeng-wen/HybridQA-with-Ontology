@@ -95,6 +95,8 @@ def equivalent_groups(schema):
 
 def check_schema(value, material, allow_empty=False):
     schema = Schema.model_validate(value).model_dump()
+    from .temporal_foundation_v6 import require_integration, schema_material
+    trusted_material = schema_material(schema, material)
     ids=[x['id'] for values in schema.values() for x in values]
     if len(ids)!=len(set(ids)):raise ValueError('Schema IDs must be unique across kinds')
     classes={c['id']:c for c in schema['classes']}
@@ -102,7 +104,7 @@ def check_schema(value, material, allow_empty=False):
         for target in c['equivalent_classes']:
             if target==cid or target not in classes:
                 raise ValueError('equivalentClass requires another known class: '+cid+' -> '+target)
-    s.check_schema(core_schema(schema), material, allow_empty=allow_empty)
+    s.check_schema(core_schema(schema), trusted_material, allow_empty=allow_empty)
     props={p['id']:p for g in ('object_properties','data_properties') for p in schema[g]}
     kinds={p['id']:g for g in ('object_properties','data_properties') for p in schema[g]}
     for pid,p in props.items():
@@ -150,6 +152,7 @@ def check_schema(value, material, allow_empty=False):
             if not s.subclass(c['filler_class'],p['range'],schema):
                 raise ValueError('Restriction filler must be compatible with property range')
         elif c['count'] is None: raise ValueError('Cardinality restriction needs count')
+    require_integration(schema)
     return schema
 
 
@@ -186,6 +189,9 @@ def patch_schema(previous, proposal, material, sampled_source=None):
         if len({p['id'] for p in upserts})!=len(upserts):raise ValueError('Duplicate upsert ID')
         elements={x['id']:x for x in result[group] if x['id'] not in patch['remove_ids']}
         elements.update({x['id']:x for x in upserts});result[group]=list(elements.values())
+    from .temporal_foundation_v6 import active
+    if active(previous) and not active(result):
+        raise ValueError('Cannot remove the temporal foundation module')
     return check_schema(result,material)
 
 

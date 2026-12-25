@@ -383,7 +383,11 @@ def test_batch_controller_builds_every_corpus_before_one_function_proposal(monke
     def draft(*args):
         events.append(("R", list(args[3])))
         s.save(args[6] / "requirements.json", {"requirements": req})
-        return schema(), req, coverage, material(), material()
+        # New training seeds an immutable foundation before domain drafting.
+        proposed = deepcopy(args[4])
+        for kind, values in schema().items():
+            proposed[kind].extend(values)
+        return proposed, req, coverage, material(), material()
 
     monkeypatch.setattr(batch.br, "draft", draft)
     monkeypatch.setattr(batch.legacy, "schema_logic", lambda *a: True)

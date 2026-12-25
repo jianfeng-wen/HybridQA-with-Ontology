@@ -12,6 +12,7 @@ from fibo_hybridqa import batch_requirements_v6 as br
 from fibo_hybridqa import domain_requirements_v6 as domain
 from fibo_hybridqa import schema_policy_v6 as policy
 from fibo_hybridqa import sequential_schema_v4 as s
+from fibo_hybridqa import temporal_foundation_v6 as temporal_core
 from fibo_hybridqa.coverage_policy_v6 import coverage_report, require_valid_references
 from fibo_hybridqa.domain_kernel_v6 import transition
 from fibo_hybridqa.temporal_profile_v6 import audit as temporal_audit
@@ -132,6 +133,23 @@ def batch_build(client, schema, sources, folder):
             i for i, q in enumerate(source_quality, 1) if not q.get("binding_passed", True)
         ]
         s.save(folder / "graph_quality.json", quality)
+    failed_temporal_sources = [i for i, q in enumerate(source_quality, 1)
+                               if not q.get('temporal_connectivity', {}).get('passed', True)]
+    if failed_temporal_sources:
+        quality['passed'] = False
+        quality['source_temporal_failures'] = failed_temporal_sources
+        issue = {'code': 'source_temporal_validation_failed', 'severity': 'critical',
+                 'source_parts': failed_temporal_sources}
+        quality['issues'].append(issue)
+        combined = quality['temporal_connectivity']
+        combined['merged_graph_passed'] = combined['passed']
+        combined['passed'] = False
+        combined['source_failures'] = failed_temporal_sources
+        combined['errors'].append(issue)
+        quality['critical_count'] = quality.get('critical_count', 0) + 1
+        s.save(folder / 'graph_quality.json', quality)
+    if 'temporal_connectivity' in quality:
+        s.save(folder / 'temporal_foundation_audit.json', quality['temporal_connectivity'])
     s.save(folder / "merge.json", audit)
     s.save(folder / "graph.json", graph)
     legacy.export_graph(schema, graph, folder / "graph.ttl")
@@ -219,6 +237,7 @@ def protocol():
     root = Path(br.__file__).parent
     return {
         "mode": "batch_v6",
+        "temporal_foundation": temporal_core.manifest(),
         "implementation": sha(Path(__file__)),
         "batch_modules": {n: sha(root / n) for n in modules},
         "prompts": s.digest([COMPOSE, JUDGE, REPAIR, br.REQUIREMENTS, br.DRAFT]),
@@ -279,7 +298,7 @@ def train(output, indices, batch_size=7, repair_budget=1):
     s.save(output / "manifest.json", manifest)
     client = legacy.ModelClient(env)
     judge = legacy.ModelClient(judge_env)
-    schema = policy.Schema().model_dump()
+    schema = policy.check_schema(temporal_core.seed(), {})
     functions = []
     material = {}
     probes = []
@@ -424,6 +443,7 @@ def train(output, indices, batch_size=7, repair_budget=1):
                                             "Revised definitions require current batch evidence"
                                         )
                     require_valid_references(coverage_report(req, sc, v["coverage"]))
+                    temporal_core.require_integration(sc, v['temporal_bindings'], req, v['coverage'])
                     return v
 
                 revision, key = s.invoke(
