@@ -192,7 +192,10 @@ def patch_schema(previous, proposal, material, sampled_source=None):
     from .temporal_foundation_v6 import active
     if active(previous) and not active(result):
         raise ValueError('Cannot remove the temporal foundation module')
-    return check_schema(result,material)
+    checked = check_schema(result,material)
+    from .schema_compatibility_v6 import require_compatible
+    require_compatible(previous, checked)
+    return checked
 
 
 def graph_constraint_issues(schema,graph):

@@ -13,6 +13,7 @@ from .coverage_policy_v6 import coverage_report, require_valid_references
 from .domain_kernel_v6 import domain_sample, guard_schema
 from .hybridqa_data import sampled_source
 from .requirements_v6 import Draft
+from .schema_compatibility_v6 import report as compatibility_report
 from .temporal_foundation_v6 import active, require_integration
 from .temporal_profile_v6 import guidance as temporal_guidance
 
@@ -94,6 +95,12 @@ semantic_role must describe the actual predicate meaning; different attributes m
 Do not impose cardinalities based on observed rows. If identity is not justified, leave its key empty.
 Retain committed IDs and core signatures. Add compatible definitions for newly needed scope.
 Map every global requirement once in coverage. Coverage is structural, not semantic proof."""
+
+DRAFT += """
+When broadening a property domain/range, declare real superclass paths for every previously
+accepted participant type. An unrelated new class does not automatically subsume existing types.
+Do not narrow an existing endpoint or drop its inherited participant types without migration.
+"""
 
 DRAFT += """
 This stage defines types and predicates only. Return primary_key=[] on ALL class upserts.
@@ -358,6 +365,7 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
         folder / "cache",
     )
     schema = guard_patch(previous, result["schema_patch"], material, current)
+    s.save(folder / 'schema_compatibility.json', compatibility_report(previous, schema))
     s.save(folder / 'temporal_schema_integration.json',
            require_integration(schema, result['temporal_bindings'], req, result['coverage']))
     s.save(folder / "schema_proposal.json", {"request_key": key, "proposal": result})

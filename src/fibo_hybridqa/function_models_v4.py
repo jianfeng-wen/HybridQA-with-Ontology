@@ -91,6 +91,14 @@ class FixedFilter(Strict):
     evidence: list[dict] = Field(min_length=1)
 
 
+class TemporalCondition(Strict):
+    step_id: str
+    class_id: str
+    property_id: str
+    values: Any
+    exclude: bool = False
+
+
 class FunctionDef(Strict):
     id:str=Field(pattern=r'^[A-Za-z][A-Za-z0-9_]*$')
     label:str
@@ -105,6 +113,7 @@ class FunctionDef(Strict):
     semantic_task:Literal['lookup','definition','difference','ratio','sum','average','list','comparison']='lookup'
     schema_dependencies:list[str]
     fixed_filters: list[FixedFilter] = Field(default_factory=list)
+    temporal_conditions: list[TemporalCondition] = Field(default_factory=list)
 
     @model_validator(mode='after')
     def grounding_output(self):

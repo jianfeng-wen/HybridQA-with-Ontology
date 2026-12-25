@@ -437,6 +437,9 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
                 if not matches:raise ValueError('Arithmetic numeric argument must match an evidenced BASE-unit fact')
                 numeric_proofs[name]=set(matches)
         elif not isinstance(value, str): raise ValueError('String argument expected')
+    from .temporal_function_contract_v6 import check_step, validate_conditions
+    temporal_plans = validate_conditions(function, schema)
+    temporal_state, temporal_checks = {}, []
     values, proofs, trace, operands = {}, dict(numeric_proofs), [], dict(numeric_proofs)
     output_adaptations=[]
     for step in function['steps']:
@@ -603,7 +606,12 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
             referenced(step.get('arguments', {}))
             values[sid], proofs[sid] = value, support
             operands[sid]=operand_ids
+            step_temporal = check_step(temporal_plans, step, args, value, arguments, values,
+                                       schema, graph, temporal_state) if temporal_plans else []
+            temporal_checks.extend(step_temporal)
             step_trace={'step_id': sid, 'operator': op, 'value': value, 'fact_ids': sorted(support)}
+            if step_temporal:
+                step_trace['temporal_checks'] = step_temporal
             if len(output_adaptations)>adaptation_start:
                 step_trace['output_adaptations']=deepcopy(output_adaptations[adaptation_start:])
             trace.append(step_trace)
@@ -638,6 +646,7 @@ def run_function(function, arguments, schema, graph, observed=None, prepared=Fal
                 'note':'Several projected fields stay row-aligned intermediate records; '
                        'select one field in a later program to answer with a scalar list.'})
         return {'value': value, 'kind': function['output_kind'], 'fact_ids': sorted(proofs[sid]),
+                **({'temporal_checks': temporal_checks} if temporal_plans else {}),
                 'function_id': function['id'], 'answer_ready': function.get('answer_ready',True), 'trace': trace,
                 'empty': empty, 'evidence_status': 'empty_observation' if empty else 'source_backed',
                 'output_adaptations':output_adaptations}

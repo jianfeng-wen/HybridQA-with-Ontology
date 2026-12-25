@@ -6,6 +6,7 @@ from pydantic import Field
 
 from . import domain_requirements_v6 as domain
 from . import sequential_schema_v4 as s
+from . import temporal_function_contract_v6 as temporal_contract
 from .domain_kernel_v6 import useful
 from .function_catalog_policy_v6 import check_proposal, exercise, select_catalog
 from .temporal_profile_v6 import guidance as temporal_guidance
@@ -75,6 +76,18 @@ merely because another candidate failed. No reference answers or scores are supp
 
 
 GUIDANCE += temporal_guidance('compose')
+GUIDANCE += """
+temporal_task_contracts are independent obligations inferred before program generation, not answers.
+For an answer-ready function, implement each applicable obligation using the actual Schema field.
+Declare temporal_conditions=[{step_id,class_id,property_id,values,exclude}] matching real
+filter_categorical steps; values can be a literal list or a typed parameter reference. Keep the
+filter on the data path to the output; do not union unfiltered records back into the result or
+traverse away and return to excluded temporal records. Mere projection/declaration is insufficient.
+Canonical source-status strings may be evidenced fixed_filters; dates remain query parameters.
+Use the existing fixed_filters declaration for categorical constants. Do not require a free-text
+category/status parameter absent from the query when it is an intrinsic meaning of the domain tool.
+v1 supports membership/equality on temporal fields, not interval arithmetic or hidden date sorting.
+"""
 
 
 def compose(client, prompt, payload, schema, graph, previous, material, folder,
@@ -82,11 +95,13 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
     if max_rounds < 1 or max_rounds > 3:
         raise ValueError('Composer rounds must be in 1..3')
     indices = [q['task'] for q in payload['tasks']]
+    task_contracts = temporal_contract.plan(client, payload['tasks'], schema, graph, material, folder)
     working = deepcopy(previous)
     observations, rounds, pending, unsupported = [], [], [], []
     for attempt in range(max_rounds):
         response, key = s.invoke(client, prompt + GUIDANCE,
             {**payload, 'previous_functions': working, 'pending_functions': pending,
+             'temporal_task_contracts': list(task_contracts.values()),
              'operator_contracts': catalog(), 'function_contract': s.FunctionDef.model_json_schema(),
              'test_contract': s.FunctionTest.model_json_schema()},
             Candidates, lambda v: v, folder/'cache'/f'compose_{attempt:03d}')
@@ -138,6 +153,12 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
                     rec = exercise(client, question_for_task(task), schema, graph, library,
                                    [test], round_folder/'cache')[0]
                     rec['task'] = task
+                    if rec['status'] == 'passed' and test.get('expectation') != 'empty':
+                        try:
+                            temporal_contract.require_task_execution(body, rec['result'], task_contracts[task])
+                            rec['temporal_task_contract_passed'] = True
+                        except ValueError as exc:
+                            rec.update(status='failed', error=str(exc), temporal_task_contract_passed=False)
                     records.append(rec)
                 updated, report = select_catalog(working, proposal, library, records, schema, material)
                 round_receipts.extend(records)
@@ -163,6 +184,13 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
             rec = exercise(client, question_for_task(task), schema, graph, working,
                            [test], round_folder/'cache')[0]
             rec['task'] = task
+            if rec['status'] == 'passed' and test.get('expectation') != 'empty':
+                try:
+                    temporal_contract.require_task_execution(next(f for f in working if f['id'] == test['function_id']),
+                                                             rec['result'], task_contracts[task])
+                    rec['temporal_task_contract_passed'] = True
+                except ValueError as exc:
+                    rec.update(status='failed', error=str(exc), temporal_task_contract_passed=False)
             round_receipts.append(rec)
             observations.append(rec)
             if rec['status'] != 'passed':

@@ -15,6 +15,7 @@ from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa import temporal_foundation_v6 as temporal_core
 from fibo_hybridqa.coverage_policy_v6 import coverage_report, require_valid_references
 from fibo_hybridqa.domain_kernel_v6 import transition
+from fibo_hybridqa.schema_compatibility_v6 import report as compatibility_report
 from fibo_hybridqa.temporal_profile_v6 import audit as temporal_audit
 from fibo_hybridqa.temporal_profile_v6 import guidance as temporal_guidance
 
@@ -80,6 +81,9 @@ will be rebuilt after the patch. Report unsupported requirements rather than gue
 
 
 REPAIR += temporal_guidance('repair')
+REPAIR += ('\nEndpoint broadening must retain actual superclass paths from every old participant '
+           'type. Declaring a new range class alone does not classify existing entities. '
+           'Keep temporal scope obligations intact; do not equate unrelated types to bypass compatibility.')
 
 
 def groups(indices, size):
@@ -460,7 +464,9 @@ def train(output, indices, batch_size=7, repair_budget=1):
                     validate_revision,
                     stage / "repair_cache",
                 )
-                candidate = policy.patch_schema(candidate, revision["schema_patch"], material)
+                revised = policy.patch_schema(candidate, revision["schema_patch"], material)
+                s.save(stage / 'schema_revision_compatibility.json', compatibility_report(candidate, revised))
+                candidate = revised
                 coverage = revision["coverage"]
                 s.save(stage / "revision.json", {"request_key": key, "revision": revision})
             new_probes = []

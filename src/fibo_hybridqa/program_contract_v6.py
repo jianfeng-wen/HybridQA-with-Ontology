@@ -2,6 +2,9 @@
 
 
 def validate_program(function, schema=None):
+    if schema is not None:
+        from .temporal_function_contract_v6 import validate_conditions
+        validate_conditions(function, schema)
     parameters = {p['name']: p['kind'] for p in function['parameters']}
     kinds = {}
     def kind(value):

@@ -16,6 +16,8 @@
 
 [通用时间基础模块](docs/temporal_foundation_v6_zh.md)：系统预定义时间类和接口，模型复用并接入业务记录；Schema 与构图检查时间路径、来源和孤立节点。
 
+[Schema 继承兼容性与函数时间检查](docs/schema_temporal_execution_v6_zh.md)：修订关系端点时保护原有参与类型，函数通过声明、数据流和执行回执落实任务时间条件。
+
 [需求规格、批量建模与表格抽取对照](docs/requirements_study_v6_zh.md) 从领域任务生成需求草案，检查声明的谓词路径，并对比单元格附表头与模型选列。
 
 [从实例学习类主键](docs/key_learning_v6_zh.md) 逐轮检验候选键，在原表检查误合并与误拆分，并用进球纪录验证事件类迁移和函数回放。
