@@ -340,14 +340,9 @@ def audit(schema, graph, material=None):
         if i in records:
             anchor_sources &= {sid for f in anchors for sid in sources(f)}
         attached = objects[(i, AT)] + objects[(i, DURING)]
-        if len(attached) > 1:
-            error('multiple_record_valid_times', i, 'Use one valid-time position or interval per scoped fact record.')
         if data[(i, TEXT)] and not attached:
             error('temporal_text_without_connection', i, 'A stated valid-time expression requires validAt or validDuring.')
         role_edges = [f for pid in roles for f in objects[(i, pid)]]
-        for pid in roles:
-            if len(objects[(i, pid)]) > 1:
-                error('multiple_role_times', i, 'One time value per role and scoped record; separate distinct versions.')
         linked_raw = []
         for edge in attached + role_edges:
             target = edge['object']
@@ -386,6 +381,24 @@ def audit(schema, graph, material=None):
         error('orphan_temporal_position', i, 'Time position is not reachable from a business owner and declared role.')
     for i in intervals - reached_intervals:
         error('orphan_temporal_interval', i, 'Interval is not attached to a business owner and declared role.')
+    from .schema_policy_v6 import graph_constraint_issues
+    temporal_constraints = {c['id']: c for c in schema['constraints']
+                            if c['kind'] in ('max_cardinality', 'exact_cardinality')
+                            and c.get('property_id') in {AT, DURING, *roles}}
+    for issue in graph_constraint_issues(schema, graph):
+        constraint = temporal_constraints.get(issue['constraint_id'])
+        if constraint is None:
+            continue
+        found = issue['found_distinct_values']
+        # Only upper bounds belong in local temporal acceptance. Later chunks
+        # may add values; lower bounds remain graph completeness diagnostics.
+        if found < constraint['count']:
+            continue
+        errors.append({'code': 'temporal_role_cardinality', 'item_id': issue['entity_id'],
+                       'constraint_id': constraint['id'], 'property_id': constraint['property_id'],
+                       'kind': constraint['kind'], 'expected_count': constraint['count'],
+                       'found_distinct_values': found,
+                       'message': 'Temporal property cardinality violates an explicit business Schema constraint.'})
     formatted = value_audit(schema, graph)
     errors.extend({'code': 'temporal_value_invalid', **row} for row in formatted['errors'])
     if material is not None:
@@ -397,6 +410,7 @@ def audit(schema, graph, material=None):
     return {'version': VERSION, 'enabled': True, 'passed': not errors, 'errors': errors,
             'position_count': len(positions), 'interval_count': len(intervals), 'record_count': len(records),
             'role_property_count': len(roles), 'role_owner_count': len(role_owners),
+            'explicit_temporal_upper_bound_count': len(temporal_constraints),
             'orphan_position_count': len(positions-reached_positions),
             'orphan_interval_count': len(intervals-reached_intervals),
             'semantics_verified': False, 'source_coverage_verified': False,

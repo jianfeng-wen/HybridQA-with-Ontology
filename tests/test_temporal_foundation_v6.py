@@ -164,16 +164,14 @@ def test_role_binding_cannot_fall_back_to_an_unrelated_time(change):
         t.require_integration(schema, [binding])
 
 
-@pytest.mark.parametrize('change', ['two_values', 'orphan', 'wrong_owner', 'wrong_range', 'source', 'quarantine'])
+@pytest.mark.parametrize('change', ['orphan', 'wrong_owner', 'wrong_range', 'source', 'quarantine'])
 def test_role_graph_rejects_structural_and_provenance_errors(change):
     schema, graph, material = role_example()
     edge = next(f for f in graph['object_facts'] if f['predicate'] == 'decidedAt')
-    expected = {'two_values': 'multiple_role_times', 'orphan': 'orphan_temporal_position',
+    expected = {'orphan': 'orphan_temporal_position',
                 'wrong_owner': 'temporal_role_owner', 'wrong_range': 'temporal_endpoint_type',
                 'source': 'temporal_provenance_mismatch', 'quarantine': 'quarantined_temporal_material'}[change]
-    if change == 'two_values':
-        graph['object_facts'].append({**deepcopy(edge), 'id': 'duplicate', 'object': 'usage2_decidedAt'})
-    elif change == 'orphan':
+    if change == 'orphan':
         graph['object_facts'].remove(edge)
     elif change == 'wrong_owner':
         edge['subject'] = 'venue'
@@ -196,6 +194,77 @@ def test_named_interval_role_reuses_boundary_validation():
     graph['data_facts'] = [f for f in graph['data_facts'] if f['predicate'] != t.TEXT]
     schema = policy.check_schema(schema, material)
     assert t.audit(schema, graph, material)['passed']
+
+
+def multi_period_example(named=True):
+    schema, graph, material = example()
+    material['p'] += ' Venue A used East Park again from 2018 until 2020.'
+    ev = [{'source_id': 'p', 'quote': material['p']}]
+    for group in ('entities', 'object_facts', 'data_facts'):
+        for item in graph[group]:
+            item['evidence'] = deepcopy(ev)
+    graph['data_facts'] = [f for f in graph['data_facts'] if f['predicate'] != t.TEXT]
+    predicate = 'usagePeriods' if named else t.DURING
+    if named:
+        schema['object_properties'].append({'id': predicate, 'label': predicate, 'description': 'Stated use periods',
+            'domain': 'NameUsage', 'range': t.INTERVAL, 'semantic_role': t.ROLE_PREFIX+'usage_periods', 'evidence': ev})
+        next(f for f in graph['object_facts'] if f['predicate'] == t.DURING)['predicate'] = predicate
+    graph['entities'] += [{'id': eid, 'class_id': cls, 'label': eid, 'evidence': deepcopy(ev)}
+                          for eid, cls in [('period2', t.INTERVAL), ('begin2', t.POSITION), ('end2', t.POSITION)]]
+    graph['object_facts'] += [{'id': 'extra_'+str(i), 'subject': subject, 'predicate': pred, 'object': obj, 'evidence': deepcopy(ev)}
+                             for i, (subject, pred, obj) in enumerate([
+                                 ('usage', predicate, 'period2'), ('period2', t.BEGIN, 'begin2'), ('period2', t.END, 'end2')])]
+    for owner, year in [('begin2', '2018'), ('end2', '2020')]:
+        graph['data_facts'] += [{'id': owner+str(i), 'subject': owner, 'predicate': pid, 'value': value, 'evidence': deepcopy(ev)}
+                               for i, (pid, value) in enumerate([(t.RAW, year), (t.VALUE, year), (t.PRECISION, 'year'), (t.MODIFIER, 'NONE')])]
+    return policy.check_schema(schema, material), graph, material, predicate
+
+
+@pytest.mark.parametrize('named', [False, True])
+def test_same_role_can_preserve_two_separate_intervals_without_schema_upper_bound(named):
+    schema, graph, material, predicate = multi_period_example(named)
+    s.check_graph(graph, schema, material)
+    report = t.audit(schema, graph, material)
+    assert report['passed'] and report['interval_count'] == 2
+    assert report['explicit_temporal_upper_bound_count'] == 0
+    assert {f['object'] for f in graph['object_facts'] if f['subject'] == 'usage' and f['predicate'] == predicate} == {'period', 'period2'}
+    assert next(f['value'] for f in graph['data_facts'] if f['subject'] == 'end' and f['predicate'] == t.VALUE) == '2015-03'
+    assert next(f['value'] for f in graph['data_facts'] if f['subject'] == 'begin2' and f['predicate'] == t.VALUE) == '2018'
+
+
+@pytest.mark.parametrize('named', [False, True])
+@pytest.mark.parametrize('kind,limit,passed', [('max_cardinality', 1, False), ('max_cardinality', 2, True),
+                                            ('exact_cardinality', 1, False)])
+def test_explicit_schema_time_upper_bounds_are_enforced_on_inherited_classes(named, kind, limit, passed):
+    schema, graph, material, predicate = multi_period_example(named)
+    parent = next(c for c in schema['classes'] if c['id'] == 'NameUsage')
+    schema['classes'].append({**deepcopy(parent), 'id': 'SpecificUsage', 'parents': ['NameUsage']})
+    next(e for e in graph['entities'] if e['id'] == 'usage')['class_id'] = 'SpecificUsage'
+    schema['constraints'].append({'id': 'UsePeriodLimit', 'label': 'Use period limit', 'description': 'An explicitly modeled limit',
+        'kind': kind, 'class_id': 'NameUsage', 'property_id': predicate, 'count': limit,
+        'evidence': [{'source_id': 'p', 'quote': material['p']}]})
+    schema = policy.check_schema(schema, material)
+    report = t.audit(schema, graph, material)
+    assert report['passed'] is passed
+    if not passed:
+        issue = next(e for e in report['errors'] if e['code'] == 'temporal_role_cardinality')
+        assert issue['constraint_id'] == 'UsePeriodLimit' and issue['found_distinct_values'] == 2
+        assert not assess_graph_quality(schema, graph)['passed']
+
+
+@pytest.mark.parametrize('change,code', [('extra_endpoint', 'multiple_temporal_boundaries'),
+                                      ('reversed', 'reversed_temporal_interval'),
+                                      ('wrong_source', 'temporal_provenance_mismatch')])
+def test_multiple_allowed_periods_still_require_valid_boundaries_and_evidence(change, code):
+    schema, graph, material, _ = multi_period_example()
+    if change == 'extra_endpoint':
+        graph['object_facts'].append({'id': 'extra_begin', 'subject': 'period2', 'predicate': t.BEGIN, 'object': 'begin',
+                                     'evidence': [{'source_id': 'p', 'quote': material['p']}]})
+    elif change == 'reversed':
+        next(f for f in graph['data_facts'] if f['subject'] == 'begin2' and f['predicate'] == t.VALUE)['value'] = '2021'
+    else:
+        next(f for f in graph['object_facts'] if f['object'] == 'period2')['evidence'] = [{'source_id': 'other', 'quote': material['other']}]
+    assert code in codes(t.audit(schema, graph, material))
 
 
 def test_table_time_evidence_uses_trusted_row_scope_and_survives_merge():

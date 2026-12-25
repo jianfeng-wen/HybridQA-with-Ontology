@@ -32,6 +32,11 @@ Report temporal requirement bindings in Schema proposals and repairs. Named role
 property_id and point/interval kind; distinct roles may share a requirement ID. Inherited
 validity/status bindings use property_id=null and a QualifiedFact subclass with participants.
 
+Time-role ranges do not imply single-valuedness. Business classes may have multiple stated
+positions or non-contiguous intervals for the same role, including repeated spells. Respect
+explicit Schema cardinalities, preserve each interval and its endpoints, and never bridge gaps
+or split the business record solely to satisfy an implicit single-value rule.
+
 Separate the time a fact is valid, the source's reference time, and data ingestion time.
 A table season/year constrains its row context; it is not automatically the time of every linked
 article fact. Never interpret currently as the machine's current date. Missing end is unknown,

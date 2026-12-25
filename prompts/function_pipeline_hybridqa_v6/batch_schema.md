@@ -11,6 +11,7 @@ Modeling:
 - Never add domain properties to TimeCore_ classes, including source-reference fields. Provenance uses existing evidence metadata; any genuine domain attribute belongs to a business class.
 - Verify each covered requirement has usable paths for EVERY required participant type. A class/property ID alone does not demonstrate coverage. Declare unsupported scope when paths cannot express it.
 - Check domain/range, direction and semantic grain. For association records define their business participant predicates. Use specific semantic_role values; avoid generic attribute roles.
+- A time role's range specifies its value type, not a single-value limit. Preserve multiple stated periods at the declared record grain; add cardinality constraints only when justified by the domain. Do not fill gaps between separate periods or create artificial versions solely to satisfy an assumed single-value rule.
 - Do not infer universal cardinality or identity from the few observed instances. Return primary_key=[] on ALL class upserts; committed keys are restored and new keys selected separately.
 
 Evidence and compatibility:
