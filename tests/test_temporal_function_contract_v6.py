@@ -119,22 +119,32 @@ def test_forged_record_temporal_values_are_compared_with_actual_graph_facts():
         run_function(compile_function(fn, sc)[0], {'records': forged, 'wanted': 'active'}, sc, graph)
 
 
-def test_task_obligation_rejects_an_undeclared_or_different_status_even_if_execution_succeeds():
+def test_task_obligation_rejects_a_different_status_even_if_execution_succeeds():
     sc, graph, fn, _ = fixture()
     result = run_function(fn, {'wanted': 'ended'}, sc, graph)
     with pytest.raises(ValueError, match='TEMPORAL_TASK_UNENFORCED'):
         require_task_execution(fn, result, contract())
+
+
+def test_an_actual_temporal_filter_cannot_opt_out_of_execution_checks():
+    sc, graph, fn, _ = fixture()
     fn['temporal_conditions'] = []
-    result = run_function(fn, {'wanted': 'active'}, sc, graph)
-    assert result['value'] == ['Alpha']  # A coincidentally right value is not a contract receipt.
-    with pytest.raises(ValueError, match='TEMPORAL_TASK_UNENFORCED'):
-        require_task_execution(fn, result, contract())
+    result = run_function(compile_function(fn, sc)[0], {'wanted': 'active'}, sc, graph)
+    assert result['value'] == ['Alpha']
+    assert result['temporal_checks'][0]['inferred_from_program']
+    require_task_execution(fn, result, contract())
+    fn['steps'][-1]['arguments']['items'] = {'$step': 'rows'}
+    with pytest.raises(ValueError, match='TEMPORAL_DATAFLOW'):
+        compile_function(fn, sc)
 
 
 def test_composer_cannot_drop_an_independent_temporal_obligation_on_repair(tmp_path):
     sc, graph, good, material = fixture()
     bad = deepcopy(good)
     bad['temporal_conditions'] = []
+    bad['parameters'] = []
+    bad['steps'] = [bad['steps'][0], bad['steps'][-1]]
+    bad['steps'][-1]['arguments']['items'] = {'$step': 'rows'}
 
     class Client:
         def __init__(self):
@@ -149,7 +159,8 @@ def test_composer_cannot_drop_an_independent_temporal_obligation_on_repair(tmp_p
             self.attempt += 1
             body = bad if self.attempt == 1 else good
             return json.dumps({'function_patch': {'upsert': [body], 'remove_ids': [],
-                'tests': [{'function_id': body['id'], 'arguments': {'wanted': 'active'}, 'purpose': 'Current scope'}],
+                'tests': [{'function_id': body['id'], 'arguments': {} if self.attempt == 1 else {'wanted': 'active'},
+                           'purpose': 'Current scope'}],
                 'rationale': 'Reusable status filtering'}, 'test_tasks': [88], 'unsupported': []}), {}, 'stop'
 
     functions, records = compose(Client(), 'Compose', {'tasks': [{'task': 88, 'question': 'List active appointments'}]},

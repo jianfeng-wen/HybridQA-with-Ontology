@@ -127,8 +127,23 @@ def guarded_steps(function, guard):
 def validate_conditions(function, schema):
     steps = {st['id']: st for st in function['steps']}
     props = {p['id']: p for p in schema['data_properties']}
+    conditions = deepcopy(function.get('temporal_conditions', []))
+    declared = {(c['step_id'], c['property_id']) for c in conditions}
+    inferred = set()
+    for step in function['steps']:
+        if step['operator'] != 'filter_categorical':
+            continue
+        for condition in step['arguments']['conditions']:
+            prop = props.get(condition['field'])
+            if prop and temporal_property(prop) and (step['id'], prop['id']) not in declared:
+                token = (step['id'], prop['id'])
+                conditions.append({'step_id': step['id'], 'class_id': prop['domain'],
+                    'property_id': prop['id'], 'values': deepcopy(condition['values']),
+                    'exclude': condition.get('exclude', False)})
+                declared.add(token)
+                inferred.add(token)
     result, seen = [], set()
-    for cond in function.get('temporal_conditions', []):
+    for cond in conditions:
         token = (cond['step_id'], cond['property_id'])
         if token in seen:
             raise ValueError('TEMPORAL_CONTRACT: duplicate temporal condition')
@@ -151,7 +166,7 @@ def validate_conditions(function, schema):
         guarded = guarded_steps(function, cond['step_id'])
         if function['output_step'] not in guarded:
             raise ValueError('TEMPORAL_DATAFLOW: condition is dead or an unfiltered branch bypasses the returned result')
-        result.append({**deepcopy(cond), 'guarded_steps': guarded})
+        result.append({**deepcopy(cond), 'guarded_steps': guarded, 'inferred_from_program': token in inferred})
     return result
 
 
@@ -212,6 +227,7 @@ def check_step(plans, step, args, value, parameters, step_values, schema, graph,
                              'exclude': cond.get('exclude', False), 'input_count': len(input_ids),
                              'eligible_count': len(expected), 'selected_count': len(selected),
                              'excluded_count': len(input_ids-selected),
+                             'inferred_from_program': cond['inferred_from_program'],
                              'verified': True, 'semantics_verified': False})
         if step['id'] in cond['guarded_steps'] and token in state:
             scoped = {eid for eid in _entity_ids(value, entities)
