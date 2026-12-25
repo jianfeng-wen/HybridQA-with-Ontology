@@ -1,3 +1,4 @@
+import json
 from copy import deepcopy
 
 import pytest
@@ -344,7 +345,8 @@ def test_key_selection_can_only_use_declared_paths_and_keeps_committed_keys():
 
 @pytest.mark.parametrize("repair", [False, True])
 @pytest.mark.parametrize("incomplete", [False, True])
-def test_batch_controller_builds_every_corpus_before_one_function_proposal(monkeypatch, tmp_path, repair, incomplete):
+@pytest.mark.parametrize('adopt_kernel', [False, True])
+def test_batch_controller_builds_every_corpus_before_one_function_proposal(monkeypatch, tmp_path, repair, incomplete, adopt_kernel):
     from pathlib import Path
 
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -363,6 +365,8 @@ def test_batch_controller_builds_every_corpus_before_one_function_proposal(monke
             pass
 
     monkeypatch.setattr(batch.legacy, "ModelClient", Client)
+    if not adopt_kernel:
+        monkeypatch.setattr(batch, 'transition', lambda *a: {'schema_status': 'rejected', 'blockers': ['graph_quality']})
     monkeypatch.setattr(
         batch.legacy, "analyze", lambda *a, **k: pytest.fail("No single-question requirements")
     )
@@ -401,9 +405,10 @@ def test_batch_controller_builds_every_corpus_before_one_function_proposal(monke
     fn = {"id": "country", "parameters": [], "steps": []}
     seen_graphs = []
 
-    def functions(client, sc, g, qs, indices, r, previous, mat, folder, feedback):
+    def functions(client, sc, g, qs, indices, r, previous, mat, folder, feedback, **options):
         if seen_graphs:
-            assert previous == [fn]
+            assert previous == ([fn] if adopt_kernel else [])
+            assert options['candidate_functions'] == [fn]
         seen_graphs.append(s.digest(g))
         events.append(("F", len(g["entities"])))
         assert len(g["data_facts"]) == 2
@@ -459,13 +464,22 @@ def test_batch_controller_builds_every_corpus_before_one_function_proposal(monke
         monkeypatch.setattr(batch.legacy, "replay_probes", replay)
     budget = int(repair)
     result = batch.train(tmp_path, [1, 2], 2, budget)
-    assert result["freeze_ready"] is (not incomplete) and result["completed"] == 2
+    assert result["freeze_ready"] is (not incomplete and adopt_kernel) and result["completed"] == 2
+    assert result['candidate_functions'] == 1
     assert [e[0] for e in events] == ["R"] + ["G", "G", "F", "QA"] * (2 if repair else 1)
     assert events[0][1] == [1, 2]
-    assert (tmp_path / "batches/001/graph_adopted.json").exists()
+    assert (tmp_path / "batches/001/graph_adopted.json").exists() is adopt_kernel
+    cp = json.loads((tmp_path/'batches/001/checkpoint.json').read_text(encoding='utf-8'))
+    assert cp['candidate_functions'] == [fn]
     events.clear()
     batch.train(tmp_path, [1, 2], 2, budget)
     assert events == []
+    changed_pool = deepcopy(cp)
+    changed_pool['candidate_functions'][0]['id'] = 'changed'
+    s.save(tmp_path/'batches/001/checkpoint.json', changed_pool)
+    with pytest.raises(ValueError, match='Candidate function checkpoint artifact changed'):
+        batch.train(tmp_path, [1, 2], 2, budget)
+    s.save(tmp_path/'batches/001/checkpoint.json', cp)
     checkpoint = tmp_path / "batches/001/schema_adopted.json"
     s.save(checkpoint, {})
     with pytest.raises(ValueError, match="artifact changed"):

@@ -660,7 +660,7 @@ def infer(training,replayed,output):
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('--stage',choices=['train','replay','infer'],default='train')
+    parser=argparse.ArgumentParser();parser.add_argument('--stage',choices=['train','replay','infer','functions'],default='train')
     parser.add_argument('--output',type=Path,default=None)
     parser.add_argument('--training',type=Path,default=EXPERIMENT/'train')
     parser.add_argument('--replayed',type=Path,default=EXPERIMENT/'train_replay')
@@ -669,18 +669,25 @@ if __name__=='__main__':
                         help='Deprecated alias for batch size, or shared R size in legacy sequential mode.')
     parser.add_argument('--batch-size',type=int,default=7)
     parser.add_argument('--repair-budget',type=int,default=1)
+    parser.add_argument('--function-library',type=Path,help='Saved functions.json or candidate checkpoint; definitions are revalidated and executed before reuse.')
     parser.add_argument('--legacy-sequential',action='store_true',help='Reproduce the historical per-question workflow.')
     parser.add_argument('--resume-engineering-fix',action='store_true');args=parser.parse_args()
     if len(set(args.indices))!=len(args.indices) or any(i<1 or i>35 for i in args.indices):parser.error('indices must be unique training IDs in 1-35')
     if args.stage!='train' and args.requirements_batch_size:parser.error('Domain specification is training only')
-    if args.stage=='train':
+    if args.function_library and (args.stage not in ('train','functions') or args.legacy_sequential):
+        parser.error('Function library continuation supports batch train/functions only')
+    if args.stage=='functions':
+        import run_batch_hybridqa_v6 as batch
+        batch.run_functions(args.training,args.output or EXPERIMENT/'function_continuation',args.indices,args.function_library)
+    elif args.stage=='train':
         if args.legacy_sequential:
             train(args.output or EXPERIMENT/'train',args.indices,args.resume_engineering_fix,
                   requirements_batch_size=args.requirements_batch_size)
         else:
             import run_batch_hybridqa_v6 as batch
             batch.train(args.output or EXPERIMENT/'batch_train',args.indices,
-                        args.requirements_batch_size or args.batch_size,args.repair_budget)
+                        args.requirements_batch_size or args.batch_size,args.repair_budget,
+                        initial_function_library=args.function_library)
     elif read(args.training/'summary.json').get('mode')=='batch_v6':
         import run_batch_hybridqa_v6 as batch
         batch.frozen(args.training,args.output or EXPERIMENT/('batch_replay' if args.stage=='replay' else 'batch_test'),

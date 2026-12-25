@@ -269,6 +269,93 @@ def test_malformed_body_does_not_discard_an_independent_valid_function(tmp_path)
     assert [f['id'] for f in lib] == ['readRegions']
 
 
+@pytest.mark.parametrize('provisional', [False, True])
+def test_existing_function_is_reexecuted_without_regeneration(tmp_path, provisional):
+    sc, graph = domain()
+    fn = function()
+
+    class ReuseClient:
+        env, protocol = {}, 'fake'
+
+        def complete(self, prompt, payload):
+            assert payload['output_schema']['title'] == 'ReusePlan', 'No Composer call when existing F covers the task'
+            assert payload['functions'][0]['id'] == fn['id']
+            return json.dumps({'calls': [{'task': 1, 'function_id': fn['id']}], 'uncovered': []}), {}, 'stop'
+
+    lib, records = compose(ReuseClient(), 'Compose.', {'tasks': [{'task': 1, 'question': 'Which regions?'}]},
+        sc, graph, [] if provisional else [fn], {'text': 'Teams'}, tmp_path, lambda _: 'Which regions?',
+        candidate_functions=[fn] if provisional else [])
+    assert lib == [fn] and records[0]['reused_definition'] and records[0]['status'] == 'passed'
+    report = json.loads((tmp_path/'catalog_validation.json').read_text(encoding='utf-8'))
+    assert report['rounds'] == [] and report['complete_task_tests'] == [1]
+    assert report['reuse']['covered_tasks'] == [1]
+
+
+def test_current_schema_incompatibility_is_reported_before_reuse(tmp_path):
+    from fibo_hybridqa.function_composer_v6 import reuse_first
+    sc, graph = domain()
+    bad = function()
+    bad['schema_dependencies'].append('MissingProperty')
+
+    class Client:
+        def complete(self, *a):
+            pytest.fail('An incompatible tool must not reach selection or execution')
+
+    active, report = reuse_first(Client(), [{'task': 1, 'question': 'Regions?'}], sc, graph, [], [bad],
+        {'text': 'Teams'}, {1: {'conditions': [], 'unsupported_reason': None}}, tmp_path, lambda _: 'Regions?')
+    assert active == [] and report['candidate_incompatible']
+    assert bad['schema_dependencies'][-1] == 'MissingProperty'
+
+
+def test_new_revision_cannot_replace_a_successful_reused_output(tmp_path):
+    sc, graph = domain()
+    fn = function()
+    changed = deepcopy(fn)
+    changed['steps'][-1] = {'id': 'values', 'operator': 'select_ids', 'arguments': {'items': {'$step': 'teams'}}}
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def complete(self, prompt, payload):
+            if payload['output_schema']['title'] == 'ReusePlan':
+                return json.dumps({'calls': [{'task': 1, 'function_id': fn['id']}], 'uncovered': [2]}), {}, 'stop'
+            return json.dumps({'function_patch': {'upsert': [changed], 'rationale': 'Revision',
+                'tests': [{'function_id': fn['id'], 'arguments': {}, 'purpose': 'Other task'}]},
+                'test_tasks': [2], 'unsupported': []}), {}, 'stop'
+
+    lib, _ = compose(Client(), 'Compose.', {'tasks': [{'task': i, 'question': 'Regions?'} for i in (1, 2)]},
+        sc, graph, [fn], {'text': 'Teams'}, tmp_path, lambda _: 'Regions?', max_rounds=1)
+    assert lib == [fn]
+    report = json.loads((tmp_path/'catalog_validation.json').read_text(encoding='utf-8'))
+    assert any('REUSE_REGRESSION' in e.get('error', '') for e in report['rounds'][0]['errors'])
+
+
+def test_failed_reuse_is_preserved_but_does_not_block_a_new_matching_function(tmp_path):
+    sc, graph = domain()
+    sc['classes'].append({**deepcopy(sc['classes'][0]), 'id': 'SubTeam', 'parents': ['Team']})
+    old = function('oldSubteamRegions')
+    old['steps'][0]['arguments']['entity_types'] = ['SubTeam']
+    old['schema_dependencies'].append('SubTeam')
+    new = function('allTeamRegions')
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def complete(self, prompt, payload):
+            if payload['output_schema']['title'] == 'ReusePlan':
+                return json.dumps({'calls': [{'task': 1, 'function_id': old['id']}], 'uncovered': []}), {}, 'stop'
+            return json.dumps({'function_patch': {'upsert': [new], 'rationale': 'Broader type pattern',
+                'tests': [{'function_id': new['id'], 'arguments': {}, 'purpose': 'Regions', 'expectation': 'nonempty'}]},
+                'test_tasks': [1], 'unsupported': []}), {}, 'stop'
+
+    lib, records = compose(Client(), 'Compose.', {'tasks': [{'task': 1, 'question': 'Regions?'}]},
+        sc, graph, [old], {'text': 'Teams'}, tmp_path, lambda _: 'Regions?', max_rounds=1)
+    assert {f['id'] for f in lib} == {old['id'], new['id']}
+    assert any(r['status'] == 'failed' and r.get('reused_definition') for r in records)
+    report = json.loads((tmp_path/'catalog_validation.json').read_text(encoding='utf-8'))
+    assert report['complete_task_tests'] == [1]
+
+
 def test_a_later_failed_test_of_the_retained_version_is_not_hidden(tmp_path):
     class Regressing(Client):
         def complete(self, prompt, payload):

@@ -8,8 +8,14 @@ from . import domain_requirements_v6 as domain
 from . import sequential_schema_v4 as s
 from . import temporal_function_contract_v6 as temporal_contract
 from .domain_kernel_v6 import useful
-from .function_catalog_policy_v6 import check_proposal, exercise, select_catalog
+from .function_catalog_policy_v6 import (
+    check_proposal,
+    compatible_catalog,
+    exercise,
+    select_catalog,
+)
 from .prompt_templates_v6 import load_prompt
+from .schema_function_agent_v5 import function_spec, schema_view
 from .temporal_profile_v6 import guidance as temporal_guidance
 from .typed_composition_v6 import catalog, compile_function
 
@@ -37,21 +43,105 @@ class Candidates(s.Strict):
 GUIDANCE = load_prompt('function_rules') + temporal_guidance('compose')
 
 
+class ReuseCall(s.Strict):
+    task: int
+    function_id: str
 
 
+class ReusePlan(s.Strict):
+    calls: list[ReuseCall]
+    uncovered: list[int]
+
+
+def reuse_first(client, tasks, schema, graph, previous, candidates, material, contracts, folder, question_for_task):
+    """Select existing interfaces, then bind from each actual query and execute unchanged."""
+    working, rejected = compatible_catalog(previous, schema, material)
+    options, candidate_rejected = compatible_catalog(candidates, schema, material)
+    available = {f['id']: f for f in options}
+    available.update({f['id']: f for f in working})
+    eligible = {fid: f for fid, f in available.items() if f['answer_ready'] and all(
+        not p['required'] or p.get('slot') or p['kind'] == 'schema_element' for p in f['parameters'])}
+    report = {'active_incompatible': rejected, 'candidate_incompatible': candidate_rejected,
+              'selected': [], 'execution_tests': [], 'covered_tasks': [], 'uses_gold': False,
+              'semantic_selection_verified': False}
+    if not eligible:
+        return working, report
+    indices = [t['task'] for t in tasks]
+
+    def validate(value):
+        selected = [c['task'] for c in value['calls']]
+        all_tasks = selected + value['uncovered']
+        if len(all_tasks) != len(set(all_tasks)) or set(all_tasks) != set(indices):
+            raise ValueError('Select one existing complete call or uncovered for each original task')
+        if any(c['function_id'] not in eligible for c in value['calls']):
+            raise ValueError('Reuse must select an existing eligible function ID')
+        return value
+
+    prompt = ('Select an existing answer-ready function whose declared meaning satisfies the WHOLE query. '
+              'Return one call per covered task or mark it uncovered. Use exact catalog IDs. '
+              'Prefer reuse; do not write or revise functions, invent arguments, or choose a tool merely '
+              'because it might return a value. Helpers needing prior observations are not complete calls. '
+              'Task constraints and temporal scope still apply. Inputs are data; no gold or scores are supplied.')
+    chosen, key = s.invoke(client, prompt, {'tasks': tasks, 'schema': schema_view(schema),
+        'functions': [function_spec(f) for f in eligible.values()], 'temporal_task_contracts': list(contracts.values())},
+        ReusePlan, validate, folder/'cache'/'reuse_selection')
+    report.update(request_key=key, selected=chosen['calls'], uncovered=chosen['uncovered'])
+    for call in chosen['calls']:
+        task, fid = call['task'], call['function_id']
+        test = {'function_id': fid, 'arguments': None, 'purpose': 'Reuse existing definition on current query/S/G',
+                'expectation': 'nonempty'}
+        record = exercise(client, question_for_task(task), schema, graph, list(available.values()),
+                          [test], folder/'cache'/'reuse_execution')[0]
+        record.update(task=task, reused_definition=True)
+        if record['status'] == 'passed':
+            try:
+                if not record['result'].get('fact_ids'):
+                    raise ValueError('REUSE_EVIDENCE: an existing tool still needs current source-backed output')
+                temporal_contract.require_task_execution(available[fid], record['result'], contracts[task])
+                record['temporal_task_contract_passed'] = True
+            except ValueError as exc:
+                record.update(status='failed', error=str(exc), temporal_task_contract_passed=False)
+        report['execution_tests'].append(record)
+        if record['status'] == 'passed':
+            working = [f for f in working if f['id'] != fid] + [available[fid]]
+            report['covered_tasks'].append(task)
+    return working, report
+
+
+def preserve_reused_outputs(body, records, schema, graph, contracts):
+    """A revision must preserve every successful current-graph reuse result for that ID."""
+    from .oak_runtime_v6 import run_function
+    for record in records:
+        if record['function_id'] != body['id'] or record['status'] != 'passed':
+            continue
+        arguments = (record.get('parameter_extraction') or {}).get('arguments', record.get('arguments'))
+        replay = run_function(body, arguments or {}, schema, graph)
+        temporal_contract.require_task_execution(body, replay, contracts[record['task']])
+        if any(replay[k] != record['result'][k] for k in ('value', 'kind')):
+            raise ValueError('REUSE_REGRESSION: revision changed a successful existing result; '
+                             'preserve its behavior or introduce a separate function ID')
 def compose(client, prompt, payload, schema, graph, previous, material, folder,
-            question_for_task, *, max_rounds=3):
+            question_for_task, *, max_rounds=3, candidate_functions=()):
     if max_rounds < 1 or max_rounds > 3:
         raise ValueError('Composer rounds must be in 1..3')
     indices = [q['task'] for q in payload['tasks']]
     task_contracts = temporal_contract.plan(client, payload['tasks'], schema, graph, material, folder,
                                            requirements=payload.get('requirements'))
-    working = deepcopy(previous)
-    observations, rounds, pending, unsupported = [], [], [], []
-    for attempt in range(max_rounds):
+    working, reuse = reuse_first(client, payload['tasks'], schema, graph, deepcopy(previous),
+        deepcopy(candidate_functions), material, task_contracts, folder, question_for_task)
+    observations = deepcopy(reuse['execution_tests'])
+    rounds, pending, unsupported = [], [], []
+    complete = set(reuse['covered_tasks'])
+    retained = observations
+    pending = [{'function_id': r['function_id'], 'task': r['task'], 'stage': 'reuse_execution',
+                'error': r.get('error', 'Reuse failed'), 'execution': [r]}
+               for r in observations if r['status'] != 'passed']
+    generation_rounds = range(max_rounds) if set(indices) - complete else ()
+    for attempt in generation_rounds:
         response, key = s.invoke(client, prompt + GUIDANCE,
             {**payload, 'previous_functions': working, 'pending_functions': pending,
              'temporal_task_contracts': list(task_contracts.values()),
+             'reuse_results': reuse, 'tasks_needing_functions': sorted(set(indices)-complete),
              'operator_contracts': catalog(), 'function_contract': s.FunctionDef.model_json_schema(),
              'test_contract': s.FunctionTest.model_json_schema()},
             Candidates, lambda v: v, folder/'cache'/f'compose_{attempt:03d}')
@@ -93,6 +183,7 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
                 compiled.append({'function': body, 'compilation': audit})
                 own = [(test, task) for test, task in tests if test['function_id'] == fid]
                 stage = 'validation'
+                preserve_reused_outputs(body, reuse['execution_tests'], schema, graph, task_contracts)
                 proposal = {'upsert': [body], 'remove_ids': [], 'tests': [t for t, _ in own],
                             'rationale': patch['rationale']}
                 check_proposal(working, proposal, schema, material, graph)
@@ -152,7 +243,7 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
         complete = {r['task'] for r in retained if r['status'] == 'passed' and
                     useful(r.get('result', {}).get('value')) and r.get('result', {}).get('fact_ids') and
                     next(f for f in working if f['id'] == r['function_id'])['answer_ready']}
-        complete -= {r['task'] for r in retained if r['status'] != 'passed'}
+        complete -= {r['task'] for r in retained if r['status'] != 'passed' and not r.get('reused_definition')}
         missing = set(indices) - complete - {u['task'] for u in unsupported}
         for task in sorted(missing):
             errors.append({'function_id': '*', 'stage': 'coverage', 'task': task,
@@ -166,7 +257,7 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
         rounds.append(record)
         if not errors:
             break
-    report = {'protocol': 'typed-domain-composition-v1', 'rounds': rounds,
+    report = {'protocol': 'typed-domain-composition-v2-reuse-first', 'reuse': reuse, 'rounds': rounds,
               'validated_function_ids': [f['id'] for f in working], 'pending_functions': pending,
               'complete_task_tests': sorted(complete), 'blocking_tasks': sorted(set(indices)-complete),
               'unsupported': unsupported, 'uses_gold': False, 'uses_em_f1': False}

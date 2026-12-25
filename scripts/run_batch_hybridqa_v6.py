@@ -125,7 +125,8 @@ def batch_build(client, schema, sources, folder):
 
 
 def function_proposal(
-    client, schema, graph, questions, indices, requirements, previous, material, folder, feedback
+    client, schema, graph, questions, indices, requirements, previous, material, folder, feedback,
+    *, candidate_functions=(),
 ):
     from fibo_hybridqa.function_composer_v6 import compose
     return compose(client, COMPOSE, {
@@ -134,7 +135,81 @@ def function_proposal(
         "requirements": requirements, "schema": schema, "graph": graph,
         "previous_feedback": feedback,
     }, schema, graph, previous, material, folder,
-        lambda task: question_context(questions[task-1]))
+        lambda task: question_context(questions[task-1]), candidate_functions=candidate_functions)
+
+
+def function_library(path):
+    if path is None:
+        return []
+    raw = read(path)
+    if isinstance(raw, dict):
+        raw = raw.get('candidate_functions', raw.get('functions'))
+    if not isinstance(raw, list):
+        raise TypeError('Function library must contain a list of definitions or checkpoint candidate_functions')
+    result = [s.FunctionDef.model_validate(f).model_dump() for f in raw]
+    if len({f['id'] for f in result}) != len(result):
+        raise ValueError('Duplicate IDs in imported function library')
+    return result
+
+
+def retained_candidates(previous, validated):
+    index = {f['id']: f for f in previous}
+    index.update({f['id']: deepcopy(f) for f in validated})
+    return sorted(index.values(), key=lambda f: f['id'])
+
+
+def run_functions(training, output, indices, library=None):
+    """Continue F on an explicit saved S/G; import definitions, never historical scores."""
+    if training.resolve() == output.resolve() or training.resolve() in output.resolve().parents:
+        raise ValueError('Function continuation output must be outside its input artifact directory')
+    if output.exists() and any(output.iterdir()):
+        raise ValueError('Function continuation requires a new output directory')
+    sources, questions, gold, metric = load_inputs()
+    schema = read(training/'schema.json')
+    graph = read(training/'graph.json')
+    material = {}
+    requirements = None
+    requirement_file = None
+    for parent in (training, training.parent, training.parent.parent):
+        if (parent/'material.json').exists():
+            material.update(read(parent/'material.json'))
+            break
+    for parent in (training, training.parent, training.parent.parent):
+        if (parent/'requirements.json').exists():
+            requirement_file = parent/'requirements.json'
+            requirements = read(requirement_file).get('requirements')
+            break
+    for source in current_sources(sources, questions, indices).values():
+        material.update(s.source_material(source))
+    schema = policy.check_schema(schema, material)
+    s.check_graph({k: graph[k] for k in ('entities', 'object_facts', 'data_facts')}, schema, material)
+    if library is None and (training/'functions.json').exists():
+        library = training/'functions.json'
+    candidates = function_library(library)
+    from fibo_hybridqa.graph_quality_v6 import assess_graph_quality
+    quality = graph.get('graph_quality') or assess_graph_quality(schema, graph)
+    env = role_environment('main')
+    manifest = {'mode': 'function_continuation_v6', 'indices': indices, 'protocol': protocol(),
+                'inputs': {str(training/n): sha(training/n) for n in ('schema.json', 'graph.json')},
+                'function_library': {'path': str(library), 'sha256': sha(library)} if library else None,
+                'requirements': str(requirement_file) if requirement_file else None,
+                'main_model': env['OPENAI_MODEL'], 'imported_functions': len(candidates),
+                'uses_old_scores': False, 'input_graph_quality_passed': quality['passed']}
+    s.save(output/'manifest.json', manifest)
+    client = legacy.ModelClient(env)
+    try:
+        functions, _tests = function_proposal(client, schema, graph, questions, indices, requirements,
+            [], material, output, {}, candidate_functions=candidates)
+        results = answer(client, schema, graph, functions, questions, indices, gold, metric, output)
+        report = read(output/'catalog_validation.json')
+        summary = {'mode': 'function_continuation_v6', 'status': 'completed', 'indices': indices,
+                   'functions': len(functions), 'reuse_covered_tasks': report['reuse']['covered_tasks'],
+                   'generation_rounds': len(report['rounds']), 'results': results,
+                   'input_graph_quality_passed': quality['passed'], 'adopted': False, 'freeze_ready': False}
+        s.save(output/'summary.json', summary)
+        return summary
+    finally:
+        client.close()
 
 
 def answer(client, schema, graph, functions, questions, indices, gold, metric, folder):
@@ -213,7 +288,7 @@ def protocol():
     }
 
 
-def train(output, indices, batch_size=7, repair_budget=1):
+def train(output, indices, batch_size=7, repair_budget=1, *, initial_function_library=None):
     sources, questions, gold, metric = load_inputs()
     questions = [{**q, "table_title": sources[q["context_id"]]["table"]["title"]} for q in questions]
     batches = groups(indices, batch_size)
@@ -230,6 +305,8 @@ def train(output, indices, batch_size=7, repair_budget=1):
         "batches": batches,
         "batch_size": batch_size,
         "repair_budget": repair_budget,
+        "initial_function_library": ({'path': str(initial_function_library.resolve()),
+                                       'sha256': sha(initial_function_library)} if initial_function_library else None),
         "main_model": env["OPENAI_MODEL"],
         "judge_model": judge_env["OPENAI_MODEL"],
         "model_config_sha256": {
@@ -268,6 +345,7 @@ def train(output, indices, batch_size=7, repair_budget=1):
     judge = legacy.ModelClient(judge_env)
     schema = policy.check_schema(temporal_core.seed(), {})
     functions = []
+    candidate_functions = function_library(initial_function_library)
     material = {}
     probes = []
     feedback = {}
@@ -275,7 +353,7 @@ def train(output, indices, batch_size=7, repair_budget=1):
     try:
         for k, members in enumerate(batches, 1):
             folder = output / "batches" / f"{k:03d}"
-            before = s.digest([schema, functions])
+            before = s.digest([schema, functions, candidate_functions])
             if (folder / "checkpoint.json").exists():
                 checkpoint = read(folder / "checkpoint.json")
                 if checkpoint["before"] != before:
@@ -285,6 +363,9 @@ def train(output, indices, batch_size=7, repair_budget=1):
                         raise ValueError("Batch checkpoint artifact changed: " + name)
                 schema = read(folder / "schema_adopted.json")
                 functions = read(folder / "functions_adopted.json")
+                candidate_functions = checkpoint.get('candidate_functions', [])
+                if s.digest(candidate_functions) != checkpoint.get('candidate_functions_sha256'):
+                    raise ValueError('Candidate function checkpoint artifact changed')
                 material.update(read(folder / "material.json"))
                 probes.extend(read(folder / "probes.json"))
                 feedback = checkpoint["feedback"]
@@ -330,7 +411,9 @@ def train(output, indices, batch_size=7, repair_budget=1):
                             material,
                             stage,
                             diagnosis or feedback,
+                            candidate_functions=candidate_functions,
                         )
+                        candidate_functions = retained_candidates(candidate_functions, proposed)
                     except s.ModelResponseValidationError as exc:
                         generation_error = {"error": str(exc)[:2000], "request_key": exc.request_key}
                         s.save(stage / "function_error.json", generation_error)
@@ -483,6 +566,8 @@ def train(output, indices, batch_size=7, repair_budget=1):
                 "files": {n: s.digest(v) for n, v in files.items()},
                 "feedback": feedback,
                 "receipt": receipt,
+                "candidate_functions": candidate_functions,
+                "candidate_functions_sha256": s.digest(candidate_functions),
             }
             s.save(folder / "checkpoint.json", checkpoint)
             receipts.append(receipt)
@@ -496,6 +581,7 @@ def train(output, indices, batch_size=7, repair_budget=1):
             "completed": total,
             "expected": len(indices),
             "functions": len(functions),
+            "candidate_functions": len(candidate_functions),
             "batches": receipts,
             "em": sum(r["em"] * len(r["indices"]) for r in receipts) / total,
             "f1": sum(r["f1"] * len(r["indices"]) for r in receipts) / total,
@@ -575,5 +661,7 @@ if __name__ == "__main__":
     parser.add_argument("--indices", type=int, nargs="+", default=list(range(1, 36)))
     parser.add_argument("--batch-size", type=int, default=7)
     parser.add_argument("--repair-budget", type=int, default=1)
+    parser.add_argument('--function-library', type=Path)
     args = parser.parse_args()
-    train(args.output, args.indices, args.batch_size, args.repair_budget)
+    train(args.output, args.indices, args.batch_size, args.repair_budget,
+          initial_function_library=args.function_library)
