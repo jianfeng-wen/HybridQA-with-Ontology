@@ -35,7 +35,7 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
     build.build_graph(None,'prompt',source,schema,tmp_path)
     assert set(seen[0])=={'source','numeric_cells'}
     assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings',
-                         'extraction_segment','accepted_entities','segment_feedback'}
+                         'extraction_segment','accepted_entities','segment_feedback','context_source'}
     assert seen[1]['extraction_segment']['owned_source_ids'] == ['c']
     assert seen[1]['accepted_entities'] == []
 

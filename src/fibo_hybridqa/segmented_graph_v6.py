@@ -7,7 +7,7 @@ from copy import deepcopy
 from . import sequential_schema_v4 as s
 from . import temporal_foundation_v6 as timecore
 
-VERSION = 'source-owned-segments-v1'
+VERSION = 'source-owned-segments-v2'
 OUTPUT_LIMIT = 12288
 
 
@@ -32,6 +32,33 @@ def segments(source, rows_per_segment=5, passages_per_segment=4):
 
 def evidence_key(items):
     return sorted((e['source_id'], e['quote']) for e in items)
+
+
+def focused_source(source, part):
+    focused = deepcopy(source)
+    owned = set(part['owned_source_ids'])
+    headers = set(source['table'].get('header_rows', []))
+    focused['table']['cells'] = [c for c in focused['table']['cells'] if c['id'] in owned or c['row'] in headers]
+    focused['paragraphs'] = [p for p in focused['paragraphs'] if p['id'] in owned]
+    return focused
+
+
+def split_segment(source, part):
+    owned = set(part['owned_source_ids'])
+    if part['kind'] == 'table':
+        rows = {}
+        for c in source['table']['cells']:
+            if c['id'] in owned:
+                rows.setdefault(c['row'], []).append(c['id'])
+        groups = list(rows.values())
+    else:
+        groups = [[sid] for sid in part['owned_source_ids']]
+    if len(groups) < 2:
+        return []
+    middle = len(groups)//2
+    return [{'id': part['id']+'_'+suffix, 'kind': part['kind'], 'parent_id': part['id'],
+             'owned_source_ids': [sid for group in half for sid in group]}
+            for suffix, half in [('A', groups[:middle]), ('B', groups[middle:])]]
 
 
 class RepetitionError(ValueError):
@@ -153,7 +180,11 @@ def combine(previous, page, segment):
     for group in ('object_facts', 'data_facts'):
         for f in page[group]:
             if not owned & {e['source_id'] for e in f['evidence']}:
-                raise ValueError('SEGMENT_OWNERSHIP: fact must cite an owned source unit; context is not an extraction backlog')
+                raise ValueError('SEGMENT_OWNERSHIP: defer this fact to its owning segment: '
+                    +str({'id': f['id'], 'predicate': f['predicate'],
+                          'cited_sources': [e['source_id'] for e in f['evidence']]})+
+                    '. Context identifies participants; their independent properties are extracted later. '
+                    'Do not emit unrelated names, dates or capacities merely because the participant is mentioned.')
             f = deepcopy(f)
             f['id'] = segment['id']+'_'+f['id']
             f['subject'] = remap.get(f['subject'], f['subject'])
@@ -168,7 +199,9 @@ def combine(previous, page, segment):
 
 GUIDANCE = """
 Segmented extraction: one shared Schema and one accumulating source graph, not per-query graphs.
-The full original source is context. Extract facts ONLY from extraction_segment.owned_source_ids.
+source is the focused extraction input; context_source is the full original source for reference.
+Extract facts ONLY from extraction_segment.owned_source_ids. Do not complete another segment's
+independent properties merely because its participant is related to the focused subject.
 Other units explain references, headers, participants and cross-sentence subjects. Each emitted fact
 must cite at least one owned unit. Emit context entities when needed as participants. Consult the
 accepted entity registry and reuse its exact ID only for source-supported identity; never merge by
@@ -186,8 +219,11 @@ def build(client, prompt, payload, schema, source, context, cache, model, expand
     s.save(folder/'plan.json', {'version': VERSION, 'segments': plan, 'all_source_units_owned': True})
     raw = {'entities': [], 'object_facts': [], 'data_facts': [], 'issues': []}
     receipts, keys, clean = [], [], None
+    pending = deepcopy(plan)
+    splits = []
     limited = SegmentClient(client)
-    for part in plan:
+    while pending:
+        part = pending.pop(0)
         target = folder/part['id']
         feedback = None
         for attempt in range(2):
@@ -202,9 +238,17 @@ def build(client, prompt, payload, schema, source, context, cache, model, expand
                     raise ValueError('SEGMENT_TEMPORAL: attach every emitted time node to a business fact: '+str(orphan[:4]))
                 return page
             try:
-                page, key = s.invoke(limited, prompt+GUIDANCE,
-                    {**payload, 'extraction_segment': part, 'accepted_entities': raw['entities'],
-                     'segment_feedback': feedback}, model, validate, target/f'attempt_{attempt:02d}'/'cache')
+                cached_page = target/'accepted_raw.json'
+                loaded = cached_page.exists() and not attempt
+                if loaded:
+                    page = validate(model.model_validate(json.loads(cached_page.read_text(encoding='utf-8'))).model_dump())
+                    key = 'revalidated_artifact_'+s.digest(page)
+                else:
+                    page, key = s.invoke(limited, prompt+GUIDANCE,
+                        {'extraction_segment': part, 'source': focused_source(source, part),
+                         'accepted_entities': raw['entities'], 'segment_feedback': feedback,
+                         **{k: v for k, v in payload.items() if k != 'source'}, 'context_source': source},
+                        model, validate, target/f'attempt_{attempt:02d}'/'cache')
                 raw = combine(raw, page, part)
                 clean = expand(raw, source, schema, context)
                 keys.append(key)
@@ -213,19 +257,30 @@ def build(client, prompt, payload, schema, source, context, cache, model, expand
                            'passed': True, 'request_key': key, 'attempt': attempt,
                            'entity_count': len(page['entities']), 'object_fact_count': len(page['object_facts']),
                            'data_fact_count': len(page['data_facts']), 'semantic_completeness_verified': False}
+                receipt['loaded_revalidated'] = loaded
                 receipts.append(receipt)
                 s.save(target/'receipt.json', receipt)
-                s.save(folder/'progress.json', {'accepted': receipts, 'complete': len(receipts) == len(plan)})
+                s.save(folder/'progress.json', {'accepted': receipts, 'complete': not pending, 'splits': splits})
                 break
             except (ValueError, s.ModelOutputTruncatedError) as exc:
                 feedback = str(exc)[:2400]
                 s.save(target/f'failure_{attempt:02d}.json', {'error': feedback, 'accepted': False,
                        'stream_entities_seen': limited.guard.count if limited.guard else 0})
                 if attempt:
+                    children = split_segment(source, part)
+                    if children:
+                        pending[0:0] = children
+                        splits.append({'parent': part['id'], 'children': children, 'reason': feedback})
+                        s.save(target/'split.json', splits[-1])
+                        s.save(folder/'progress.json', {'accepted': receipts, 'complete': False, 'splits': splits})
+                        break
                     raise ValueError('SEGMENT_FAILED '+part['id']+': '+feedback) from exc
     if clean is None:
         clean = expand(raw, source, schema, context)
-    clean['segmented_extraction'] = {'version': VERSION, 'passed': len(receipts) == len(plan),
+    covered = [sid for r in receipts for sid in r['owned_source_ids']]
+    if len(covered) != len(set(covered)) or set(covered) != set(s.source_material(source)):
+        raise ValueError('Accepted segment leaves do not cover the complete source exactly once')
+    clean['segmented_extraction'] = {'version': VERSION, 'passed': True, 'splits': splits,
         'segments': receipts, 'source_unit_count': len(s.source_material(source)),
         'semantic_completeness_verified': False, 'output_limit_per_call': limited.env['LLM_MAX_TOKENS']}
     return clean, s.digest(keys)

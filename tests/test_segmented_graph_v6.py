@@ -13,6 +13,7 @@ from fibo_hybridqa.segmented_graph_v6 import (
     combine,
     duplicate_audit,
     segments,
+    split_segment,
 )
 
 
@@ -101,7 +102,7 @@ def test_segments_share_full_source_schema_and_form_one_graph(tmp_path):
 
         def complete(self, prompt, payload):
             self.calls.append(payload)
-            material = s.source_material(payload['source'])
+            material = s.source_material(payload['context_source'])
             nodes = [entity('e'+str(i), material[sid], sid)
                      for i, sid in enumerate(payload['extraction_segment']['owned_source_ids'])]
             return json.dumps(graph(nodes)), {}, 'stop'
@@ -110,10 +111,39 @@ def test_segments_share_full_source_schema_and_form_one_graph(tmp_path):
     merged, key = build(client, '', {'source': src, 'schema': sc}, sc, src, {}, tmp_path,
                         s.InstanceGraph, lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
     assert len(merged['entities']) == 12 and key
-    assert all(call['source'] == src and call['schema'] == sc for call in client.calls)
+    assert all(call['context_source'] == src and call['schema'] == sc for call in client.calls)
     assert len(client.calls) == 4 and client.calls[-1]['accepted_entities']
     assert merged['segmented_extraction']['passed']
     assert len(list(tmp_path.rglob('receipt.json'))) == 4
+    client.calls.clear()
+    repeated, _ = build(client, '', {'source': src, 'schema': sc}, sc, src, {}, tmp_path,
+                        s.InstanceGraph, lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert not client.calls
+    assert all(r['loaded_revalidated'] for r in repeated['segmented_extraction']['segments'])
+
+
+def test_adaptive_splits_keep_whole_rows_and_all_units(tmp_path):
+    src = source()
+    sc = s.Schema.model_validate({'classes': [{'id': 'Item', 'label': 'Item', 'description': 'Item',
+        'evidence': [{'source_id': 'c0', 'quote': 'Item0'}]}]}).model_dump()
+
+    class Client:
+        env, protocol = {}, 'fake'
+
+        def complete(self, prompt, payload):
+            owned = payload['extraction_segment']['owned_source_ids']
+            if len(owned) > 1:
+                return '{"entities": [', {}, 'length'
+            material = s.source_material(src)
+            return json.dumps(graph([entity('e', material[owned[0]], owned[0])])), {}, 'stop'
+
+    merged, _ = build(Client(), '', {'source': src, 'schema': sc}, sc, src, {}, tmp_path,
+        s.InstanceGraph, lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    audit = merged['segmented_extraction']
+    assert audit['passed'] and audit['splits'] and len(audit['segments']) == 12
+    part = segments(src)[0]
+    children = split_segment(src, part)
+    assert {sid for c in children for sid in c['owned_source_ids']} == set(part['owned_source_ids'])
 
 
 def test_rejected_orphan_time_segment_does_not_become_a_partial_success(tmp_path):
