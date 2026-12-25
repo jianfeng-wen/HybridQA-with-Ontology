@@ -6,6 +6,7 @@ from copy import deepcopy
 
 from . import sequential_schema_v4 as s
 from . import temporal_foundation_v6 as timecore
+from .prompt_templates_v6 import load_prompt
 
 VERSION = 'source-owned-segments-v2'
 OUTPUT_LIMIT = 12288
@@ -197,20 +198,7 @@ def combine(previous, page, segment):
     return raw
 
 
-GUIDANCE = """
-Segmented extraction: one shared Schema and one accumulating source graph, not per-query graphs.
-source is the focused extraction input; context_source is the full original source for reference.
-Extract facts ONLY from extraction_segment.owned_source_ids. Do not complete another segment's
-independent properties merely because its participant is related to the focused subject.
-Other units explain references, headers, participants and cross-sentence subjects. Each emitted fact
-must cite at least one owned unit. Emit context entities when needed as participants. Consult the
-accepted entity registry and reuse its exact ID only for source-supported identity; never merge by
-label alone. New IDs must not redefine a registered entity. Do not repeat the registry or prior facts.
-Keep each temporal assertion atomic: business participants, interval/position links and values in
-this segment when its evidence is owned. Time/status/quantity are different; an entity label is not
-a time value. Do not enumerate every phrase as a TemporalPosition. Finish a complete bounded JSON;
-report Schema gaps rather than expanding an entity list. No source units are omitted overall.
-"""
+GUIDANCE = load_prompt('segmented_build')
 
 
 def build(client, prompt, payload, schema, source, context, cache, model, expand):

@@ -198,26 +198,18 @@ def build_graph(client,prompt,source,schema,cache,*,recheck=None):
     plans = extraction_plan(schema, source)
     if plans:
         payload['row_and_passage_plans'] = plans
-        prompt += ('\nReview every applicable data row for these schema paths. Use one shared association '
-                   'per observation, cite each participant cell and bind the correct year on that record. '
-                   'Keep club lists scoped to their record. Never transfer a kit manufacturer into an '
-                   'empty sponsor cell. Verify home grounds against linked team pages and keep dated tenancy '
-                   'distinct from current home ground. For playing history inspect the linked biography '
-                   'of that person, not a teammate. Distinguish playing from managing a club. A country '
-                   'of play alone does not establish club nationality. Plans are optional checks, not evidence.')
+        prompt += ('\nrow_and_passage_plans are optional coverage hints, not evidence. Check their '
+                   'Schema paths on owned units; preserve participant roles and time scope. '
+                   'Do not copy values between neighboring roles or infer missing attributes from co-occurrence.')
     candidates = column_candidates(schema, source)
     if candidates:
         payload['column_role_candidates'] = candidates
-        prompt += ('\nColumn hints use exact header labels only. Check domain, range, row and '
-                   'time scope before using a role. Keep adjacent columns with different meanings '
-                   'separate, even when their values have the same type. Hints are neither mandatory '
-                   'nor exhaustive. Continue extracting evidence from all linked passages.')
+        prompt += ('\ncolumn_role_candidates are header-based hints. Verify row, domain/range and '
+                   'scope; equal datatypes do not make columns interchangeable.')
     if recheck:
         payload['source_recheck'] = recheck
-        prompt += ('\nReview the listed source addresses against the current Schema in addition to all '
-                   'other rows and passages. Diagnostics from a prior extraction are not evidence. '
-                   'A missing citation may be appropriate. Preserve supported facts and their scope. '
-                   'Never fill a cardinality gap by guessing. Report unresolved gaps as issues.')
+        prompt += ('\nsource_recheck identifies units needing review, not new evidence. '
+                   'Retain ownership rules and report unresolved gaps without guessing facts.')
     from .segmented_graph_v6 import build as segmented_build
     graph,key=segmented_build(client,prompt,payload,schema,source,context,cache,CompactGraph,expand_graph)
     graph['binding_issues']=binding_issues(schema,graph)

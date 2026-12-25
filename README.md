@@ -6,6 +6,8 @@
 
 ## 当前开发重点
 
+[分阶段提示词设计](docs/prompt_compaction_v6_zh.md)：长提示统一到可审阅文件，按阶段提供时间规则，记录实际单次提示长度与模板指纹。
+
 [批次训练流程](docs/batch_pipeline_v6_zh.md) 已成为 v6 主训练入口的默认模式。使用 `--batch-size 7`，每批起草一份需求规格和 Schema，分块抽取并合成整批图，再联合生成函数库。历史逐题模式使用 `--legacy-sequential` 显式启用。
 
 [整批需求分析 Analyze(T, Dt)](docs/batch_requirements_analysis_v6_zh.md) 区分任务需求、语料观察与建模假设，通过来源编号还原原文，给 Schema 明确的建模目标。

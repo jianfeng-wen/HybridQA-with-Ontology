@@ -7,16 +7,16 @@ from pathlib import Path
 PROFILE_PATH = Path(__file__).resolve().parents[2]/'prompts'/'temporal_profile_v6.md'
 PROFILE = PROFILE_PATH.read_text(encoding='utf-8')
 STAGES = {
-    'requirements': 'Specify temporal/relationship requirements from the whole corpus; do not assert instance dates or currentness in R.',
-    'draft': 'When temporal qualifications occur, declare reusable temporal types/properties and qualified records that preserve them. Cite original time expressions. Do not impose unique currentness or exact bounds without evidence.',
-    'build': 'Instantiate only CURRENT S. Extract time expressions AND bind them to the correct fact/relationship record, including current/historical claims. Read all clauses, including former names and bounded periods. TemporalPosition/TemporalInterval nodes must qualify a supported fact through actual Schema paths; do not produce a standalone inventory of every date mention. If S has no path linking an event to its time, report that missing path instead of emitting orphan temporal nodes. Emit each assertion once: do not repeatedly create the same time expression or record under new IDs. Reuse a temporal position only when value, precision, modifier and source context agree; preserve genuinely distinct event scopes. Return a complete graph with relationships and literal facts, not an expanding entity list. If S lacks a compatible field/class, report the Schema gap instead of inventing fields. Before finishing, check that temporal clauses expressible in S have not been dropped.',
-    'compose': 'Read time qualifiers already in G and the reviewed task scope, including source-supported implicit temporal constraints. Filter the actual record status when required, not merely a name category. Different statuses do not automatically imply a current-only request. Do not require article aliases to have been valid in a table season unless that is the query scope. If precision/reference time prevents comparison, retain qualified candidates or declare unsupported. Use only existing operators; this profile does not create a hidden temporal comparison operator.',
-    'repair': 'Preserve precision, source-relative status and relationship bindings. Do not repair ambiguity by guessing boundaries, equating missing end with currentness, or dropping historical facts.',
+    'requirements': 'Set temporal=true for needs involving valid dates, intervals or source-relative status. R defines required capabilities; keep time attached to the appropriate fact/relationship grain without asserting instance dates or currentness.',
+    'draft': 'Time belongs to a qualified business record with participants. Reuse the supplied TimeCore_ interface rather than parallel classes. Preserve point/interval/status distinctions. Missing dates or observed rows do not establish unique currentness, exact boundaries or cardinality.',
+    'build': 'Instantiate only CURRENT S. Use its TimeCore_ interface when present; retain legacy temporal predicates only when that is the supplied S. Connect every time position/interval to the qualified business fact it describes. Preserve raw text, normalized value, precision and modifier separately; do not invent a day for a month/year. Put current/historical claims on the business record as source-relative status, not a fabricated date. Missing end means unknown. Copy temporal raw text and timeText exactly and cite a span covering the ENTIRE stored phrase. Distinguish a table period from linked-article validity time. Report missing Schema paths and keep genuinely distinct scopes separate.',
+    'compose': 'Implement the reviewed temporal scope over actual G records. Source-relative status and name/role categories are independent. Preserve all-period requests and uncertain boundaries. Use supported equality/membership operators; unsupported interval comparison requires an explicit limitation, not raw-text sorting.',
+    'repair': 'Preserve time precision, source-relative status, participants and interval connections. Do not infer currentness from a missing end, fabricate boundaries or discard conflicting historical facts.',
 }
 
 
 def guidance(stage):
-    return '\n\n'+PROFILE+'\nStage instruction: '+STAGES[stage] if stage in STAGES else ''
+    return '\n\nTemporal contract: '+STAGES[stage] if stage in STAGES else ''
 
 
 def audit(schema, graph):

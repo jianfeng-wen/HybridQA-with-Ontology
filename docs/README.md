@@ -4,6 +4,8 @@
 
 ## 一、当前有效（v6）
 
+[分阶段提示词设计与精简](prompt_compaction_v6_zh.md) 说明实际单次提示组成、当前模板入口和长度对比；完整时间规范作为参考，不再重复拼入各阶段。
+
 [批次需求、整批构图与函数库](batch_pipeline_v6_zh.md) 是当前正式训练说明。旧逐题流程保留为显式兼容模式。
 
 [整批需求分析 Analyze(T, Dt)](batch_requirements_analysis_v6_zh.md) 说明任务需求、语料观察和建模假设的区别，以及来源编号还原。

@@ -189,7 +189,9 @@ def test_empty_temporal_conditions_receive_associated_fact_review(tmp_path, deci
             assert context['object_facts'] == graph['object_facts']
             assert context['data_facts'] == graph['data_facts']
             assert context['contrast_groups'][0]['participant_id'] == 'o'
-            assert payload['temporal_facts'][0]['subject'] == 'a'
+            assert payload['temporal_fact_ids'][0] == graph['data_facts'][0]['id']
+            assert context['data_facts'][0]['subject'] == 'a'
+            assert 'temporal_facts' not in payload  # Full source facts appear once, with IDs as references.
             initial = {'task': 88, 'conditions': [], 'scope': 'No explicit date', 'unsupported_reason': None}
             if payload['output_schema']['title'] == 'TaskContracts':
                 return json.dumps({'tasks': [initial]}), {}, 'stop'

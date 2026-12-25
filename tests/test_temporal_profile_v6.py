@@ -17,12 +17,14 @@ def temporal(value='2017-02', precision='month', modifier='END'):
     return schema, graph
 
 
-def test_all_formal_prompt_stages_share_the_profile(monkeypatch):
+def test_formal_prompt_stages_receive_only_relevant_temporal_contracts(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1]/'scripts'))
     import run_batch_hybridqa_v6 as batch
     import run_hybridqa_function_v6 as legacy
-    assert PROFILE in br.REQUIREMENTS and PROFILE in br.DRAFT and PROFILE in GUIDANCE
-    assert PROFILE in legacy.prompts()['build'] and PROFILE in batch.REPAIR
+    for stage, prompt in [('requirements', br.REQUIREMENTS), ('draft', br.DRAFT),
+                          ('compose', GUIDANCE), ('build', legacy.prompts()['build']), ('repair', batch.REPAIR)]:
+        assert guidance(stage) in prompt
+        assert PROFILE not in prompt
     assert 'CURRENT S' in guidance('build')
     assert 'not automatically the time of every linked' in PROFILE
     assert 'temporal_profile' in legacy.inference_protocol()['prompts']

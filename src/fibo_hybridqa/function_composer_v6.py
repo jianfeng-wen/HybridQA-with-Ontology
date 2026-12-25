@@ -9,6 +9,7 @@ from . import sequential_schema_v4 as s
 from . import temporal_function_contract_v6 as temporal_contract
 from .domain_kernel_v6 import useful
 from .function_catalog_policy_v6 import check_proposal, exercise, select_catalog
+from .prompt_templates_v6 import load_prompt
 from .temporal_profile_v6 import guidance as temporal_guidance
 from .typed_composition_v6 import catalog, compile_function
 
@@ -33,61 +34,9 @@ class Candidates(s.Strict):
     unsupported: list[Unsupported]
 
 
-GUIDANCE = """
-Compile recurring domain reasoning into typed calls: one complete function can perform lookup,
-all required role/period/identity constraints, traversals and projection or aggregation internally.
-Prefer a reusable task-pattern call over making Agent reconstruct a long chain of generic helpers.
-Helpers may accept typed observed records like the paper's hotels input. They still need their own
-G execution tests. Do not create one fixed-answer function per sample. Do not edit S or G here.
-Use function_contract and test_contract for each body. operator_contracts includes actual input
-types, result shapes and semantics. Entity collections, records, ID lists and scalar lists differ.
-The compiler can insert select_ids or exact lookup_entities for known representation changes;
-it never invents a relation, predicate path, filter, ordering or cardinality choice.
-Every query selector must influence the returned result. A lookup whose output is discarded
-does not constrain the answer; do not replace a failed identity filter by all entities in a season.
-name_query matches labels in its target class. A canonical entity label need not occur as an
-alias node. If S has separate name/alias entities, resolve the actual representation in G and
-combine grounded ID lists only when the intended query calls for alternative name resolution.
-Use union_ids(collections=[id_list_a,id_list_b]) ONLY for stable union of actual graph IDs.
-It means OR, not AND. To satisfy identity AND season/context, use intersect_ids on the two
-ID lists or filter_relation_connected. Union of the target entities and every entity in a
-context discards the target constraint. Alternative name resolutions may use union.
-query_bindings is a conjunctive Schema-path query, NEVER a list union. Its root must be an S
-class ID, paths must be S predicates ending at literals, one value per selector path.
-Its output is a list of literal property values, NEVER entity IDs. To resolve a name/date/value
-to entities, use lookup_entities(entity_types=[a_schema_class], property_filters={a_schema_data_property:
-{"$param":"literal_parameter"}}) and then select_ids, or name_query for actual entity labels.
-Never feed query_bindings' literal output into entity_ids, start_entity_ids or anchor_ids.
-Keep variable query selectors as parameters, including a role if specified by the query. Schema
-fields/operators are structural constants. A required parameter must be explicit or strongly
-implied by the question or supplied table context. Do not require an invented alias kind or year.
-If a domain function's meaning fixes a categorical role/kind, declare fixed_filters:
-[{step_id,field,values:[category_strings],exclude:false,rationale,evidence:[{source_id,quote}]}].
-Each declaration must match an actual filter_categorical condition exactly, cite original source
-evidence and justify the query-independent domain meaning. Do not freeze entity names/IDs,
-dates, amounts or answers. A declaration is subject to verification and Judge review, not proof.
-Do not silently select the first item or rank candidates without a declared task criterion.
-Each target task needs a test for a complete answer_ready function or a precise unsupported reason.
-Functions passing compilation, portability and source-backed G tests are retained independently.
-On repair, keep validated functions from previous_functions; fix pending_functions and their tests.
-All pending errors and execution traces are provided together. Do not regenerate working tools
-merely because another candidate failed. No reference answers or scores are supplied.
-"""
+GUIDANCE = load_prompt('function_rules') + temporal_guidance('compose')
 
 
-GUIDANCE += temporal_guidance('compose')
-GUIDANCE += """
-temporal_task_contracts are independent obligations inferred before program generation, not answers.
-For an answer-ready function, implement each applicable obligation using the actual Schema field.
-Declare temporal_conditions=[{step_id,class_id,property_id,values,exclude}] matching real
-filter_categorical steps; values can be a literal list or a typed parameter reference. Keep the
-filter on the data path to the output; do not union unfiltered records back into the result or
-traverse away and return to excluded temporal records. Mere projection/declaration is insufficient.
-Canonical source-status strings may be evidenced fixed_filters; dates remain query parameters.
-Use the existing fixed_filters declaration for categorical constants. Do not require a free-text
-category/status parameter absent from the query when it is an intrinsic meaning of the domain tool.
-v1 supports membership/equality on temporal fields, not interval arithmetic or hidden date sorting.
-"""
 
 
 def compose(client, prompt, payload, schema, graph, previous, material, folder,
