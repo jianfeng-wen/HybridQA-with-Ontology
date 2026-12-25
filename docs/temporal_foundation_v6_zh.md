@@ -59,6 +59,8 @@
 
 本机可查看 `outputs/temporal_foundation_smoke_20261225_135255/summary.json`，以及各样例的 `schema.json`、`graph.json`、`graph.ttl` 和检查报告。这是结构用例验证，不是问答准确率。
 
+后续另行开展的真实模型验证见[第2题 API 复测](question2_timecore_api_v6_zh.md)：固定模块保留、候选 S 通过接入和逻辑检查，但两轮均未通过图质量门禁，函数未入库，Agent 弃答。不要将上述小样例通过等同于完整问答流程通过。
+
 复核命令：
 
 ```powershell

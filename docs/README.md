@@ -16,6 +16,8 @@
 
 [通用时间基础模块](temporal_foundation_v6_zh.md) 说明固定时间词汇、Schema 接入声明、构图连接门禁和无 API 小样例验证。
 
+[第2题接入时间模块后的 API 复测](question2_timecore_api_v6_zh.md) 分开记录固定模块复用、两轮候选图、函数失败与未采纳结果。
+
 [时间提示规范与历史复测](temporal_prompt_profile_v6_zh.md) 记录早期提示引导和第 2 题时间优化结果。
 
 [五题整批时间建模实验](batch_five_temporal_v6_zh.md) 使用另外五题从空内核训练，并取消旧别名时间字段的兼容要求。
