@@ -8,6 +8,7 @@ from fibo_hybridqa import temporal_foundation_v6 as core
 from fibo_hybridqa.model_client_v4 import collect_openai
 from fibo_hybridqa.segmented_graph_v6 import (
     RepetitionError,
+    SegmentClient,
     StreamGuard,
     build,
     combine,
@@ -30,6 +31,27 @@ def entity(eid, label='Example', sid='p'):
 
 def graph(entities=()):
     return {'entities': list(entities), 'object_facts': [], 'data_facts': [], 'issues': []}
+
+
+@pytest.mark.parametrize('budget', [8000, 100000])
+def test_segment_client_passes_configured_output_budget_and_retains_repetition_guard(budget):
+    class Client:
+        protocol = 'fake'
+
+        def __init__(self):
+            self.env = {'LLM_MAX_TOKENS': str(budget)}
+
+        def complete_guarded(self, prompt, payload, *, on_text, max_tokens):
+            assert max_tokens == budget
+            nodes = [{**entity('e'+str(i)), 'class_id': core.POSITION} for i in range(8)]
+            on_text(json.dumps(graph(nodes)))
+            pytest.fail('Repeated time generation must be interrupted before completion')
+
+    parent = Client()
+    limited = SegmentClient(parent)
+    with pytest.raises(RepetitionError):
+        limited.complete('Build.', {})
+    assert limited.env is not parent.env and parent.env == {'LLM_MAX_TOKENS': str(budget)}
 
 
 def test_plan_owns_every_original_unit_once_without_splitting_rows():

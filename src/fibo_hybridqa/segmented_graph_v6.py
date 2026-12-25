@@ -9,7 +9,7 @@ from . import temporal_foundation_v6 as timecore
 from .prompt_templates_v6 import load_prompt
 
 VERSION = 'source-owned-segments-v2'
-OUTPUT_LIMIT = 12288
+OUTPUT_LIMIT = 100000
 
 
 def segments(source, rows_per_segment=5, passages_per_segment=4):
