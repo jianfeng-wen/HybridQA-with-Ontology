@@ -369,9 +369,46 @@ def test_a_later_failed_test_of_the_retained_version_is_not_hidden(tmp_path):
     library, tests = compose(Regressing(), 'Compose.', {'tasks': [{'task': 1, 'question': 'Regions?'}]},
         sc, graph, [], {'text': 'Teams'}, tmp_path, lambda _: 'Regions?', max_rounds=2)
     assert [f['id'] for f in library] == ['readRegions']
-    assert [t['status'] for t in tests] == ['passed', 'failed']
+    assert [t['status'] for t in tests] == ['passed', 'passed', 'failed']
+    assert tests[1]['automatic_query_test'] and tests[1]['query_call_verified']
     report = json.loads((tmp_path/'catalog_validation.json').read_text(encoding='utf-8'))
     assert report['blocking_tasks'] == [1]
+
+
+@pytest.mark.parametrize('declare_slot', [False, True])
+def test_direct_fixture_cannot_hide_missing_runtime_slot_in_complete_task_test(tmp_path, declare_slot):
+    class QueryClient:
+        env, protocol = {}, 'test'
+
+        def complete(self, prompt, payload):
+            if 'slot_specs' in payload:
+                return json.dumps({'slots': {'region': {'value': 'Southern Europe',
+                    'evidence': 'Southern Europe', 'basis': 'explicit'}}}), {}, 'stop'
+            fn = function('regionsByQuery')
+            fn['parameters'] = [{'name': 'region', 'kind': 'string', 'description': 'Requested region'}]
+            if declare_slot:
+                fn['parameters'][0]['slot'] = {'type': 'string', 'description': 'Explicit requested region'}
+            fn['steps'].insert(1, {'id': 'filtered', 'operator': 'filter_categorical', 'arguments': {
+                'entities': {'$step': 'teams'}, 'conditions': [{'field': 'region', 'values': [{'$param': 'region'}]}]}})
+            fn['steps'][-1]['arguments']['items'] = {'$step': 'filtered'}
+            return json.dumps({'function_patch': {'upsert': [fn], 'tests': [
+                {'function_id': fn['id'], 'arguments': {'region': 'Southern Europe'},
+                 'purpose': 'Direct execution fixture', 'expectation': 'nonempty'}], 'rationale': 'Domain filter'},
+                'test_tasks': [1], 'unsupported': []}), {}, 'stop'
+
+    sc, graph = domain()
+    question = 'Which regions are in Southern Europe?'
+    library, _ = compose(QueryClient(), '', {'tasks': [{'task': 1, 'question': question}]},
+        sc, graph, [], {'text': 'Teams'}, tmp_path, lambda _: question, max_rounds=1)
+    report = json.loads((tmp_path/'catalog_validation.json').read_text())
+    receipts = report['rounds'][0]['execution_tests']
+    assert receipts[0]['status'] == 'passed' and receipts[0]['binding_mode'] == 'explicit_fixture'
+    assert receipts[1]['automatic_query_test']
+    assert (receipts[1]['status'] == 'passed') == declare_slot
+    assert report['complete_task_tests'] == ([1] if declare_slot else [])
+    assert bool(library) == declare_slot
+    if not declare_slot:
+        assert receipts[1]['error_code'] == 'ARGUMENT_SOURCE'
 
 
 def test_domain_candidate_function_applies_all_hotel_constraints_in_one_call():

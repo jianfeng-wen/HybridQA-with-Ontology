@@ -1,13 +1,14 @@
 """OaK execution-only function catalog validation. No reference answers or scores."""
 from copy import deepcopy
-from .domain_kernel_v6 import useful
+
 from . import sequential_schema_v4 as s
+from .domain_kernel_v6 import useful
 from .function_calls_v6 import call_from_question
-from .oak_runtime_v6 import run_function
-from .requirements_v2 import validate_portability
 from .function_semantic_audit_v6 import empty_result_diagnostic
-from .program_contract_v6 import validate_program
+from .oak_runtime_v6 import run_function
 from .operator_contracts import ContractError
+from .program_contract_v6 import validate_program
+from .requirements_v2 import validate_portability
 
 
 def check_proposal(previous,proposal,schema,material,graph=None):
@@ -35,9 +36,12 @@ def exercise(client,question,schema,graph,library,tests,cache):
         try:
             fn=index[test['function_id']]
             record['definition_sha256']=s.digest(fn)
+            record['binding_mode']='query' if test['arguments'] is None else 'explicit_fixture'
+            record['query_call_verified']=False
             if test['arguments'] is None:
                 result,binding=call_from_question(client,question,fn,schema,graph,cache)
                 record['parameter_extraction']=binding
+                record['query_call_verified']=True
             else:result=run_function(fn,test['arguments'],schema,graph)
             expected=test.get('expectation','executes')
             def has_value(value):

@@ -1,18 +1,19 @@
 """Regression tests for the empty-filter -> misleading Judge -> abort chain."""
-from copy import deepcopy
 import json
-from pathlib import Path
 import sys
+from copy import deepcopy
+from pathlib import Path
+from typing import ClassVar
 
 import pytest
+from test_ontology_evaluation_v6 import diagnosis, fixture
 
 from fibo_hybridqa import sequential_schema_v4 as s
-from fibo_hybridqa.slot_candidates_v6 import constrain_slots
 from fibo_hybridqa.function_calls_v6 import call_from_question, extract_arguments
 from fibo_hybridqa.function_catalog_policy_v6 import exercise
 from fibo_hybridqa.oak_runtime_v6 import run_function
-from fibo_hybridqa.ontology_evaluation_v6 import repair_targets, validate_review, review
-from test_ontology_evaluation_v6 import fixture, diagnosis
+from fibo_hybridqa.ontology_evaluation_v6 import repair_targets, review, validate_review
+from fibo_hybridqa.slot_candidates_v6 import constrain_slots
 
 
 def function():
@@ -29,7 +30,7 @@ def function():
 
 
 class Client:
-    env = {'OPENAI_MODEL': 'offline', 'OPENAI_BASE_URL': 'https://invalid.test', 'LLM_MAX_TOKENS': '2000'}
+    env: ClassVar[dict] = {'OPENAI_MODEL': 'offline', 'OPENAI_BASE_URL': 'https://invalid.test', 'LLM_MAX_TOKENS': '2000'}
     protocol = 'openai'
 
     def __init__(self, value='Southern Europe', evidence='southern'):
@@ -54,6 +55,41 @@ def test_field_scoped_enums_preserve_function_graph_and_query_evidence(tmp_path)
     assert proof['slots']['region']['evidence'] == 'southern'
     assert proof['categorical_candidates'][0]['fields'] == ['region']
     assert (fn, graph) == original
+
+
+@pytest.mark.parametrize('amount,word,multiplier', [(2.5, 'million', 1000000), (2500, 'thousand', 1000)])
+def test_query_call_normalizes_money_before_numeric_filter(tmp_path, amount, word, multiplier):
+    from test_grounding_patterns_v6 import fixture as money_fixture
+
+    schema, graph = money_fixture()
+    schema['data_properties'][1]['semantic_role'] = 'financial_price'
+    for fact, value in zip(graph['data_facts'], ('2.4', '3')):
+        fact['value'] = value
+        fact['unit']['multiplier'] = '1000000'
+    fn = function()
+    fn.update(id='hotelsWithinBudget', schema_dependencies=['Hotel', 'price'])
+    fn['parameters'] = [{'name': 'budget', 'kind': 'number', 'description': 'Maximum price',
+                         'slot': {'type': 'number', 'description': 'Maximum price stated in the query'}}]
+    fn['steps'] = [
+        {'id': 'hotels', 'operator': 'lookup_entities', 'arguments': {'entity_types': ['Hotel']}},
+        {'id': 'filtered', 'operator': 'filter_numeric', 'arguments': {
+            'entities': {'$step': 'hotels'}, 'conditions': [{'field': 'price', 'maximum': {'$param': 'budget'}}]}},
+        {'id': 'prices', 'operator': 'column_values', 'arguments': {'items': {'$step': 'filtered'}, 'field': 'price'}}]
+    fn['output_step'] = 'prices'
+    fn = s.FunctionDef.model_validate(fn).model_dump()
+    quote = f'$ {amount} {word}'
+
+    class MoneyClient(Client):
+        def complete(self, prompt, payload):
+            return json.dumps({'slots': {'budget': {'value': amount, 'evidence': quote,
+                                                    'basis': 'explicit'}}}), {}, 'stop'
+
+    result, receipt = call_from_question(MoneyClient(), f'Find hotels priced at most {quote}',
+                                        fn, schema, graph, tmp_path)
+    assert result['value'] == [2400000.0]
+    assert receipt['slots']['budget']['evidence'] == quote
+    assert float(receipt['normalizations'][0]['base_value']) == amount * multiplier
+    assert receipt['normalizations'][0]['parser'] == 'quantulum3'
 
 
 def test_unsupported_value_and_invented_evidence_are_rejected(tmp_path):
@@ -193,8 +229,8 @@ def test_failed_validation_records_three_attempts_and_cache(tmp_path):
 
 def test_launcher_saves_specific_stage_and_redacts_secrets(monkeypatch, tmp_path):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'scripts'))
-    import run_random_five_pilot_v1 as pilot
     import dotenv
+    import run_random_five_pilot_v1 as pilot
     monkeypatch.setattr(dotenv, 'dotenv_values', lambda _: {'OPENAI_API_KEY': 'secret-api-value'})
     (tmp_path/'request_events.jsonl').write_text('{"stage":"judge","status":"completed"}\n')
     try:

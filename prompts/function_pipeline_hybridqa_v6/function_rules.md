@@ -6,6 +6,7 @@ Program rules:
 
 Arguments and constraints:
 - Parameters represent variable query inputs; required slots need explicit or strongly implied query/context support. Use schema_element for Schema-valued IDs. Do not invent a category/year/status parameter absent from the task.
+- For every query-derived literal parameter, fill parameter.slot with a typed RuntimeSlotSpec and a description requesting exact query evidence (including quantity units). slot=null means a helper input supplied by a previous observed result, not automatic query extraction. The Agent and arguments=null tests enforce the same binding contract. Quantity filters receive base-unit numeric arguments after source-evidenced normalization; do not compare a reported scaled magnitude against a base-unit graph value.
 - Before imposing a categorical filter, inspect the literal values on the reached records and its query/source justification. Similar wording does not establish a category restriction. Do not replace one unsupported assumption with another.
 - Fixed domain categories require matching fixed_filters declarations with step_id,field,values,exclude,rationale,evidence. Preserve dates, names and amounts as variable inputs rather than memorized constants.
 - Implement temporal_task_contracts on the actual record fields; temporal_conditions declarations must match real filtering steps and stay on the output data path. Do not restore excluded records through union or later traversal. Projection alone does not filter.

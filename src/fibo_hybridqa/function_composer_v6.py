@@ -201,6 +201,24 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
                         except ValueError as exc:
                             rec.update(status='failed', error=str(exc), temporal_task_contract_passed=False)
                     records.append(rec)
+                # A literal-argument unit test is not proof that the Agent can
+                # bind the actual question. Exercise the shared Agent binding
+                # path before claiming complete task coverage.
+                if body['answer_ready']:
+                    for task in sorted({task for test, task in own if test['arguments'] is not None}
+                                       - {task for test, task in own if test['arguments'] is None}):
+                        query_test = {'function_id': fid, 'arguments': None, 'expectation': 'nonempty',
+                            'purpose': 'Verify actual query slots, evidence, units and Agent source contract'}
+                        rec = exercise(client, question_for_task(task), schema, graph, library,
+                                       [query_test], round_folder/'query_cache')[0]
+                        rec.update(task=task, automatic_query_test=True)
+                        if rec['status'] == 'passed':
+                            try:
+                                temporal_contract.require_task_execution(body, rec['result'], task_contracts[task])
+                                rec['temporal_task_contract_passed'] = True
+                            except ValueError as exc:
+                                rec.update(status='failed', error=str(exc), temporal_task_contract_passed=False)
+                        records.append(rec)
                 updated, report = select_catalog(working, proposal, library, records, schema, material)
                 round_receipts.extend(records)
                 observations.extend(records)
@@ -241,6 +259,7 @@ def compose(client, prompt, payload, schema, graph, previous, material, folder,
         current = {f['id']: s.digest(f) for f in working}
         retained = [r for r in observations if r.get('definition_sha256') == current.get(r['function_id'])]
         complete = {r['task'] for r in retained if r['status'] == 'passed' and
+                    r.get('query_call_verified') and
                     useful(r.get('result', {}).get('value')) and r.get('result', {}).get('fact_ids') and
                     next(f for f in working if f['id'] == r['function_id'])['answer_ready']}
         complete -= {r['task'] for r in retained if r['status'] != 'passed' and not r.get('reused_definition')}

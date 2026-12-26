@@ -1,9 +1,10 @@
 """No sibling project, top-level oak import, or credentials needed."""
 import hashlib
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 from types import ModuleType
+
 import pytest
 
 
@@ -36,3 +37,17 @@ def test_slot_extraction_is_local_and_does_not_call_network():
             return {'slots':{'year':{'value':2019,'evidence':'2019','basis':'explicit'}}}
     result=extract_runtime_slots(query='Who won in 2019?',slot_specs={'year':{'type':'number','required':True}},backend=Backend())
     assert result['arguments']=={'year':2019}
+
+
+def test_public_projection_preserves_appendix_b_identity_metadata():
+    from fibo_hybridqa.operator_contracts import call
+
+    entity = {'id': 'club1', 'type': 'Club', 'primary_key': {'code': 'A'},
+              'properties': {'name': 'Club A'}, '_support_ids': ['fact1']}
+    graph = {'entities': [entity], 'relations': []}
+    selected = call('lookup_entities', {'primary_key': {'code': 'A'}}, graph)
+    rows = call('project_properties', {'entities': selected, 'property_names': ['name']}, graph)
+    assert rows[0]['id'] == 'club1'
+    assert rows[0]['type'] == 'Club'
+    assert rows[0]['primary_key'] == {'code': 'A'}
+    assert rows[0]['_support_ids'] == ['fact1']

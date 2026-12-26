@@ -1,18 +1,20 @@
 """ReAct over validated F: helper calls, observed-result bindings, grounded finish."""
-from copy import deepcopy
-from decimal import Decimal,InvalidOperation
-from pathlib import Path
 import re
+from copy import deepcopy
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Literal
+
 from pydantic import Field
+
 from . import sequential_schema_v4 as s
 from .function_calls_v6 import extract_arguments
-from .schema_function_agent_v5 import schema_view,function_spec
-from .operator_contracts import ContractError
-from .oak_runtime_v6 import run_function
-from .function_semantic_audit_v6 import empty_result_diagnostic
 from .function_failure_diagnosis_v6 import diagnose_failure
+from .function_semantic_audit_v6 import empty_result_diagnostic
+from .oak_runtime_v6 import run_function
+from .operator_contracts import ContractError
 from .schema_arguments_v6 import validate_value as validate_schema_argument
+from .schema_function_agent_v5 import function_spec, schema_view
 
 
 class Action(s.Strict):
@@ -25,7 +27,7 @@ class Action(s.Strict):
     reason:str|None=None
 
 
-def bind_arguments(client,question,function,schema,graph,cache,bindings,results):
+def bind_arguments(client,question,function,schema,graph,cache,bindings,results,*,query_extractor=None):
     specs={p['name']:p for p in function['parameters']}
     if set(bindings)-set(specs):raise ContractError('ARGUMENT','Unknown function parameter')
     args={};sources=[];suggestions={};schema_bindings=[]
@@ -36,7 +38,9 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
             continue
         if not isinstance(ref,dict) or '$result' not in ref:
             if not specs[name].get('slot'):
-                raise ContractError('ARGUMENT_SOURCE','Non-query helper inputs require an observed $result reference')
+                raise ContractError('ARGUMENT_SOURCE','Non-query helper inputs require an observed $result reference: '+name+
+                    '. If this value comes from the question, declare a typed RuntimeSlotSpec in parameter.slot; '
+                    'the executor will extract query evidence and normalize units. A description alone is not a slot declaration.')
             suggestions[name]=deepcopy(ref)
             continue
         if set(ref)-{'$result','path'}:
@@ -77,7 +81,13 @@ def bind_arguments(client,question,function,schema,graph,cache,bindings,results)
             schema_bindings.append(validate_schema_argument(specs[name],value,schema,source='observed_result'))
         args[name]=deepcopy(value);sources.append({'parameter':name,'source_result_id':rid,'path':path})
     rest=deepcopy(function);rest['parameters']=[p for p in function['parameters'] if p['name'] not in args]
-    extracted,slots=extract_arguments(client,question,rest,schema,graph,cache)
+    missing = [p['name'] for p in rest['parameters'] if p.get('required', True)
+               and not p.get('slot') and p['kind'] != 'schema_element']
+    if missing:
+        raise ContractError('ARGUMENT_SOURCE','Non-query helper inputs require an observed $result reference: '+
+            ', '.join(missing)+'. Declare RuntimeSlotSpec for query-derived inputs or supply prior observed results; '
+            'never guess their source from parameter names.')
+    extracted,slots=(query_extractor or extract_arguments)(client,question,rest,schema,graph,cache)
     for name,value in suggestions.items():
         raw_slot=slots.get('slots',{}).get(name,{}).get('value')
         if name not in extracted or (value!=extracted[name] and value!=raw_slot):
@@ -119,7 +129,7 @@ def _numeric_equal(value,number):
     except InvalidOperation:return False
 
 
-EXCLUSIVE_CUES=re.compile(r'\b(only|sole|unique|exactly one)\b',re.I)
+EXCLUSIVE_CUES=re.compile(r'\b(only|sole|unique|exactly one)\b',re.IGNORECASE)
 
 
 def exclusive_multi_value_policy(question,answer,observations):
@@ -151,7 +161,7 @@ class ProgramAction(Action):
 
 
 def temporary_program(action,schema):
-    from .function_models_v4 import Parameter,FunctionStep,template_types
+    from .function_models_v4 import FunctionStep, Parameter, template_types
     from .oak_runtime_v6 import PUBLIC
     params=[Parameter.model_validate(p).model_dump() for p in action.parameters]
     steps=[FunctionStep.model_validate(v).model_dump() for v in action.steps]
@@ -232,10 +242,10 @@ def temporary_program(action,schema):
             kind='records'
             projection={'fields':list(fields)}
     if len(steps)>32:raise ValueError('Program too long')
-    fn=dict(id='temporary_'+s.digest([steps,params,action.output_kind]),description='Read-only query',
-            label='Temporary query',typed_projection=True,parameters=params,steps=steps,output_step=steps[-1]['id'],
-            output_kind=kind,answer_ready=kind!='records',evidence=[],
-            projection_note=projection)
+    fn={'id':'temporary_'+s.digest([steps,params,action.output_kind]),'description':'Read-only query',
+        'label':'Temporary query','typed_projection':True,'parameters':params,'steps':steps,'output_step':steps[-1]['id'],
+        'output_kind':kind,'answer_ready':kind!='records','evidence':[],
+        'projection_note':projection}
     template_types(fn,schema)
     return fn
 
@@ -296,8 +306,8 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
 
     hints=None
     if neighborhood:
-        from .neighborhood_v6 import Neighborhood
         from .graph_policy_v6 import enrich
+        from .neighborhood_v6 import Neighborhood
         hints=Neighborhood(enrich(schema,graph))
         prompt+="""
 Use local_neighborhood for planning only, never as answer evidence. Rows are [direction from observed node, predicate, adjacent class, distinct neighbor count]. Prefer present edges that match the question roles. On an empty traversal keep the successful prefix and change the first failed hop, not later steps. Incoming reaches the relation subject. Inspect the reached class in Schema for the next outgoing role. Do not repeat failed_traversals with identical starts, direction and predicates. Truncated summaries are partial. Never infer a unique answer from counts."""

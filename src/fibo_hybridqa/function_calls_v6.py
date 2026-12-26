@@ -1,11 +1,12 @@
 """Use existing grounded slot extraction and unit-aware v6 execution."""
-from .frozen_function_agent import extract_arguments as base_extract_arguments
-from .oak_runtime_v6 import run_function, dispatch
-from .slot_candidates_v6 import constrain_slots
-from .operator_contracts import ContractError
-from .grounding_v6 import ground_numeric_arguments
-from .schema_arguments_v6 import extract as extract_schema_arguments
 from copy import deepcopy
+
+from .frozen_function_agent import extract_arguments as base_extract_arguments
+from .grounding_v6 import ground_numeric_arguments
+from .oak_runtime_v6 import dispatch, run_function
+from .operator_contracts import ContractError
+from .schema_arguments_v6 import extract as extract_schema_arguments
+from .slot_candidates_v6 import constrain_slots
 
 
 def extract_arguments(client,question,function,schema,graph,cache):
@@ -23,8 +24,12 @@ def extract_arguments(client,question,function,schema,graph,cache):
                   'schema_bindings': schema_bindings}
 
 def call_from_question(client,question,function,schema,graph,cache):
-    args,slots=extract_arguments(client,question,function,schema,graph,cache)
-    binding = {'arguments':args,**slots}
+    # Use exactly the Agent's source/type gate, including observed-result rules.
+    # Imported lazily because the Agent also uses this module's slot extraction.
+    from .paper_function_agent_v6 import bind_arguments
+    args,binding=bind_arguments(client,question,function,schema,graph,cache,{}, {},
+                                query_extractor=extract_arguments)
+    binding = {**binding.get('query_extraction', {}), **binding}
     try:
         return run_function(function,args,schema,graph),binding
     except (ValueError,KeyError,TypeError,IndexError,ArithmeticError) as exc:

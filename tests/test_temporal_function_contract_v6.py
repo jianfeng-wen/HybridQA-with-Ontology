@@ -151,6 +151,9 @@ def test_composer_cannot_drop_an_independent_temporal_obligation_on_repair(tmp_p
             self.env, self.protocol, self.attempt = {}, 'fake', 0
 
         def complete(self, prompt, payload):
+            if 'slot_specs' in payload:
+                return json.dumps({'slots': {'wanted': {'value': 'active', 'evidence': 'active',
+                                                        'basis': 'explicit'}}}), {}, 'stop'
             if payload['output_schema']['title'] == 'TaskContracts':
                 required = contract()
                 required['scope'] = 'Active appointments'
