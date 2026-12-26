@@ -92,7 +92,7 @@ def test_feedback_preserves_multiple_error_families_without_unbounded_examples()
     assert feedback['affected_ids']['identity_attribute_missing'] == ['name_missing']
 
 
-def test_three_attempt_repair_receives_actionable_errors_then_accepts_and_learns(tmp_path):
+def test_structural_repair_stops_once_only_temporal_quality_warnings_remain(tmp_path):
     src, sc, bad, empty, good = sample()
     memory = tmp_path/'experience.json'
 
@@ -121,8 +121,9 @@ def test_three_attempt_repair_receives_actionable_errors_then_accepts_and_learns
     client = Client()
     graph, _ = build_whole(client, '', {}, sc, src, {}, tmp_path/'cache', s.InstanceGraph,
         lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
-    assert client.calls == 3 and core.audit(sc, graph)['passed']
-    assert graph['whole_source_extraction']['validation_count'] == 3
+    assert client.calls == 2 and not core.audit(sc, graph)['passed']
+    assert graph['whole_source_extraction']['validation_count'] == 2
+    assert not graph['whole_source_extraction']['quality_passed']
     stored = json.loads(memory.read_text())
     assert stored['rules']['domain_range_mismatch']['validation_recoveries'] == 1
     selected = Experience(client.env).select(sc)

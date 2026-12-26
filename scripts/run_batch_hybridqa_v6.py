@@ -118,6 +118,11 @@ def batch_build(client, schema, sources, folder):
         s.save(folder / 'graph_quality.json', quality)
     if 'temporal_connectivity' in quality:
         s.save(folder / 'temporal_foundation_audit.json', quality['temporal_connectivity'])
+    from fibo_hybridqa.graph_execution_policy_v6 import POLICY, partition
+    blocking, advisory = partition(quality.get('issues', []))
+    quality.update(execution_policy=POLICY, execution_passed=not blocking,
+                   blocking_issues=blocking, advisory_issues=advisory)
+    s.save(folder / 'graph_quality.json', quality)
     s.save(folder / "merge.json", audit)
     s.save(folder / "graph.json", graph)
     legacy.export_graph(schema, graph, folder / "graph.ttl")
@@ -271,6 +276,8 @@ def review(
         lambda v: Diagnosis.model_validate(v).model_dump(),
         folder / "judge_cache",
     )
+    from fibo_hybridqa.graph_execution_policy_v6 import advisory_review
+    diagnosis = advisory_review(diagnosis)
     s.save(folder / "diagnosis.json", {"request_key": key, "diagnosis": diagnosis})
     return diagnosis
 
@@ -494,7 +501,6 @@ def train(output, indices, batch_size=7, repair_budget=1, *, initial_function_li
                                             "Revised definitions require current batch evidence"
                                         )
                     require_valid_references(coverage_report(req, sc, v["coverage"]))
-                    temporal_core.require_integration(sc, v['temporal_bindings'], req, v['coverage'])
                     from fibo_hybridqa.requirements_v6 import (
                         changed_design_classes,
                         check_modeling_design,
@@ -517,6 +523,8 @@ def train(output, indices, batch_size=7, repair_budget=1, *, initial_function_li
                     stage / "repair_cache",
                 )
                 revised = policy.patch_schema(candidate, revision["schema_patch"], material)
+                s.save(stage / 'temporal_revision_audit.json', temporal_core.integration_report(
+                    revised, revision['temporal_bindings'], req, revision['coverage']))
                 s.save(stage / 'schema_revision_compatibility.json', compatibility_report(candidate, revised))
                 candidate = revised
                 coverage = revision["coverage"]
@@ -541,6 +549,9 @@ def train(output, indices, batch_size=7, repair_budget=1, *, initial_function_li
                     "em": sum(x["metrics"]["em"] for x in accepted["results"]) / len(members),
                     "f1": sum(x["metrics"]["f1"] for x in accepted["results"]) / len(members),
                     "graph_quality_passed": record["graph"]["graph_quality"]["passed"],
+                    "graph_execution_passed": record["graph"]["graph_quality"].get('execution_passed', False),
+                    "strict_review_passed": not any(i.get('review_blocking', i['blocking'])
+                                                  for i in last_diagnosis['issues']),
                     "review_passed": not any(x["blocking"] for x in last_diagnosis["issues"]),
                 }
                 s.save(folder / "graph_adopted.json", record["graph"])

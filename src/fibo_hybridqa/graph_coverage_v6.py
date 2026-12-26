@@ -135,9 +135,15 @@ def validate_plan(value, schema, source):
 def plan(client, schema, source, cache):
     if not business_classes(schema):
         return {'classes': [], 'request_key': None}
-    value, key = s.invoke(client, load_prompt('graph_coverage'),
-        {'source': source, 'schema': schema, 'review_class_ids': [c['id'] for c in business_classes(schema)]},
-        ExtractionCoveragePlan, lambda v: validate_plan(v, schema, source), cache/'coverage_plan')
+    try:
+        value, key = s.invoke(client, load_prompt('graph_coverage'),
+            {'source': source, 'schema': schema, 'review_class_ids': [c['id'] for c in business_classes(schema)]},
+            ExtractionCoveragePlan, lambda v: validate_plan(v, schema, source), cache/'coverage_plan')
+    except (ValueError, RuntimeError) as exc:
+        result = {'classes': [], 'request_key': None, 'status': 'unavailable',
+                  'diagnostic': str(exc)[:2000], 'blocking': False}
+        s.save(cache/'coverage_plan.json', result)
+        return result
     result = {**value, 'request_key': key}
     s.save(cache/'coverage_plan.json', result)
     return result
@@ -151,6 +157,10 @@ def shared_evidence(expected, actual):
 
 
 def assess(coverage, graph, schema):
+    if coverage.get('status') == 'unavailable':
+        return {'version': 'source-schema-coverage-v1', 'passed': False, 'check_count': 0,
+            'passed_count': 0, 'checks': [], 'semantic_completeness_verified': False,
+            'issues': [{'code': 'coverage_plan_unavailable', 'message': coverage['diagnostic'], 'blocking': False}]}
     entities = {e['id']: e for e in graph['entities']}
     data_ids = {p['id'] for p in schema['data_properties']}
     receipts, issues = [], []

@@ -15,7 +15,7 @@ from .hybridqa_data import sampled_source
 from .prompt_templates_v6 import load_prompt
 from .requirements_v6 import Draft, changed_design_classes, check_modeling_design
 from .schema_compatibility_v6 import report as compatibility_report
-from .temporal_foundation_v6 import active, require_integration
+from .temporal_foundation_v6 import active, integration_report
 from .temporal_profile_v6 import guidance as temporal_guidance
 
 
@@ -318,7 +318,6 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
             policy.tbox_sample_guard(previous, value["schema_patch"], task["source"])
         sc = guard_patch(previous, value["schema_patch"], material, current)
         require_valid_references(coverage_report(req, sc, value["coverage"]))
-        require_integration(sc, value['temporal_bindings'], req, value['coverage'])
         check_modeling_design(sc, value['modeling_decisions'], changed_design_classes(value['schema_patch']))
         return value
 
@@ -340,7 +339,7 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
     schema = guard_patch(previous, result["schema_patch"], material, current)
     s.save(folder / 'schema_compatibility.json', compatibility_report(previous, schema))
     s.save(folder / 'temporal_schema_integration.json',
-           require_integration(schema, result['temporal_bindings'], req, result['coverage']))
+           integration_report(schema, result['temporal_bindings'], req, result['coverage']))
     s.save(folder / "schema_proposal.json", {"request_key": key, "proposal": result})
     menus = key_menus(schema, previous, result['modeling_decisions'])
     if menus:

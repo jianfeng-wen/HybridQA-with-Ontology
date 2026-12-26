@@ -99,7 +99,7 @@ def test_inherited_properties_and_numeric_commas_are_supported():
     assert coverage.assess(plan, graph, schema)['passed']
 
 
-def test_missing_entire_record_is_repaired_with_fixed_schema_and_full_source(tmp_path):
+def test_missing_record_is_reported_without_retrying_or_blocking_the_graph(tmp_path):
     source, schema, plan, graph = sample()
     incomplete = deepcopy(graph)
     incomplete['entities'] = incomplete['entities'][:1]
@@ -114,16 +114,12 @@ def test_missing_entire_record_is_repaired_with_fixed_schema_and_full_source(tmp
             if payload['output_schema']['title'] == 'ExtractionCoveragePlan':
                 return json.dumps(plan), {}, 'stop'
             calls.append(payload)
-            if len(calls) == 2:
-                feedback = payload['validation_feedback']
-                assert feedback['error_counts']['source_supported_fact_missing'] == 2
-                assert {f['check_id'] for f in feedback['missing_facts']} == {'reading', 'owner'}
-                assert payload['previous_invalid_response']
-            return json.dumps(incomplete if len(calls) == 1 else graph), {}, 'stop'
+            return json.dumps(incomplete), {}, 'stop'
     accepted, _ = build_whole(Client(), '', {'schema': schema}, schema, source, {}, tmp_path,
         s.InstanceGraph, lambda raw, src, sc, _: s.check_graph(raw, sc, s.source_material(src)))
-    assert len(calls) == 2 and accepted['source_schema_coverage']['passed']
-    assert accepted['whole_source_extraction']['validation_count'] == 2
+    assert len(calls) == 1 and not accepted['source_schema_coverage']['passed']
+    assert accepted['whole_source_extraction']['validation_count'] == 1
+    assert accepted['whole_source_extraction']['advisory_issue_count'] == 2
     assert not accepted['whole_source_extraction']['automatic_splitting']
 
 

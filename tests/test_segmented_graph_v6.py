@@ -191,7 +191,7 @@ def test_whole_source_truncation_stops_without_splitting_or_partial_acceptance(t
     assert client.calls == 1 and not list(tmp_path.rglob('split.json'))
 
 
-def test_whole_source_temporal_failure_retries_full_input_and_never_splits(tmp_path):
+def test_whole_source_temporal_warning_does_not_retry_or_block(tmp_path):
     src = {'context_id': 'x', 'table': {'cells': []}, 'paragraphs': [{'id': 'p', 'text': '2001'}]}
 
     class Client:
@@ -203,13 +203,13 @@ def test_whole_source_temporal_failure_retries_full_input_and_never_splits(tmp_p
             return json.dumps(graph([{**entity('e', '2001'), 'class_id': core.POSITION}])), {}, 'stop'
 
     client = Client()
-    with pytest.raises(ValueError, match='whole_source_graph_validation'):
-        build_whole(client, '', {}, core.seed(), src, {}, tmp_path, s.InstanceGraph,
-            lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
-    assert client.calls == 3 and not list(tmp_path.rglob('split.json'))
-    assert not any('response' in json.loads(p.read_text()) for p in tmp_path.rglob('*.json'))
+    accepted, _ = build_whole(client, '', {}, core.seed(), src, {}, tmp_path, s.InstanceGraph,
+        lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert client.calls == 1 and not list(tmp_path.rglob('split.json'))
+    assert accepted['whole_source_extraction']['advisory_issue_count'] > 0
     report = json.loads(next(tmp_path.rglob('validation.json')).read_text())
-    assert len(report['reviews']) == 3 and not any(r['passed'] for r in report['reviews'])
+    assert len(report['reviews']) == 1 and report['reviews'][0]['passed']
+    assert not report['reviews'][0]['quality_passed']
 
 
 def test_adaptive_splits_keep_whole_rows_and_all_units(tmp_path):

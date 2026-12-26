@@ -23,7 +23,8 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
     def invoke(client,prompt,payload,model,validator,cache):
         seen.append(payload)
         if len(seen)==1:return {'units':[],'bindings':[]},'units'
-        return {'entities':[],'object_facts':[],'data_facts':[],'quarantined':[],'unit_resolution_issues':[]},'graph'
+        return validator({'entities':[],'object_facts':[],'data_facts':[],
+                          'quarantined':[],'unit_resolution_issues':[]}), 'graph'
     monkeypatch.setattr(s,'invoke',invoke)
     monkeypatch.setattr(build, 'expand_graph', lambda raw, *a: raw)
     from fibo_hybridqa import graph_bindings_v4

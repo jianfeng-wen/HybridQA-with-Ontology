@@ -20,7 +20,7 @@
 
 [Schema 继承兼容性与函数时间检查](schema_temporal_execution_v6_zh.md) 说明关系端点修订保护、独立任务条件、静态数据流和实际筛选回执。
 
-[整题构图、校验修正与经验复用](segmented_temporal_review_v6_zh.md) 说明共享 S/G 的整题构图、三次反馈修正、通用经验库、流式重复检测和空条件复核。
+[整题构图、校验修正与经验复用](segmented_temporal_review_v6_zh.md) 说明执行优先策略：仅结构错误阻断；时间、身份和覆盖质量发现仅作告警。保留共享 S/G、通用经验库和结构错误的三次反馈修正。
 
 [第2题分段与时间复核实验](question2_segment_review_api_v6_zh.md) 区分构图完成、整图质量失败、旧图答对与新图时间判断仍失败。
 

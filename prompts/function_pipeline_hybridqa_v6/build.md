@@ -19,3 +19,5 @@ Before returning:
 - Reconcile extraction_coverage_plan with emitted property facts, not just entity labels or paragraph citations. Confirm records, participant links, quantities, scopes and time paths were instantiated wherever the source supports them.
 - On validation_feedback, repair structural errors AND missing_facts in the COMPLETE graph while S stays fixed. Re-read each omission's evidence in context, preserve valid facts, and add the supported record/property/participants. Do not change S, drop witnesses, or invent data to bypass a check.
 - Return only output_schema JSON. issues contains at most 32 distinct, concise unsupported concepts/conflicts; aggregate repeated patterns. No chain of thought or repeated boilerplate.
+
+Execution policy: completeness, identity-descriptor and temporal-provenance findings are advisory, not requirements to fabricate a perfect graph. Report uncertainty and keep supported facts. Only invalid executable structure (such as unknown IDs or incompatible endpoint types) requires a corrected graph before continuing.

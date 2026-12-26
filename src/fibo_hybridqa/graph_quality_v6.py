@@ -1,5 +1,6 @@
 """Concept-level graph reachability gates that never use question literals or gold."""
 from collections import Counter
+
 from . import sequential_schema_v4 as s
 
 
@@ -129,7 +130,11 @@ def assess_graph_quality(schema,graph,coverage=None):
     temporal = temporal_audit(schema, graph)
     issues.extend({**row, 'severity': 'critical'} for row in temporal['errors'])
     severity=Counter(row['severity'] for row in issues)
+    from .graph_execution_policy_v6 import POLICY, partition
+    blocking, advisory = partition(issues)
     return {'version':'concept-path-quality-v1',
+            'execution_policy': POLICY, 'execution_passed': not blocking,
+            'blocking_issues': blocking, 'advisory_issues': advisory,
             'temporal_connectivity':temporal,
             'identity_readiness': {'checks': identity_checks, 'semantics_verified': False},
         'uses_question_literals':False,'uses_gold':False,
@@ -142,14 +147,15 @@ def assess_graph_quality(schema,graph,coverage=None):
 
 
 def graph_quality_passed(graph):
-    return bool((graph.get('graph_quality') or {}).get('passed',False))
+    from .graph_execution_policy_v6 import execution_passed
+    return execution_passed(graph.get('graph_quality') or {})
 
 
 def freeze_readiness(functions,results,runtime_incidents):
     blockers=[]
     if not functions:blockers.append('no_validated_functions')
     if runtime_incidents:blockers.append('runtime_incidents')
-    if not all(row.get('graph_quality_passed',False) for row in results):
+    if not all(row.get('graph_execution_passed', row.get('graph_quality_passed',False)) for row in results):
         blockers.append('graph_quality_failed')
     if not all(row.get('ontology_review_passed',False) for row in results):
         blockers.append('ontology_review_failed')

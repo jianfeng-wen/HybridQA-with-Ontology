@@ -84,11 +84,12 @@ def transition(previous_schema, previous_functions, candidate, regressions, logi
             untested.append(fid)
     graph = candidate['graph']
     quality = graph.get('graph_quality', {})
+    from .graph_execution_policy_v6 import execution_passed
     blockers = [k for k, failed in (
         ('logic', not logical_ok), ('schema_migration', bool(changes)),
         ('function_removal', bool(dropped)), ('execution_receipt', bool(untested)),
         ('duplicate_function_id', len(after) != len(candidate['functions'])),
-        ('graph_quality', not quality.get('passed')), ('empty_graph', not graph.get('entities')),
+        ('graph_quality', not execution_passed(quality)), ('empty_graph', not graph.get('entities')),
         ('execution_regression', bool(regressions))) if failed]
     return {'schema_status': 'rejected' if blockers else 'adopted',
             'function_status': 'pending' if blockers else 'adopted',

@@ -7,6 +7,7 @@ from copy import deepcopy
 from . import graph_coverage_v6 as coverage
 from . import sequential_schema_v4 as s
 from . import temporal_foundation_v6 as timecore
+from .graph_execution_policy_v6 import POLICY, partition
 from .prompt_templates_v6 import load_prompt
 
 VERSION = 'source-owned-segments-v2'
@@ -246,11 +247,14 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
         coverage_review = coverage.assess(coverage_plan, coverage_graph, schema)
         coverage_reviews.append(coverage_review)
         issues.extend(coverage_review['issues'])
+        blocking, advisory = partition(issues)
         s.save(review_folder/'coverage_validation.json', {'reviews': coverage_reviews})
-        reviews.append({'validation': len(reviews)+1, 'passed': not issues, 'issues': issues})
+        reviews.append({'validation': len(reviews)+1, 'passed': not blocking,
+            'quality_passed': not issues, 'issues': issues, 'blocking_issues': blocking,
+            'advisory_issues': advisory, 'execution_policy': POLICY})
         s.save(review_folder/'validation.json', {'version': 'graph-review-v1', 'reviews': reviews})
-        if issues:
-            experience.observe(issues)
+        if blocking:
+            experience.observe(blocking)
             raise GraphValidationError(issues)
         return page
 
@@ -265,6 +269,9 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
                  'previous_invalid_response is your previous graph. Correct it and return a COMPLETE '
                  'graph, keeping supported valid facts. At most three generation attempts are allowed. '
                  'graph_experience is advisory; current Schema and original sources take precedence.')
+    guidance += ('\nQuality observations about source coverage, identity descriptors, time provenance '
+                 'or semantic completeness are advisory. Only structural execution failures require '
+                 'regeneration. Preserve uncertainty and report unresolved observations without inventing facts.')
     page, key = s.invoke(limited, prompt+guidance, {**payload, 'source': source,
         'extraction_mode': 'whole_source_v2', 'graph_experience': selected_experience,
         'temporal_construction_plan': temporal_plan, 'extraction_coverage_plan': coverage_plan},
@@ -277,6 +284,8 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
         'automatic_splitting': False, 'semantic_completeness_verified': False,
         'output_limit_per_call': limited.env['LLM_MAX_TOKENS'], 'validation_limit': 3,
         'validation_count': len(reviews), 'review_path': str(review_folder/'validation.json'),
+        'execution_policy': POLICY, 'quality_passed': reviews[-1]['quality_passed'],
+        'advisory_issue_count': len(reviews[-1]['advisory_issues']),
         'experience_mode': experience.mode, 'experience_sha256': s.digest(selected_experience),
         'coverage_plan_sha256': s.digest(coverage_plan)}
     return clean, key
