@@ -52,6 +52,55 @@ def test_patch_contract_and_dangling_references():
     assert 'superproperties' in spec['DataDef']['properties']
 
 
+def test_literal_object_ranges_report_all_attributes_and_explicit_repair():
+    schema, _, material = fixture()
+    for pid, dtype in [('displayName', 'string'), ('annualAmount', 'decimal')]:
+        schema['object_properties'].append({**deepcopy(schema['object_properties'][0]),
+            'id': pid, 'range': dtype, 'inverse_properties': [], 'superproperties': []})
+    before = deepcopy(schema)
+    with pytest.raises(s.LiteralPropertyKindError) as caught:
+        policy.check_schema(schema, material)
+    feedback = caught.value.feedback
+    assert feedback['property_ids'] == ['displayName', 'annualAmount']
+    assert feedback['expected_datatypes'] == {'displayName': 'string', 'annualAmount': 'decimal'}
+    assert 'data_properties_upsert' in feedback['instruction'] and 'Do NOT declare classes' in feedback['instruction']
+    assert schema == before
+
+
+def test_schema_type_feedback_reaches_model_and_corrected_literal_property_passes(tmp_path):
+    schema, _, material = fixture()
+    bad = deepcopy(schema)
+    bad['object_properties'].append({**deepcopy(bad['object_properties'][0]), 'id': 'displayName',
+        'range': 'string', 'inverse_properties': [], 'superproperties': []})
+    fixed = deepcopy(schema)
+    fixed['data_properties'].append({**deepcopy(fixed['data_properties'][0]), 'id': 'displayName',
+        'semantic_role': 'identity_name'})
+
+    class Client:
+        env, protocol, calls = {}, 'fake', 0
+
+        def complete(self, prompt, payload):
+            self.calls += 1
+            if self.calls > 1:
+                assert payload['validation_feedback']['code'] == 'literal_range_in_object_properties'
+                assert payload['validation_feedback']['property_ids'] == ['displayName']
+                assert payload['previous_invalid_response']
+            return json.dumps(bad if self.calls == 1 else fixed), {}, 'stop'
+
+    client = Client()
+    result, _ = s.invoke(client, '', {}, policy.Schema,
+                         lambda v: policy.check_schema(v, material), tmp_path)
+    assert client.calls == 2 and any(p['id'] == 'displayName' for p in result['data_properties'])
+
+
+def test_declared_class_named_like_a_datatype_is_not_reinterpreted():
+    schema, _, material = fixture()
+    schema['classes'].append({**deepcopy(schema['classes'][0]), 'id': 'string'})
+    schema['object_properties'].append({**deepcopy(schema['object_properties'][0]), 'id': 'pointsToString',
+        'range': 'string', 'inverse_properties': [], 'superproperties': []})
+    assert any(p['range'] == 'string' for p in policy.check_schema(schema, material)['object_properties'])
+
+
 @pytest.mark.parametrize('change,match',[
     (lambda x:x['object_properties'][0].update(inverse_properties=['name']),'object property'),
     (lambda x:x['object_properties'][0].update(inverse_properties=['uses']),'reversed'),

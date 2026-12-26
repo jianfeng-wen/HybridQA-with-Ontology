@@ -42,6 +42,8 @@ Schema 起草分别接收文字 `evidence_index` 和空格 `structural_index`。
 
 Schema 的变更定义仍须引用当前批次原文，别名地址与引文必须属于同一单元；实例图的事实证据校验也保留。R 中的任务要求不自动变成事实，建模假设不自动成为已证明约束。
 
+校验反馈还区分“缺少实体类”和“文字属性错放在对象关系列表”：若对象属性的 range 是未声明为实体类的 string/decimal 等受支持字面量类型，汇总全部属性 ID，明确要求移到 data_properties_upsert、将 range 改为 datatype 并保留原 ID/证据，不再建议创建 string 这样的类。程序不会自动改写模型的 Schema；修正响应仍需重新通过全部检查。
+
 来源编号合法只能证明来源与原文可还原，不能证明模型选对了语义证据、需求无冗余或 Schema 已满足需求。产物明确写入 `grounding.semantics_verified=false`。后续 Schema 覆盖、整图执行及 Judge 仍须检查语义问题。
 
 ## 代码与验证

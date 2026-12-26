@@ -249,6 +249,20 @@ def repair_evidence_spacing(items,material):
     return audit
 
 
+class LiteralPropertyKindError(ValueError):
+    """A datatype token was used where an entity class is required."""
+    def __init__(self, properties):
+        self.feedback = {'stage': 'schema_validation', 'code': 'literal_range_in_object_properties',
+            'property_ids': [p['id'] for p in properties],
+            'expected_datatypes': {p['id']: p['range'] for p in properties},
+            'instruction': 'These properties point to literal datatypes, not entity classes. '
+                'Move EVERY listed property from object_properties_upsert to data_properties_upsert. '
+                'Replace range with datatype using expected_datatypes; retain IDs, domain, meaning and '
+                'evidence. Remove object-only inverse_properties. Do NOT declare classes named after '
+                'datatypes and do not discard the attributes. Return the complete corrected proposal.'}
+        super().__init__('LITERAL_PROPERTY_KIND: '+json.dumps(self.feedback))
+
+
 def check_schema(schema, material, allow_empty=False):
     schema = Schema.model_validate(schema).model_dump()
     entries = [x for values in schema.values() for x in values]
@@ -264,6 +278,10 @@ def check_schema(schema, material, allow_empty=False):
     for x in classes.values():
         if any(p not in classes or p == x['id'] for p in x['parents']):
             raise ValueError('Unknown/self parent class')
+    literal_ranges = [p for p in schema['object_properties']
+                      if p['range'] in DATATYPES and p['range'] not in classes]
+    if literal_ranges:
+        raise LiteralPropertyKindError(literal_ranges)
     for kind in ('object_properties', 'data_properties'):
         for p in schema[kind]:
             if p['domain'] not in classes or (kind == 'object_properties' and p['range'] not in classes):
