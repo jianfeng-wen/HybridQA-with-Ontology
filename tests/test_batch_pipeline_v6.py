@@ -295,7 +295,6 @@ def test_real_batch_requirements_and_schema_calls_share_the_batch(tmp_path):
                     'modeling_decisions': [{'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
                         'owned_properties': [p['id'] for p in schema()['data_properties']],
                         'temporal_roles': [], 'current_value_policy': 'intrinsic',
-                        'identity_properties': ['name'],
                         'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local descriptor only'}]}],
                     "coverage": [
                         {
@@ -353,9 +352,12 @@ def test_identity_design_requires_descriptors_and_rejects_name_only_global_keys(
     sc = schema(False)
     d = {'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
          'owned_properties': ['name', 'country'], 'temporal_roles': [], 'current_value_policy': 'intrinsic'}
+    undescribed = deepcopy(sc)
+    undescribed['data_properties'][0]['semantic_role'] = 'person_name'
     with pytest.raises(ValueError, match='label is not'):
+        check_modeling_design(undescribed, [d])
+    with pytest.raises(ValueError, match='scoped key candidates'):
         check_modeling_design(sc, [d])
-    d['identity_properties'] = ['name']
     d['key_candidates'] = [{'paths': [['name']], 'scope': 'source', 'reason': 'Source-local descriptor'}]
     assert check_modeling_design(sc, [d])['identity_scope_reviewed']
     d['key_candidates'][0]['scope'] = 'global'
@@ -366,6 +368,62 @@ def test_identity_design_requires_descriptors_and_rejects_name_only_global_keys(
         check_modeling_design(sc, [d])
 
 
+def test_identity_descriptor_list_is_absent_from_generated_contract_and_legacy_is_ignored():
+    from fibo_hybridqa.requirements_v6 import ClassDesign, Draft, check_modeling_design
+    assert 'identity_properties' not in ClassDesign.model_json_schema()['properties']
+    assert 'identity_properties' not in Draft.model_json_schema()['$defs']['ClassDesign']['properties']
+    design = {'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
+        'owned_properties': ['name', 'country'], 'temporal_roles': [], 'current_value_policy': 'intrinsic',
+        'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local name'}]}
+    legacy = {**deepcopy(design), 'identity_properties': ['country', 'missing', 'name', 'name']}
+    result = check_modeling_design(schema(False), [legacy])
+    assert result == check_modeling_design(schema(False), [design])
+    assert result['identity_descriptor_source'] == 'schema.data_properties.semantic_role'
+    assert 'identity_properties' not in result['decisions'][0]
+    assert legacy['identity_properties'] == ['country', 'missing', 'name', 'name']
+    with pytest.raises(ValueError, match='Extra inputs'):
+        ClassDesign.model_validate({**design, 'unrelated_extra': []})
+
+
+def test_legacy_identity_list_cannot_supply_missing_schema_identity_meaning():
+    from fibo_hybridqa.requirements_v6 import check_modeling_design
+    sc = schema(False)
+    for p in sc['data_properties']:
+        p['semantic_role'] = 'ordinary_attribute'
+    design = {'class_id': 'Person', 'kind': 'entity', 'grain': 'One person',
+        'owned_properties': ['name', 'country'], 'temporal_roles': [], 'current_value_policy': 'intrinsic',
+        'identity_properties': ['name'],
+        'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local name'}]}
+    with pytest.raises(ValueError, match='owned literal Schema property'):
+        check_modeling_design(sc, [design])
+    design['identity_limitation'] = 'No identity descriptor is evidenced in this fixture.'
+    assert check_modeling_design(sc, [design])['passed']
+
+
+@pytest.mark.parametrize('kind', ['association', 'event'])
+def test_record_design_needs_no_artificial_identity_descriptor(kind):
+    from fibo_hybridqa.requirements_v6 import check_modeling_design
+    sc = schema(False)
+    for p in sc['data_properties']:
+        p['semantic_role'] = 'ordinary_attribute'
+    design = {'class_id': 'Person', 'kind': kind, 'grain': 'One source assertion',
+        'owned_properties': ['name', 'country'], 'temporal_roles': [], 'current_value_policy': 'not_applicable',
+        'identity_properties': ['name', 'country']}
+    report = check_modeling_design(sc, [design])
+    assert report['passed'] and 'identity_properties' not in report['decisions'][0]
+    assert all(p['semantic_role'] == 'ordinary_attribute' for p in sc['data_properties'])
+
+
+def test_identity_descriptor_use_can_be_inherited_without_duplicate_design_list():
+    from fibo_hybridqa.requirements_v6 import check_modeling_design
+    sc = schema(False)
+    sc['classes'].append({**deepcopy(sc['classes'][0]), 'id': 'SubPerson', 'parents': ['Person']})
+    design = {'class_id': 'SubPerson', 'kind': 'entity', 'grain': 'One person subtype',
+        'owned_properties': ['name', 'country'], 'temporal_roles': [], 'current_value_policy': 'intrinsic',
+        'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local inherited descriptor'}]}
+    assert check_modeling_design(sc, [design])['passed']
+
+
 def test_key_selection_cannot_promote_local_or_partial_compound_identity():
     from fibo_hybridqa.requirements_v6 import check_modeling_design
     sc = schema(False)
@@ -374,7 +432,7 @@ def test_key_selection_cannot_promote_local_or_partial_compound_identity():
     sc = policy.check_schema(sc, material())
     design = [{'class_id': 'Person', 'kind': 'entity', 'grain': 'One registered person',
         'owned_properties': ['name', 'country', 'registry', 'code'], 'temporal_roles': [],
-        'current_value_policy': 'intrinsic', 'identity_properties': ['name', 'registry', 'code'],
+        'current_value_policy': 'intrinsic',
         'key_candidates': [{'paths': [['name']], 'scope': 'source', 'reason': 'Local name'},
                            {'paths': [['registry'], ['code']], 'scope': 'global', 'reason': 'Registry-qualified code'}]}]
     check_modeling_design(sc, design)

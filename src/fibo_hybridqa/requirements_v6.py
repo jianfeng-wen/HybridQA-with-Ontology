@@ -1,7 +1,7 @@
 """Requirements-to-Schema mappings for the extended TBox policy."""
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from . import sequential_schema_v4 as s
 from .coverage_policy_v6 import Coverage, coverage_report, require_valid_references
@@ -81,9 +81,16 @@ class ClassDesign(s.Strict):
     supersedes_property: str | None = None
     temporal_roles: list[str]
     current_value_policy: Literal['intrinsic', 'derive_from_history', 'not_applicable']
-    identity_properties: list[str] = Field(default_factory=list)
     key_candidates: list[IdentityKeyCandidate] = Field(default_factory=list)
     identity_limitation: str | None = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def discard_legacy_identity_list(cls, value):
+        """Read old proposals without advertising or trusting a duplicate declaration."""
+        if isinstance(value, dict) and 'identity_properties' in value:
+            return {key: item for key, item in value.items() if key != 'identity_properties'}
+        return value
 
 
 def changed_design_classes(patch):
@@ -109,13 +116,13 @@ def check_modeling_design(schema, decisions, required_classes=()):
                       and not pid.startswith('TimeCore_')}
         if set(d['owned_properties']) != applicable or len(d['owned_properties']) != len(applicable):
             raise ValueError('Declare every owned business property exactly once: '+cid)
-        descriptors = d['identity_properties']
-        if len(descriptors) != len(set(descriptors)) or any(pid not in applicable or 'datatype' not in props[pid]
-                or props[pid].get('semantic_role') not in ('identity_name', 'identity_identifier', 'identity_alias', 'identity_descriptor')
-                for pid in descriptors):
-            raise ValueError('Identity properties must name owned literal identity descriptors: '+cid)
+        descriptors = {pid for pid in applicable if 'datatype' in props[pid]
+                       and props[pid].get('semantic_role') in
+                       ('identity_name', 'identity_identifier', 'identity_alias', 'identity_descriptor')}
         if d['kind'] == 'entity' and not descriptors and not (d['identity_limitation'] or '').strip():
-            raise ValueError('Entity design needs explicit identity properties or a justified identity limitation; label is not a Schema attribute: '+cid)
+            raise ValueError('Entity needs an owned literal Schema property with identity_name/identity_identifier/'
+                             'identity_alias/identity_descriptor semantic_role or a justified identity_limitation; '
+                             'label is not a Schema attribute: '+cid)
         if d['kind'] == 'entity' and not d['key_candidates'] and not (d['identity_limitation'] or '').strip():
             raise ValueError('Entity design must declare scoped key candidates or explain why identity remains unresolved: '+cid)
         for candidate in d['key_candidates']:
@@ -157,7 +164,8 @@ def check_modeling_design(schema, decisions, required_classes=()):
             raise ValueError('Derived current view requires an incoming business record: '+cid)
     return {'passed': True, 'decisions': parsed, 'semantics_verified': False,
             'normal_form_proven': False, 'current_projection_executed': False,
-            'identity_scope_reviewed': True, 'identity_semantics_verified': False}
+            'identity_scope_reviewed': True, 'identity_semantics_verified': False,
+            'identity_descriptor_source': 'schema.data_properties.semantic_role'}
 
 
 class Draft(s.Strict):

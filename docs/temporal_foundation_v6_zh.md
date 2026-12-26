@@ -6,7 +6,7 @@
 
 Schema 生成与修复先识别表格行和文本断言的粒度、属性归属、实体与历史记录的拆分，再返回 `modeling_decisions`。声明包含类的种类、粒度、拥有的业务属性、历史归属与替代关系、时间角色及当前值策略。程序检查声明引用、属性归属、历史关联和时间角色是否与 S 一致，不声称形式证明第三范式。世界知识仅提供建模假设，不能作为实例证据；表头不是最终属性归属的保证。
 
-身份建模另需声明 `identity_properties`、`key_candidates`（完整属性路径组、global/source 范围及理由）和未解决的 `identity_limitation`。语料中的名称、编号等使用显式数据属性，角色为 identity_name/identity_identifier/identity_alias/identity_descriptor；label 只供展示和检索。命名描述符不自动构成唯一键。正式键选择仅允许选择一组完整 global 候选，source 候选不写入用于跨来源合并的 primary_key，复合键不能只选一部分；未知身份不强造键。图质量检查会拒绝只有 label、缺少已声明身份描述事实的实体，对有描述符但无合并键的实体报告 warning 并保留 source_local 身份。候选范围及唯一性的语义仍需证据和后续数据验证；此次不新增无键实体的自动语义对齐器。
+身份用途只在 Schema 数据属性的 `semantic_role` 中声明一次；`modeling_decisions` 不再输出或核对重复的 `identity_properties` 清单。旧提案若带有该字段，读取时忽略，不修改其属性定义或主键候选。建模说明保留 `key_candidates`（完整属性路径组、global/source 范围及理由）和未解决的 `identity_limitation`。实体是否有身份描述属性，直接依据 Schema 中适用于该类（含继承）的数据属性判断；关联、事件及历史记录不必为满足清单而编造姓名或编号。语料中的名称、编号等使用显式数据属性，角色为 identity_name/identity_identifier/identity_alias/identity_descriptor；label 只供展示和检索。命名描述符不自动构成唯一键。正式键选择仅允许选择一组完整 global 候选，source 候选不写入用于跨来源合并的 primary_key，复合键不能只选一部分；未知身份不强造键。图质量检查会拒绝只有 label、缺少已声明身份描述事实的实体，对有描述符但无合并键的实体报告 warning 并保留 source_local 身份。候选范围及唯一性的语义仍需证据和后续数据验证；此次不新增无键实体的自动语义对齐器。
 
 `temporal_bindings` 可增加 `property_id`，将需求绑定具体角色；同一需求可有多个不同角色。直接实体时间不要求生成额外日志类。图校验按每个主体、每个角色分别检查时间值及来源。同一角色默认允许多值或多段区间，不再附加单值上限；业务类明确声明 `max_cardinality` 或 `exact_cardinality` 时才检查其数量上限，并支持继承。分段时的数量下限仍属于完整性诊断，避免后续段尚未补齐就误拒。区间保留各自端点、精度及孤立节点检查，不能把不连续的效力期合成一个连续区间。原文没有修改历史时，不自动创建版本；原文的决策时间不当作系统入库时间。当前值派生策略是设计声明，本次不新增自动选最新版或维护冗余当前值的投影执行器。
 
