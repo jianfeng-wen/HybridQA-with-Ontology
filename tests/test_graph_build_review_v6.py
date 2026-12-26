@@ -12,6 +12,11 @@ from fibo_hybridqa.graph_build_review_v6 import (
 )
 from fibo_hybridqa.schema_policy_v6 import check_schema
 from fibo_hybridqa.segmented_graph_v6 import build_whole
+from fibo_hybridqa.temporal_graph_feedback_v6 import (
+    construction_plan,
+    repair_plans,
+    stated_year_intervals,
+)
 
 
 def sample():
@@ -176,3 +181,119 @@ def test_domain_and_range_accept_inherited_classes():
     sc['classes'].append({**sc['classes'][-2], 'id': 'SubItem', 'parents': ['Item']})
     good['entities'][0]['class_id'] = 'SubItem'
     assert not raw_issues(good, sc, src)
+
+
+def test_temporal_construction_plan_uses_current_schema_roles_and_keeps_validity_fallback():
+    _, sc, _, _, _ = sample()
+    plan = construction_plan(sc)
+    career = next(c for c in plan['owners'] if c['class_id'] == 'Career')
+    assert career['named_roles'][0]['predicate'] == 'period'
+    assert career['named_roles'][0]['range'] == core.INTERVAL
+    assert career['validity_fallback'] == {'point': core.AT, 'interval': core.DURING}
+    assert core.TEXT in career['rule'] and 'ONLY' in career['rule']
+    assert construction_plan(s.Schema().model_dump())['enabled'] is False
+
+
+def test_explicit_year_boundaries_are_hints_without_invented_calendar_parts():
+    ranges = stated_year_intervals('2004–2008, 2010-2012')
+    assert [(r['beginning'], r['end'], r['precision']) for r in ranges] == [
+        ('2004', '2008', 'year'), ('2010', '2012', 'year')]
+    for unsupported in ('four years', 'since 2004', '2004/05', '2012-2004', '0000-2004'):
+        assert stated_year_intervals(unsupported) == []
+
+
+def disconnected_example():
+    src, sc, _, _, good = sample()
+    text = 'Item worked 2004–2008, 2010–2012.'
+    ev = [{'source_id': 'p', 'quote': text}]
+    src['paragraphs'][0]['text'] = text
+    good['entities'] = [e for e in good['entities'] if e['id'] not in ('start', 'end')]
+    good['entities'][2].update(class_id=core.POSITION, label='2004–2008, 2010–2012')
+    good['object_facts'] = good['object_facts'][:1]
+    good['data_facts'] = [
+        {'id': 'combined_raw', 'subject': 'interval', 'predicate': core.RAW,
+         'value': '2004–2008, 2010–2012', 'evidence': ev},
+        {'id': 'source_span', 'subject': 'career', 'predicate': 'reportedSpan',
+         'value': '2004–2008, 2010–2012', 'evidence': ev}]
+    for e in good['entities']:
+        e['evidence'] = ev
+    sc['data_properties'].append({'id': 'reportedSpan', 'domain': 'Career', 'datatype': 'string',
+        'semantic_role': 'reported_span', 'label': 'span', 'description': 'Original expression', 'evidence': ev})
+    return src, sc, good
+
+
+def test_orphan_feedback_names_owner_predicate_and_each_separate_interval_without_editing_graph():
+    src, sc, graph = disconnected_example()
+    before = deepcopy(graph)
+    issues = [{'code': 'orphan_temporal_position', 'model_ids': ['interval']}]
+    plan = repair_plans(issues, graph, sc, src)[0]['repair_plan']
+    binding = plan['candidate_bindings'][0]
+    assert binding['owner_id'] == 'career' and binding['predicate'] == 'period'
+    assert binding['matching_literal_fact_ids'] == ['source_span']
+    assert len(binding['suggested_connections']) == 2
+    assert binding['suggested_connections'][0]['object'] != binding['suggested_connections'][1]['object']
+    assert [r['beginning'] for r in binding['explicit_year_boundaries']] == ['2004', '2010']
+    assert graph == before
+    feedback = GraphValidationError(issues).feedback
+    assert feedback['temporal_repairs'][0]['candidate_bindings'][0]['owner_id'] == 'career'
+
+
+def test_orphan_candidates_require_same_source_and_leave_ambiguity_visible():
+    src, sc, graph = disconnected_example()
+    other = deepcopy(graph['entities'][1]); other['id'] = 'other_career'
+    graph['entities'].append(other)
+    duplicate = {**deepcopy(graph['data_facts'][1]), 'id': 'other_span', 'subject': 'other_career',
+                 'evidence': [{'source_id': 'p_other', 'quote': '2004–2008, 2010–2012'}]}
+    graph['data_facts'].append(duplicate)
+    issue = {'code': 'orphan_temporal_position', 'model_ids': ['interval']}
+    result = repair_plans([issue], graph, sc, src)[0]['repair_plan']
+    assert [b['owner_id'] for b in result['candidate_bindings']] == ['career']
+    duplicate['evidence'] = graph['data_facts'][1]['evidence']
+    result = repair_plans([issue], graph, sc, src)[0]['repair_plan']
+    assert {b['owner_id'] for b in result['candidate_bindings']} == {'career', 'other_career'}
+    assert all(b['selection'].startswith('Candidate only') for b in result['candidate_bindings'])
+
+
+def test_named_role_feedback_removes_only_redundant_generic_text_not_the_time_relation():
+    src, sc, _, _, graph = sample()
+    ev = graph['entities'][1]['evidence']
+    graph['data_facts'].append({'id': 'generic_text', 'subject': 'career', 'predicate': core.TEXT,
+        'value': '2013 to 2014', 'evidence': ev})
+    issue = {'code': 'temporal_text_without_connection', 'model_ids': ['career']}
+    plan = repair_plans([issue], graph, sc, src)[0]['repair_plan']
+    assert plan['generic_text_fact_ids'] == ['generic_text']
+    assert plan['existing_named_role_edges'] == [
+        {'id': 'period_edge', 'subject': 'career', 'predicate': 'period', 'object': 'interval'}]
+    assert 'remove' in plan['operations'][0] and 'preserve' in plan['operations'][0]
+    graph['data_facts'][-1]['value'] = 'different validity date'
+    plan = repair_plans([issue], graph, sc, src)[0]['repair_plan']
+    assert not plan['existing_named_role_edges']
+    assert 'remove the listed generic' not in plan['operations'][0]
+
+
+def test_empty_interval_feedback_reuses_existing_owner_relation():
+    src, sc, _, empty, _ = sample()
+    issue = {'code': 'empty_temporal_interval', 'model_ids': ['interval']}
+    plan = repair_plans([issue], empty, sc, src)[0]['repair_plan']
+    assert plan['interval_id'] == 'interval'
+    assert plan['owner_connections'] == [{'subject': 'career', 'predicate': 'period', 'object': 'interval'}]
+
+
+def test_wrong_temporal_range_feedback_preserves_actual_owner_and_predicate():
+    src, sc, wrong, _, _ = sample()
+    issues = raw_issues(wrong, sc, src)
+    issue = next(i for i in issues if i.get('fact_id') == 'period_edge')
+    assert issue['repair_plan']['owner_id'] == 'career'
+    assert issue['repair_plan']['predicate'] == 'period'
+    assert issue['repair_plan']['wrong_target_id'] == 'interval'
+
+
+def test_orphan_interval_feedback_reuses_interval_instead_of_creating_a_duplicate():
+    src, sc, _, _, graph = sample()
+    graph['object_facts'] = [f for f in graph['object_facts'] if f['id'] != 'period_edge']
+    graph['data_facts'].append({'id': 'source_span', 'subject': 'career', 'predicate': 'reportedSpan',
+        'value': '2013 to 2014', 'evidence': graph['entities'][1]['evidence']})
+    issue = {'code': 'orphan_temporal_interval', 'model_ids': ['interval']}
+    choices = repair_plans([issue], graph, sc, src)[0]['repair_plan']['candidate_bindings']
+    assert choices and all(c['suggested_connections'] == [
+        {'subject': 'career', 'predicate': 'period', 'object': 'interval'}] for c in choices)

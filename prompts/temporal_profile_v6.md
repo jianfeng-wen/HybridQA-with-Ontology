@@ -1,4 +1,4 @@
-Unified temporal expression profile v3, shared by requirements, Schema, Build and functions.
+Unified temporal expression profile v4, shared by requirements, Schema, Build and functions.
 
 New batch training starts with the system's immutable temporal-foundation-v1 module.
 Reuse its exact TimeCore_ IDs from the supplied Schema; do not generate, rename, remove or
@@ -32,6 +32,13 @@ Report temporal requirement bindings in Schema proposals and repairs. Named role
 property_id and point/interval kind; distinct roles may share a requirement ID. Inherited
 validity/status bindings use property_id=null and a QualifiedFact subclass with participants.
 
+Choose ONE route for each temporal assertion. Prefer a declared named role whose meaning matches
+the assertion. Inherited validity is a fallback for actual validity when no named role expresses
+it, not a second encoding of an already named-role assertion. With a named role, keep the phrase
+on its target rawText and omit record timeText. Do not add validAt solely to satisfy an extra
+timeText copied from an already connected named role. Distinct decision/effective/validity facts
+may have distinct routes and must never be collapsed just because their years match.
+
 Time-role ranges do not imply single-valuedness. Business classes may have multiple stated
 positions or non-contiguous intervals for the same role, including repeated spells. Respect
 explicit Schema cardinalities, preserve each interval and its endpoints, and never bridge gaps
@@ -57,6 +64,11 @@ TimeCore_precision, TimeCore_modifier and TimeCore_status. Reuse them, with thes
 - temporal_status: string on the qualified fact/relationship record; current_at_source,
   historical_at_source, future_at_source or unknown, independent of a name/role category.
 Unresolved values retain raw text/evidence; omit unsupported normalized values or boundaries.
+An explicitly stated range such as "2004–2008" states both year endpoints. Extracting year 2004
+and year 2008 is NOT inventing boundaries. Create an interval with beginning/end positions at
+year precision, each citing the original range. Keep "2004–2008, 2010–2012" as separate intervals.
+Do not fabricate months/days, infer dates from "four years", or substitute one range-valued
+TemporalPosition for an interval. Truly unresolved point phrases may remain raw-only positions.
 These string enums are data-property definitions, not OWL object restrictions. Never use
 some_values_from/all_values_from on a data property: these require an object property and an
 existing class as filler_class. Do not create a quantified restriction just to declare a domain

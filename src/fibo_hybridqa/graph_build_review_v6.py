@@ -20,11 +20,13 @@ RULES = {
     'domain_range_mismatch': 'Match each predicate domain/range including inheritance. If a range is TemporalInterval, create an interval with stated boundary positions; do not label a TemporalPosition with a range. Do not invent boundaries for a duration.',
     'invalid_evidence': 'Cite existing source IDs and exact original quotations; never invent or borrow evidence.',
     'identity_attribute_missing': 'Extract declared name/code/identity attributes as literal facts; an entity label is insufficient. Use only supported values.',
-    'orphan_temporal_position': 'Connect each relevant time position to its business owner through the declared role or an interval boundary; omit irrelevant unconnected dates.',
+    'orphan_temporal_position': 'Follow the source-scoped candidate binding: an explicit range needs an interval linked to its business owner and separate boundary positions. Splitting stated years is extraction; adding missing month/day is invention. Remove a redundant range position only after preserving the connected interval information.',
     'orphan_temporal_interval': 'Connect each relevant interval to its business record through the declared role.',
     'empty_temporal_interval': 'An interval needs at least one explicitly stated boundary; retain unknown boundaries without guessing.',
     'temporal_provenance_mismatch': 'Ground the owner, participant, time expression and connecting edges in a common paragraph or trusted table row. Add explicit identity evidence only when supported.',
     'temporal_raw_text_required': 'Give each time position one exact source temporal expression via the declared rawText property.',
+    'temporal_text_without_connection': 'Choose one route per assertion. Named time-role edges use target rawText, not generic timeText. Remove a redundant generic timeText only if it duplicates the existing named-role time; genuine inherited validity uses validAt/validDuring.',
+    'temporal_value_invalid': 'Keep a normalized point value only at stated year/month/day/datetime precision. Explicit ranges belong to intervals with source-supported boundary positions, not a range string in normalizedValue. Durations alone do not provide endpoints.',
     'graph_validation': 'Correct the concrete validator errors using current Schema and corpus; return a complete graph, preserving valid facts. Do not change Schema or invent facts to pass.',
 }
 
@@ -44,12 +46,14 @@ class GraphValidationError(ValueError):
                 if identifier and identifier not in group and len(group) < 64:
                     group.append(identifier)
             if per_code[issue['code']] < 2 and len(shown) < 24:
-                shown.append(issue)
+                shown.append({k: v for k, v in issue.items() if k != 'repair_plan'})
                 per_code[issue['code']] += 1
         self.issues = issues
         self.feedback = {'stage': 'whole_source_graph_validation',
             'error_count': len(issues), 'error_counts': dict(counts), 'diagnostics': shown,
             'affected_ids': affected,
+            'temporal_repairs': [{'code': issue['code'], **issue['repair_plan']} for issue in issues
+                                 if issue.get('repair_plan')][:64],
             'omitted_examples': len(issues)-len(shown),
             'instruction': 'Repair these errors in the previous graph and return the COMPLETE corrected graph. Preserve supported valid facts. Schema is fixed; never fabricate evidence or temporal boundaries.'}
         super().__init__('WHOLE_SOURCE_VALIDATION: '+json.dumps(self.feedback, ensure_ascii=False))
@@ -104,7 +108,8 @@ def raw_issues(page, schema, source):
     from .segmented_graph_v6 import duplicate_audit
     for issue in duplicate_audit(page)['errors']:
         add(issue['kind'], entity_or_fact_ids=issue['ids'])
-    return issues
+    from .temporal_graph_feedback_v6 import repair_plans
+    return repair_plans(issues, page, schema, source)
 
 
 def expanded_issues(graph, schema):
@@ -136,7 +141,8 @@ def locate_issues(issues, candidate, schema, source):
             issue['entities'] = [{'id': eid, 'class_id': entities[eid]['class_id'],
                                   'label': entities[eid]['label']}
                                  for eid in originals[identifier] if eid in entities]
-    return issues
+    from .temporal_graph_feedback_v6 import repair_plans
+    return repair_plans(issues, candidate, schema, source)
 
 
 class Experience:

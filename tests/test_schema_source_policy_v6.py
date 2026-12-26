@@ -34,7 +34,8 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
     schema = s.Schema().model_dump()
     build.build_graph(None,'prompt',source,schema,tmp_path)
     assert set(seen[0])=={'source','numeric_cells'}
-    assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings','extraction_mode','graph_experience'}
+    assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings','extraction_mode',
+                         'graph_experience','temporal_construction_plan'}
     assert seen[1]['source'] == source and seen[1]['extraction_mode'] == 'whole_source_v2'
 
 

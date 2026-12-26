@@ -13,6 +13,12 @@ Identity and values:
 - Preserve reported numeric magnitude and select unit_ref from source_units; leave unit null. Use numeric-cell bindings, avoid guessed currencies/conversions, and leave nonnumeric seasons/scores as supported text. Runtime handles normalization.
 - Emit explicit facts once. The executor computes declared axiom closure. Constraints do not justify missing facts.
 
+Temporal construction:
+- Follow temporal_construction_plan using the actual Schema IDs. For each dated assertion, select the named role matching its business meaning; use inherited validity only as fallback for genuine validity. Never encode the same fact with both routes. Named-role paths use the target's rawText, not the business record's TimeCore_timeText.
+- An explicit source range is sufficient to extract its stated endpoints. For "2004–2008", connect owner -> Schema interval role -> TemporalInterval -> beginning/end -> two TemporalPositions with original year text and year precision. Do not add missing months or days. For "2004–2008, 2010–2012", preserve two intervals, not one spanning the gap. A duration such as "four years" alone supplies no dates.
+- A combined range is not a single TemporalPosition. Do not create disconnected time nodes or report a Schema gap when the declared interval role and boundary predicates already express the source. Keep evidence for each boundary and the owner-to-interval connection.
+- On failure, temporal_repairs gives source-scoped candidate owners, predicates and suggested operations for all affected nodes. Verify their meaning, repair the listed connections and replace redundant malformed nodes while preserving the expressed facts. Candidates are guidance, not permission to invent facts or apply every alternative.
+
 Reified association contract:
 - A predicate whose domain is an association/event must start at that record, not a participant. Emit the record and its source-supported participant edges together; preserve qualifiers on that record.
 - For Association participantA -> A and participantB -> B, use record participantA a plus record participantB b. Keep different participants/time scopes distinct. If S cannot express the record coherently, report the gap.

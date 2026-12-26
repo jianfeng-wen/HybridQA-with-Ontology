@@ -213,12 +213,14 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
         locate_issues,
         raw_issues,
     )
+    from .temporal_graph_feedback_v6 import construction_plan
     part = {'id': 'WholeSource', 'kind': 'whole_source',
             'owned_source_ids': list(s.source_material(source))}
     limited = SegmentClient(client)
     empty = {'entities': [], 'object_facts': [], 'data_facts': [], 'issues': []}
     experience = Experience(limited.env)
     selected_experience = experience.select(schema)
+    temporal_plan = construction_plan(schema)
     reviews = []
     review_folder = cache/'graph_reviews'/s.digest([schema, source, prompt, selected_experience])[:20]
     s.save(review_folder/'experience_used.json', selected_experience)
@@ -253,7 +255,8 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
                  'graph, keeping supported valid facts. At most three generation attempts are allowed. '
                  'graph_experience is advisory; current Schema and original sources take precedence.')
     page, key = s.invoke(limited, prompt+guidance, {**payload, 'source': source,
-        'extraction_mode': 'whole_source_v2', 'graph_experience': selected_experience},
+        'extraction_mode': 'whole_source_v2', 'graph_experience': selected_experience,
+        'temporal_construction_plan': temporal_plan},
         model, validate, cache/'whole_source')
     experience.recovered()
     clean = expand(combine(empty, page, part), source, schema, context)
