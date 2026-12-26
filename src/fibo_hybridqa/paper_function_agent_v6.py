@@ -2,10 +2,21 @@
 import re
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation
+from functools import reduce
+from operator import or_
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import (
+    Field,
+    RootModel,
+    StrictBool,
+    StrictFloat,
+    StrictInt,
+    StrictStr,
+    create_model,
+    model_serializer,
+)
 
 from . import sequential_schema_v4 as s
 from .function_calls_v6 import extract_arguments
@@ -25,6 +36,66 @@ class Action(s.Strict):
     support_result_ids:list[str]=Field(default_factory=list)
     answer:s.Answer|None=None
     reason:str|None=None
+
+
+class ResultBinding(s.Strict):
+    result_id: StrictStr = Field(alias='$result')
+    path: list[StrictInt | StrictStr] = Field(default_factory=list)
+
+    @model_serializer
+    def wire_value(self):
+        return {'$result': self.result_id, 'path': self.path}
+
+
+class CallBindings(s.Strict):
+    @model_serializer(mode='wrap')
+    def supplied_fields(self, handler):
+        # Omitted query/Schema inputs must remain omitted for executor binding.
+        return {k: v for k, v in handler(self).items() if k in self.model_fields_set}
+
+
+def catalog_action_model(functions, schema, base=Action):
+    """Expose a function-specific argument schema, then validate it locally too."""
+    variants = []
+    schema_ids = [e['id'] for elements in schema.values() for e in elements]
+    for fn in functions:
+        fields = {}
+        for p in fn['parameters']:
+            annotation = ResultBinding
+            optional = not p.get('required', True)
+            if p['kind'] == 'schema_element':
+                candidates = (p.get('slot') or {}).get('enum')
+                ids = [v for v in schema_ids if candidates is None or v in candidates]
+                annotation = Literal[tuple(ids)] | ResultBinding if ids else ResultBinding
+                optional = True  # Executor can bind a missing Schema input.
+            elif p.get('slot'):
+                literal = {'number': StrictInt | StrictFloat, 'string': StrictStr,
+                           'boolean': StrictBool, 'array': list}[(p['slot'])['type']]
+                # A numeric executor parameter cannot accept a raw unit string.
+                if p['kind'] == 'number':
+                    literal = StrictInt | StrictFloat
+                annotation = literal | ResultBinding
+                optional = True  # Executor extracts and resolves query slots.
+            if p.get('nullable'):
+                annotation = annotation | None
+            fields[p['name']] = (annotation, Field(default=None if optional else ...,
+                description=p['description']))
+        arguments = create_model('Bindings_'+fn['id'], __base__=CallBindings, **fields)
+        variants.append(create_model('Call_'+fn['id'], __base__=base,
+            action=(Literal['call_function'], ...), function_id=(Literal[fn['id']], ...),
+            arguments=(arguments, Field(default_factory=arguments))))
+    for name in ('finish', 'abstain'):
+        variants.append(create_model('Action_'+name, __base__=base, action=(Literal[name], ...),
+            arguments=(CallBindings, Field(default_factory=CallBindings))))
+    if base is ProgramAction:
+        variants.append(create_model('Action_run_program', __base__=base, action=(Literal['run_program'], ...)))
+    return create_model('CatalogAction', __base__=RootModel[reduce(or_, variants)])
+
+
+def binding_contract(function):
+    return {p['name']: ('schema_id_or_observed_result' if p['kind'] == 'schema_element' else
+            'executor_query_slot_omit_by_default' if p.get('slot') else 'observed_result_reference')
+            for p in function['parameters']}
 
 
 def bind_arguments(client,question,function,schema,graph,cache,bindings,results,*,query_extractor=None):
@@ -304,6 +375,8 @@ def run_agent(client,prompt,question,schema,graph,cache,max_turns=20,functions=N
             'if no callable producer exists','if no function or program can produce it')
         prompt+='\n'+(Path(__file__).resolve().parents[2]/'prompts/frozen_program_v6.md').read_text(encoding='utf-8')
 
+    action_base = model
+    model = catalog_action_model(functions or [], schema, action_base)
     hints=None
     if neighborhood:
         from .graph_policy_v6 import enrich
@@ -317,7 +390,8 @@ Use local_neighborhood for planning only, never as answer evidence. Rows are [di
     rejected_actions=0
     for turn in range(max_turns):
         payload={'question':question,'schema':schema_view(schema),'schema_sha256':frozen_schema,
-            'function_library_sha256':frozen_functions,'functions':[function_spec(f) for f in library.values()],
+            'function_library_sha256':frozen_functions,'functions':[
+                {**function_spec(f), 'argument_binding': binding_contract(f)} for f in library.values()],
             'results':results,'recent_steps':events[-5:],'remaining_turns':max_turns-turn}
         if mode!='frozen':payload.update(mode=mode,operators=catalog())
         offers = record_bindings(schema, library.values(), results)
@@ -328,7 +402,7 @@ Use local_neighborhood for planning only, never as answer evidence. Rows are [di
         try:response,key=s.invoke(client,prompt,payload,model,lambda v:v,Path(cache)/'agent')
         except ValueError as exc:
             return {'events':events,'answer':None,'abstained':True,'support':[],'reason':'agent_protocol_error','error':str(exc)}
-        action=model.model_validate(response)
+        action=action_base.model_validate(response)
         event={'turn':turn+1,'action':response,'request_key':key,'schema_sha256':frozen_schema,
                'function_library_sha256':frozen_functions};events.append(event)
         fn=None;binding=None

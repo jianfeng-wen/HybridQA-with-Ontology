@@ -138,3 +138,45 @@ def test_agent_trajectory_contains_binding_operator_output_and_final_answer(tmp_
     assert observation['trace'] and observation['fact_ids']
     assert observation['parameter_extraction']['schema_bindings'][0]['value'] == 'region'
     assert result['events'][1]['action']['action'] == 'finish'
+
+
+@pytest.mark.parametrize('bad_value', ['$ 2.5m', '2.5', True, {'$slot': 'budget'}])
+def test_catalog_action_rejects_untyped_query_numbers_before_execution(bad_value):
+    schema, _ = fixture()
+    fn = function()
+    fn['parameters'] = [{'name': 'budget', 'kind': 'number', 'description': 'Budget',
+                         'slot': {'type': 'number', 'description': 'Budget in question'}}]
+    model = agent.catalog_action_model([fn], schema)
+    with pytest.raises(ValueError):
+        model.model_validate({'action': 'call_function', 'function_id': fn['id'],
+                              'arguments': {'budget': bad_value}})
+    assert model.model_validate({'action': 'call_function', 'function_id': fn['id'],
+                                 'arguments': {'budget': 2.5}}).model_dump()['arguments'] == {'budget': 2.5}
+    assert model.model_validate({'action': 'call_function', 'function_id': fn['id']}).model_dump()['arguments'] == {}
+
+
+def test_catalog_call_shapes_are_bound_to_function_id_and_preserve_result_references():
+    schema, _ = fixture()
+    fn = function()
+    other = deepcopy(fn)
+    other['id'] = 'fromRecords'
+    other['parameters'] = [{'name': 'records', 'kind': 'entity_records', 'description': 'Observed records'}]
+    model = agent.catalog_action_model([fn, other], schema)
+    reference = {'$result': 'result1', 'path': [0, 'name']}
+    value = model.model_validate({'action': 'call_function', 'function_id': 'fromRecords',
+                                  'arguments': {'records': reference}}).model_dump()
+    assert value['arguments'] == {'records': reference}
+    for arguments in ({'field': 'region'}, {'records': []}, {}):
+        with pytest.raises(ValueError):
+            model.model_validate({'action': 'call_function', 'function_id': 'fromRecords', 'arguments': arguments})
+    with pytest.raises(ValueError):
+        model.model_validate({'action': 'call_function', 'function_id': 'absent', 'arguments': {}})
+
+
+def test_catalog_schema_inputs_remain_optional_and_reject_unknown_schema_ids():
+    schema, _ = fixture()
+    fn = function()
+    model = agent.catalog_action_model([fn], schema)
+    assert model.model_validate({'action': 'call_function', 'function_id': fn['id']}).model_dump()['arguments'] == {}
+    with pytest.raises(ValueError):
+        model.model_validate({'action': 'call_function', 'function_id': fn['id'], 'arguments': {'field': 'invented'}})
