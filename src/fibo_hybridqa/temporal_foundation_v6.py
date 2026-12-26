@@ -220,8 +220,10 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
     if expected - set(ids):
         errors.append('Missing temporal requirement bindings: '+str(sorted(expected-set(ids))))
     classes = {c['id'] for c in schema['classes']}
+    binding_diagnostics = []
     for binding in parsed:
         cid = binding['class_id']
+        binding_error = None
         if needs and (binding['requirement_id'] not in needs
                       or not needs[binding['requirement_id']].get('temporal')):
             errors.append('Temporal binding must reference a temporal requirement: '+binding['requirement_id'])
@@ -230,19 +232,41 @@ def integration_report(schema, bindings=(), requirements=None, coverage=()):
             target = {'point': POSITION, 'interval': INTERVAL}.get(binding['kind'])
             if (cid not in classes or prop is None or target is None or prop['range'] != target
                     or not s.subclass(cid, prop['domain'], schema)):
-                errors.append('Temporal binding must match an owned temporal role and its point/interval kind: '+cid)
+                binding_error = 'Temporal binding must match an owned temporal role and its point/interval kind: '+cid
         elif cid not in classes or cid == RECORD or not s.subclass(cid, RECORD, schema):
-            errors.append('Temporal requirement must bind a QualifiedFact subclass: '+cid)
+            binding_error = 'property_id=null requires a QualifiedFact subclass; ordinary entities must bind a named role: '+cid
+        if binding_error:
+            errors.append(binding_error)
+            binding_diagnostics.append({'binding': binding,
+                'requirement': needs.get(binding['requirement_id'], {}).get('description', ''),
+                'owned_named_roles': [{'property_id': p['id'], 'range': p['range'],
+                    'meaning': p.get('description', p['semantic_role'])} for p in roles.values()
+                    if cid in classes and s.subclass(cid, p['domain'], schema)],
+                'repair': 'Set property_id to a declared role matching BOTH this requirement meaning '
+                    'and point/interval kind. A role for another business date is not a substitute '
+                    'merely because its datatype matches. If no role expresses this need, add an '
+                    'evidence-backed named role in the Schema proposal or mark that requirement '
+                    'unsupported with a reason. property_id=null selects only inherited validity/status '
+                    'on a QualifiedFact subclass with participants; do not turn an ordinary entity '
+                    'into a QualifiedFact solely to satisfy this fallback.'})
         if cid in classes and s.subclass(cid, RECORD, schema) and not participant_properties(schema, cid):
             errors.append('Temporal requirement lacks a business anchor: '+cid)
     return {'version': VERSION, 'enabled': True, 'passed': not errors,
-            'errors': errors, 'bindings': parsed, 'semantics_verified': False}
+            'errors': errors, 'bindings': parsed, 'binding_diagnostics': binding_diagnostics,
+            'semantics_verified': False}
+
+
+class TemporalSchemaIntegrationError(ValueError):
+    def __init__(self, report):
+        self.feedback = {'stage': 'temporal_schema_integration', 'errors': report['errors'],
+                         'binding_diagnostics': report.get('binding_diagnostics', [])}
+        super().__init__('Temporal Schema integration: '+'; '.join(report['errors']))
 
 
 def require_integration(schema, bindings=(), requirements=None, coverage=()):
     report = integration_report(schema, bindings, requirements, coverage)
     if not report['passed']:
-        raise ValueError('Temporal Schema integration: '+'; '.join(report['errors']))
+        raise TemporalSchemaIntegrationError(report)
     return report
 
 

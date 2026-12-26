@@ -318,6 +318,45 @@ def test_asserted_edges_complete_only_exact_existing_time_and_record_evidence():
     assert 'temporal_provenance_mismatch' in codes(t.audit(schema, bad, material))
 
 
+def test_entity_temporal_binding_feedback_names_requirement_and_owned_role():
+    schema, _, _ = role_example()
+    req = {'needs': [{'id': 'opening', 'temporal': True, 'description': 'Represent the opening date.'}]}
+    binding = {'requirement_id': 'opening', 'class_id': 'Venue', 'kind': 'point', 'property_id': None}
+    with pytest.raises(t.TemporalSchemaIntegrationError) as caught:
+        t.require_integration(schema, [binding], req)
+    detail = caught.value.feedback['binding_diagnostics'][0]
+    assert detail['binding'] == binding and detail['requirement'] == 'Represent the opening date.'
+    assert any(r['property_id'] == 'openedAt' for r in detail['owned_named_roles'])
+    assert 'do not turn an ordinary entity' in detail['repair']
+    binding['property_id'] = 'openedAt'
+    assert t.require_integration(schema, [binding], req)['passed']
+
+
+def test_schema_binding_structured_feedback_reaches_model_without_forcing_record_type(tmp_path):
+    schema, _, _ = role_example()
+    req = {'needs': [{'id': 'opening', 'temporal': True, 'description': 'Represent the opening date.'}]}
+
+    class Client:
+        env, protocol, calls = {}, 'fake', 0
+
+        def complete(self, prompt, payload):
+            self.calls += 1
+            if self.calls > 1:
+                assert payload['validation_feedback']['stage'] == 'temporal_schema_integration'
+                assert payload['validation_feedback']['binding_diagnostics'][0]['binding']['class_id'] == 'Venue'
+            return json.dumps({'requirement_id': 'opening', 'class_id': 'Venue', 'kind': 'point',
+                'property_id': None if self.calls == 1 else 'openedAt'}), {}, 'stop'
+
+    def validate(binding):
+        t.require_integration(schema, [binding], req)
+        return binding
+
+    client = Client()
+    result, _ = s.invoke(client, '', {}, t.TemporalBinding, validate, tmp_path)
+    assert client.calls == 2 and result['property_id'] == 'openedAt'
+    assert not s.subclass('Venue', t.RECORD, schema)
+
+
 def test_modeling_design_checks_ownership_history_and_role_declarations():
     from fibo_hybridqa.requirements_v6 import check_modeling_design
     schema, _, _ = role_example()
