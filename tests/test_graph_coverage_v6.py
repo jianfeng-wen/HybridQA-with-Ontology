@@ -125,3 +125,52 @@ def test_missing_entire_record_is_repaired_with_fixed_schema_and_full_source(tmp
     assert len(calls) == 2 and accepted['source_schema_coverage']['passed']
     assert accepted['whole_source_extraction']['validation_count'] == 2
     assert not accepted['whole_source_extraction']['automatic_splitting']
+
+
+def test_metadata_reference_is_grounded_only_in_its_cited_source_unit():
+    source, schema, plan, _ = sample()
+    schema['data_properties'].append({**schema['data_properties'][0], 'id': 'facilityReference'})
+    plan['classes'][0]['checks'][0]['property_id'] = 'facilityReference'
+    source['paragraphs'][0]['wiki_id'] = '/reference/facility_7'
+    plan['classes'][0]['checks'][0]['value'] = '/reference/facility_7'
+    checked = coverage.validate_plan(plan, schema, source)
+    assert checked['classes'][0]['checks'][0]['value_basis'] == 'source_metadata'
+    source['paragraphs'][0].pop('wiki_id')
+    source['paragraphs'].append({'id': 'other', 'text': 'Other site', 'wiki_id': '/reference/facility_7'})
+    with pytest.raises(coverage.CoveragePlanError) as caught:
+        coverage.validate_plan(plan, schema, source)
+    assert caught.value.feedback['errors'][0]['check_id'] == 'name'
+    assert caught.value.feedback['errors'][0]['property_id'] == 'facilityReference'
+
+
+def test_punctuation_spacing_in_a_source_written_value_is_not_an_omission():
+    source, schema, plan, _ = sample()
+    text = 'An inspection of Bay , One recorded 42 units.'
+    source['paragraphs'][0]['text'] = text
+    for review in plan['classes']:
+        for check in review['checks']:
+            check['evidence'] = [{'source_id': 'p', 'quote': text}]
+    plan['classes'][0]['checks'][0]['value'] = 'Bay, One'
+    assert coverage.validate_plan(plan, schema, source)
+    assert coverage.normalized('June 2, 2020') == coverage.normalized('June 2 , 2020')
+
+
+def test_object_source_mentions_are_context_not_literal_entity_ids():
+    source, schema, plan, graph = sample()
+    plan['classes'][1]['checks'][1]['value'] = 'Bay One'
+    checked = coverage.validate_plan(plan, schema, source)
+    result = coverage.assess(checked, graph, schema)
+    assert result['passed'] and result['checks'][-1]['match_kind'] == 'source_scoped_relation'
+    assert graph['object_facts'][0]['object'] == 'site'
+    plan['classes'][1]['checks'][1]['value'] = 'invented_entity_id'
+    with pytest.raises(coverage.CoveragePlanError):
+        coverage.validate_plan(plan, schema, source)
+
+
+def test_plan_feedback_lists_each_bad_check_instead_of_one_generic_failure():
+    source, schema, plan, _ = sample()
+    plan['classes'][0]['checks'][0]['value'] = 'Never listed'
+    plan['classes'][1]['checks'][0]['value'] = '999'
+    with pytest.raises(coverage.CoveragePlanError) as caught:
+        coverage.validate_plan(plan, schema, source)
+    assert {e['check_id'] for e in caught.value.feedback['errors']} == {'name', 'reading'}

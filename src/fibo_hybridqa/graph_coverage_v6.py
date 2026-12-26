@@ -1,6 +1,7 @@
 """Source-grounded Schema obligations; no query, answer or pre-existing graph."""
 import re
 from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from pydantic import Field
 
@@ -11,7 +12,9 @@ from .prompt_templates_v6 import load_prompt
 class FactCheck(s.Strict):
     id: str
     property_id: str
-    value: str | None = None
+    value: str | None = Field(default=None,
+        description='Source-written literal for a data property, or source context/target mention for an object property; never a generated entity ID.')
+    value_basis: Literal['quote', 'source_metadata'] = 'quote'
     evidence: list[s.Evidence] = Field(min_length=1)
 
 
@@ -32,7 +35,38 @@ def business_classes(schema):
 
 
 def normalized(value):
-    return re.sub(r'\s+', ' ', str(value)).strip().casefold()
+    text = re.sub(r'\s+', ' ', str(value)).strip().casefold()
+    return re.sub(r'\s*([,.;:])\s*', r'\1', text)
+
+
+def metadata_value(value, evidence, source):
+    """Exact references from the cited unit, never inferred from a label."""
+    entries = {item['id']: item for item in
+               [*source.get('table', {}).get('cells', []), *source.get('paragraphs', [])]}
+    def leaves(item):
+        if isinstance(item, str):
+            yield item
+        elif isinstance(item, list):
+            for child in item:
+                yield from leaves(child)
+        elif isinstance(item, dict):
+            for key in ('url', 'uri', 'href', 'wiki_id', 'target'):
+                if key in item:
+                    yield from leaves(item[key])
+    return value is not None and any(str(value) == leaf for ev in evidence
+        for key in ('links', 'wiki_id', 'url', 'uri', 'href')
+        for leaf in leaves(entries.get(ev['source_id'], {}).get(key)))
+
+
+class CoveragePlanError(ValueError):
+    def __init__(self, errors):
+        self.feedback = {'stage': 'source_schema_coverage_plan', 'errors': errors,
+            'instruction': 'Correct these exact checks against original source content. '
+                           'Quoted values must be source-written; metadata references must match '
+                           'the cited unit links/wiki_id/url/uri exactly. Do not infer links from labels. '
+                           'Use value=null for a witnessed property whose semantic value is not a verbatim source value. '
+                           'Do not delete supported facts or invent evidence to pass.'}
+        super().__init__(str(self.feedback))
 
 
 def numeric(value):
@@ -67,6 +101,7 @@ def validate_plan(value, schema, source):
     props = {p['id']: (kind, p) for kind in ('object_properties', 'data_properties') for p in schema[kind]}
     material = s.source_material(source)
     seen = set()
+    errors = []
     for review in value['classes']:
         if bool(review['checks']) != (review['status'] == 'supported'):
             raise ValueError('Supported classes need witnessed checks; no_source_evidence classes must have none')
@@ -79,12 +114,21 @@ def validate_plan(value, schema, source):
             kind, prop = props.get(check['property_id'], (None, {}))
             if kind is None or not s.subclass(review['class_id'], prop['domain'], schema):
                 raise ValueError('Coverage property must belong to the reviewed class, including inheritance')
-            if kind == 'object_properties' and check['value'] is not None:
-                raise ValueError('Object-property checks use evidence, not invented entity IDs or literal values')
             if prop.get('datatype') in ('decimal', 'integer') and check['value'] is not None and numeric(check['value']) is None:
-                raise ValueError('Numeric checks use the reported numeric magnitude only, without unit text or conversions')
-            if not grounded_value(check['value'], check['evidence']):
-                raise ValueError('Coverage value must be present in its original quotation; do not convert or invent it')
+                errors.append({'check_id': check['id'], 'class_id': review['class_id'],
+                    'property_id': check['property_id'], 'value': check['value'],
+                    'message': 'Use only the reported numeric magnitude, without unit text or conversions.'})
+            if grounded_value(check['value'], check['evidence']):
+                check['value_basis'] = 'quote'
+            elif metadata_value(check['value'], check['evidence'], source):
+                check['value_basis'] = 'source_metadata'
+            else:
+                errors.append({'check_id': check['id'], 'class_id': review['class_id'],
+                    'property_id': check['property_id'], 'value': check['value'],
+                    'evidence': check['evidence'],
+                    'message': 'Value is absent from both its original quotation and the cited source unit metadata.'})
+    if errors:
+        raise CoveragePlanError(errors)
     return value
 
 
@@ -127,7 +171,8 @@ def assess(coverage, graph, schema):
                         continue
                 matches.append(fact['id'])
             receipts.append({'check_id': check['id'], 'class_id': review['class_id'],
-                             'property_id': check['property_id'], 'fact_ids': matches, 'passed': bool(matches)})
+                             'property_id': check['property_id'], 'fact_ids': matches, 'passed': bool(matches),
+                             'match_kind': 'source_scoped_relation' if group == 'object_facts' else 'source_scoped_literal'})
             if not matches:
                 issues.append({'code': 'source_supported_fact_missing', 'check_id': check['id'],
                     'class_id': review['class_id'], 'property_id': check['property_id'],
