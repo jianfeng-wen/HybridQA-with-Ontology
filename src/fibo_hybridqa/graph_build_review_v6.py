@@ -28,6 +28,7 @@ RULES = {
     'temporal_text_without_connection': 'Choose one route per assertion. Named time-role edges use target rawText, not generic timeText. Remove a redundant generic timeText only if it duplicates the existing named-role time; genuine inherited validity uses validAt/validDuring.',
     'temporal_value_invalid': 'Keep a normalized point value only at stated year/month/day/datetime precision. Explicit ranges belong to intervals with source-supported boundary positions, not a range string in normalizedValue. Durations alone do not provide endpoints.',
     'graph_validation': 'Correct the concrete validator errors using current Schema and corpus; return a complete graph, preserving valid facts. Do not change Schema or invent facts to pass.',
+    'source_supported_fact_missing': 'Re-read the witnessed source clause and instantiate its Schema-supported subject, property and participants. A citation or label is not a property fact. Do not force classes without evidence.',
 }
 
 
@@ -40,7 +41,7 @@ class GraphValidationError(ValueError):
         # every occurrence of the first error. The receipt retains the full list.
         for issue in issues:
             identifiers = issue.get('model_ids') or issue.get('entity_or_fact_ids') or [
-                issue.get('fact_id') or issue.get('entity_id') or issue.get('item_id')]
+                issue.get('fact_id') or issue.get('entity_id') or issue.get('item_id') or issue.get('check_id')]
             group = affected.setdefault(issue['code'], [])
             for identifier in identifiers:
                 if identifier and identifier not in group and len(group) < 64:
@@ -52,6 +53,7 @@ class GraphValidationError(ValueError):
         self.feedback = {'stage': 'whole_source_graph_validation',
             'error_count': len(issues), 'error_counts': dict(counts), 'diagnostics': shown,
             'affected_ids': affected,
+            'missing_facts': [issue for issue in issues if issue['code'] == 'source_supported_fact_missing'],
             'temporal_repairs': [{'code': issue['code'], **issue['repair_plan']} for issue in issues
                                  if issue.get('repair_plan')][:64],
             'omitted_examples': len(issues)-len(shown),

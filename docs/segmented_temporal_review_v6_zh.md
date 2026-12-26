@@ -4,6 +4,12 @@
 
 来源图新增 `whole_source_extraction`：`automatic_splitting=false`、实际输出上限、请求指纹和来源单元数；验收通过不代表无漏抽（`semantic_completeness_verified=false`）。缓存位于 `whole_source/`，与旧分段缓存分离。历史分段工具仍供回归检查，正式入口不再调用。
 
+构图前增加一次只读取当前 S 和完整语料的抽取清单调用：逐业务类说明语料是否支持实例，并列出合法属性、原文证据及可直接核对的源值；不读取问题、参考答案或旧图。无证据的类允许为空。程序验证 Schema 归属、原文引文、源值及清单唯一性，拒绝未知字段、伪造证据与不受支持的数值换算。清单不替代完整阅读，也不宣称穷尽语料。
+
+构图每次验收同时核对这些有证据的属性事实；仅有实体标签或引用了同一段正文不能算完成。缺失项使用 `source_supported_fact_missing`，把类、属性、源值和引文通过 `missing_facts` 送进原来的三次完整图修正循环，固定 S 补抽；不再等到函数查询为空后才发现。清单保存于 `coverage_plan.json`，逐轮回执为 `graph_reviews/.../coverage_validation.json`，成功图附 `source_schema_coverage`。匹配检查来源、属性、类型和源值，但清单仍由模型生成，来源片段匹配也不等于完整语义证明。
+
+时间规则集中在 `temporal_construction_plan`：主构图提示只引用该计划，不再重复长篇格式、边界和枚举说明。该改动不放宽时间连接和原文精度校验。
+
 当前构图验收与经验复用：
 
 | 步骤 | 行为 |

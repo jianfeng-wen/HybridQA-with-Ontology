@@ -27,6 +27,11 @@ def construction_plan(schema):
                         'Do not duplicate the same assertion through both routes. '+t.TEXT+
                         ' belongs ONLY to the inherited validity route; named roles use target rawText.'})
     return {'version': VERSION, 'enabled': True, 'owners': owners,
+        'position_values': {'normalized_formats': 'YYYY/YYYY-MM/YYYY-MM-DD/ISO datetime',
+            'precision': ['year', 'month', 'day', 'datetime'],
+            'modifier': ['NONE', 'START', 'MID', 'END', 'APPROX', 'BEFORE', 'AFTER'],
+            'status': ['current_at_source', 'historical_at_source', 'future_at_source', 'unknown'],
+            'unknown_boundary': 'Keep unknown; never manufacture a month, day or endpoint.'},
         'interval_shape': {'owner': 'business entity/record', 'predicate': 'chosen Schema role',
             'target_class': t.INTERVAL, 'beginning': t.BEGIN, 'end': t.END, 'boundary_class': t.POSITION},
         'boundary_rule': 'Extract explicitly stated endpoints at their stated precision. Splitting '

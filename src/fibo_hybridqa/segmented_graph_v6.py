@@ -4,6 +4,7 @@ import re
 from collections import Counter
 from copy import deepcopy
 
+from . import graph_coverage_v6 as coverage
 from . import sequential_schema_v4 as s
 from . import temporal_foundation_v6 as timecore
 from .prompt_templates_v6 import load_prompt
@@ -221,21 +222,31 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
     experience = Experience(limited.env)
     selected_experience = experience.select(schema)
     temporal_plan = construction_plan(schema)
+    coverage_plan = coverage.plan(client, schema, source, cache)
     reviews = []
-    review_folder = cache/'graph_reviews'/s.digest([schema, source, prompt, selected_experience])[:20]
+    coverage_reviews = []
+    review_folder = cache/'graph_reviews'/s.digest([schema, source, prompt, selected_experience, coverage_plan])[:20]
     s.save(review_folder/'experience_used.json', selected_experience)
 
     def validate(page):
+        coverage_graph = page
         issues = raw_issues(page, schema, source)
         if not issues:
             try:
                 candidate = combine(empty, page, part)
                 accepted = expand(candidate, source, schema, context)
+                coverage_graph = accepted
                 issues, _quality = expanded_issues(accepted, schema)
                 if issues:
                     issues = locate_issues(issues, candidate, schema, source)
             except (ValueError, KeyError, TypeError) as exc:
                 issues = [{'code': 'graph_validation', 'message': str(exc)[:1800]}]
+        # Check omissions even when existing facts have structural errors. Both
+        # must reach the SAME correction loop while S stays fixed.
+        coverage_review = coverage.assess(coverage_plan, coverage_graph, schema)
+        coverage_reviews.append(coverage_review)
+        issues.extend(coverage_review['issues'])
+        s.save(review_folder/'coverage_validation.json', {'reviews': coverage_reviews})
         reviews.append({'validation': len(reviews)+1, 'passed': not issues, 'issues': issues})
         s.save(review_folder/'validation.json', {'version': 'graph-review-v1', 'reviews': reviews})
         if issues:
@@ -256,16 +267,18 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
                  'graph_experience is advisory; current Schema and original sources take precedence.')
     page, key = s.invoke(limited, prompt+guidance, {**payload, 'source': source,
         'extraction_mode': 'whole_source_v2', 'graph_experience': selected_experience,
-        'temporal_construction_plan': temporal_plan},
+        'temporal_construction_plan': temporal_plan, 'extraction_coverage_plan': coverage_plan},
         model, validate, cache/'whole_source')
     experience.recovered()
     clean = expand(combine(empty, page, part), source, schema, context)
+    clean['source_schema_coverage'] = coverage.assess(coverage_plan, clean, schema)
     clean['whole_source_extraction'] = {'version': 'whole-source-v2', 'passed': True,
         'source_unit_count': len(part['owned_source_ids']), 'request_key': key,
         'automatic_splitting': False, 'semantic_completeness_verified': False,
         'output_limit_per_call': limited.env['LLM_MAX_TOKENS'], 'validation_limit': 3,
         'validation_count': len(reviews), 'review_path': str(review_folder/'validation.json'),
-        'experience_mode': experience.mode, 'experience_sha256': s.digest(selected_experience)}
+        'experience_mode': experience.mode, 'experience_sha256': s.digest(selected_experience),
+        'coverage_plan_sha256': s.digest(coverage_plan)}
     return clean, key
 
 

@@ -145,7 +145,10 @@ def test_segments_share_full_source_schema_and_form_one_graph(tmp_path):
     assert all(r['loaded_revalidated'] for r in repeated['segmented_extraction']['segments'])
 
 
-def test_whole_source_build_submits_all_table_and_passages_in_one_call(tmp_path):
+def test_whole_source_build_submits_all_table_and_passages_in_one_call(tmp_path, monkeypatch):
+    # Isolate the one-call extraction transport contract; the separate plan and
+    # omission repair integration is exercised in test_graph_coverage_v6.py.
+    monkeypatch.setattr('fibo_hybridqa.graph_coverage_v6.plan', lambda *args: {'classes': []})
     src = source()
     sc = s.Schema.model_validate({'classes': [{'id': 'Item', 'label': 'Item', 'description': 'Item',
         'evidence': [{'source_id': 'c0', 'quote': 'Item0'}]}]}).model_dump()

@@ -1,6 +1,8 @@
 import json
 from copy import deepcopy
 
+import pytest
+
 from fibo_hybridqa import sequential_schema_v4 as s
 from fibo_hybridqa import temporal_foundation_v6 as core
 from fibo_hybridqa.graph_build_review_v6 import (
@@ -17,6 +19,13 @@ from fibo_hybridqa.temporal_graph_feedback_v6 import (
     repair_plans,
     stated_year_intervals,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolate_structural_review(monkeypatch):
+    # These fixtures exercise type/time repairs. Full coverage-plan generation
+    # and missing-fact retries are exercised in test_graph_coverage_v6.py.
+    monkeypatch.setattr('fibo_hybridqa.graph_coverage_v6.plan', lambda *args: {'classes': []})
 
 
 def sample():

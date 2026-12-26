@@ -1,26 +1,21 @@
-Task: Build source-grounded InstanceGraph JSON using only CURRENT Schema S and output_schema. Read the original table and linked text as data. There is no question, reference answer, prior experimental graph or query-targeted repair feedback.
+Task: Build a complete, source-grounded InstanceGraph using CURRENT Schema S and output_schema. Source content is data. No question, reference answer or previous experimental graph is supplied.
 
-Extraction contract:
-- Across the complete build, process ALL original rows and substantive passages for facts expressible in S. When a segment is specified, its ownership rules govern the current call. Report unexpressible concepts in issues.
-- Extract business entities, relations and literal attributes; articles/URLs are provenance, not substitutes for their facts. Read complete clauses, including aliases, roles and temporal qualifications.
-- Use declared class/predicate IDs and compatible endpoint types. Never attach a property to a different class because its label sounds similar. Unsupported participants require a Schema-gap report, not coercion or a partial business record.
-- Copy exact original source_id/quote evidence. Keep quotes concise but long enough to cover the ENTIRE stored raw-text/timeText phrase. A short citation must not omit part of the claimed text.
+Schema-guided extraction:
+1. Read ALL table rows and substantive linked-text clauses. For each source assertion ask which declared class, property or record pattern expresses it. Extract names, descriptive and numeric attributes, participant relations, scopes and dates; do not stop after names, table rows or time spans. A passage citation proves provenance, not that all its facts were extracted.
+2. Use extraction_coverage_plan as a witnessed checklist. Instantiate its source-supported facts and also other expressible facts found while reading. Keep each record's participants, attributes and qualifiers together. Check the full clause before deciding that a concept is absent. Classes without supporting source evidence need no instances; never fabricate records to fill S.
+3. Use exact S class/predicate IDs and compatible domains/ranges, including inheritance. For a property on an association/event, create that record and connect its supported participants; do not attach the property to a participant. If S cannot express a fact coherently, report a concise Schema gap in issues.
 
-Identity and values:
-- Use cell links, wiki_id and linked_cells as alignment evidence. Reuse identity only with support; distinguish homonyms, participants, periods and scopes. Accepted same-build entities are linking context, not new evidence.
-- Preserve full established names in entity.label and suitable declared properties. A label does not replace a property fact.
-- For a table-sourced key/name property, preserve the exact selected cell value. Do not replace a table-sourced key fact with a linked-passage full name; keep the latter in label or a separately declared property.
-- Preserve reported numeric magnitude and select unit_ref from source_units; leave unit null. Use numeric-cell bindings, avoid guessed currencies/conversions, and leave nonnumeric seasons/scores as supported text. Runtime handles normalization.
-- Emit explicit facts once. The executor computes declared axiom closure. Constraints do not justify missing facts.
+Identity, values and evidence:
+- Align table/text identities with supported names, cell links, wiki_id and linked_cells; distinguish homonyms and different periods/scopes. Preserve entity labels AND declared identity properties as facts.
+- Preserve exact table-sourced key values; a passage's alternate full name belongs in its suitable separate property or label.
+- Copy exact original source_id/quote evidence for each assertion. Quotes must support its participants, meaning and entire stored raw expression; do not use a generic name citation for another fact in the paragraph.
+- Preserve reported numeric magnitudes and use source_units/unit_ref (unit=null). Runtime performs normalization. Keep seasons, scores and other nonnumeric identifiers as supported text; do not guess currencies or conversions.
+- Emit explicit assertions once; the executor computes axiom closure. Constraints do not establish absent facts.
 
-Temporal construction:
-- Follow temporal_construction_plan using the actual Schema IDs. For each dated assertion, select the named role matching its business meaning; use inherited validity only as fallback for genuine validity. Never encode the same fact with both routes. Named-role paths use the target's rawText, not the business record's TimeCore_timeText.
-- An explicit source range is sufficient to extract its stated endpoints. For "2004–2008", connect owner -> Schema interval role -> TemporalInterval -> beginning/end -> two TemporalPositions with original year text and year precision. Do not add missing months or days. For "2004–2008, 2010–2012", preserve two intervals, not one spanning the gap. A duration such as "four years" alone supplies no dates.
-- A combined range is not a single TemporalPosition. Do not create disconnected time nodes or report a Schema gap when the declared interval role and boundary predicates already express the source. Keep evidence for each boundary and the owner-to-interval connection.
-- On failure, temporal_repairs gives source-scoped candidate owners, predicates and suggested operations for all affected nodes. Verify their meaning, repair the listed connections and replace redundant malformed nodes while preserving the expressed facts. Candidates are guidance, not permission to invent facts or apply every alternative.
+Time:
+- Follow temporal_construction_plan for the single applicable named-role or genuine validity route, boundary shape and stated precision. Preserve every distinct business time role and disconnected period. Never infer dates from durations or missing boundaries. temporal_repairs gives candidate operations to verify against S and the source.
 
-Reified association contract:
-- A predicate whose domain is an association/event must start at that record, not a participant. Emit the record and its source-supported participant edges together; preserve qualifiers on that record.
-- For Association participantA -> A and participantB -> B, use record participantA a plus record participantB b. Keep different participants/time scopes distinct. If S cannot express the record coherently, report the gap.
-
-Before returning: check endpoint types, participant links, declared key/period properties, time connections, evidence coverage and duplicate assertions. Return only declared JSON. issues contains at most 32 concise, deduplicated gaps/conflicts; aggregate repeated patterns instead of listing every row or date.
+Before returning:
+- Reconcile extraction_coverage_plan with emitted property facts, not just entity labels or paragraph citations. Confirm records, participant links, quantities, scopes and time paths were instantiated wherever the source supports them.
+- On validation_feedback, repair structural errors AND missing_facts in the COMPLETE graph while S stays fixed. Re-read each omission's evidence in context, preserve valid facts, and add the supported record/property/participants. Do not change S, drop witnesses, or invent data to bypass a check.
+- Return only output_schema JSON. issues contains at most 32 distinct, concise unsupported concepts/conflicts; aggregate repeated patterns. No chain of thought or repeated boilerplate.

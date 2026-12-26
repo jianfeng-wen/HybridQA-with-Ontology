@@ -35,18 +35,19 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
     build.build_graph(None,'prompt',source,schema,tmp_path)
     assert set(seen[0])=={'source','numeric_cells'}
     assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings','extraction_mode',
-                         'graph_experience','temporal_construction_plan'}
+                         'graph_experience','temporal_construction_plan','extraction_coverage_plan'}
     assert seen[1]['source'] == source and seen[1]['extraction_mode'] == 'whole_source_v2'
 
 
 def test_build_prompt_contains_stable_binding_contract():
     prompt=(Path(__file__).resolve().parents[1]/'prompts/function_pipeline_hybridqa_v6/build.md').read_text(
         encoding='utf-8')
-    assert 'Reified association contract' in prompt
-    assert 'Never attach a property to a different class' in prompt
-    assert 'preserve the exact selected cell value' in prompt
-    assert 'Do not replace a table-sourced key fact with a linked-passage full name' in prompt
-    assert 'no question, reference answer, prior experimental graph or query-targeted repair feedback' in prompt
+    assert 'create that record and connect its supported participants' in prompt
+    assert 'compatible domains/ranges' in prompt
+    assert 'Preserve exact table-sourced key values' in prompt
+    assert "alternate full name belongs in its suitable separate property or label" in prompt
+    assert 'No question, reference answer or previous experimental graph is supplied' in prompt
+    assert 'Classes without supporting source evidence need no instances' in prompt
 
 
 def test_compact_graph_limits_aggregated_diagnostics():
