@@ -6,6 +6,7 @@ Evidence and scope:
 - Identify table row grain and attribute ownership, using text to supplement or correct headers. Distinguish intrinsic properties from versioned facts; request history only when changes or historical queries warrant it. Name each time's business role: the value being dated, when a decision/event occurred, when it applies, and when the system learned it are different. Do not assume two dates are interval boundaries or every dated attribute needs a log class.
 - Use basis=task for needs derived from T/questions, corpus for observed structure, and modeling_hypothesis for domain knowledge needing validation. A hypothesis is not a proven fact, primary key or cardinality.
 - Select displayed source_refs; do not write quotes or invent/concatenate addresses. The controller restores original text. Corpus needs require source_refs; task/hypothesis needs may omit them.
+- Every displayed table cell is addressable, including cells tagged reference_kind=empty_cell. Such a source_ref supports a structural observation that this source cell is blank; the controller restores its row/column/header in structural_evidence, never an invented quotation. A blank cell does not establish zero, false, not-applicable or the absence of a real-world fact. Preserve missing-value handling as a task capability; a statement about an entire corpus needs evidence beyond one blank cell.
 - Task applicability and evidence ownership differ: a need can apply to several tasks while citing one source.
 
 Deliverable:

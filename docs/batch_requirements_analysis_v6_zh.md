@@ -25,11 +25,16 @@ R 保留 purpose、scope、glossary、modeling_distinctions、全局 needs、任
 | tasks | 该概念需求适用的原始任务编号，不表示证据所有者 |
 | basis | task、corpus 或 modeling_hypothesis |
 | source_refs | 已展示的语料单元编号，可选；corpus 类型必须有至少一个 |
-| evidence | 程序从 source_refs 还原的来源地址及原文，模型不填写 |
+| evidence | 程序从 source_refs 还原的非空文字来源地址及原文，模型不填写 |
+| structural_evidence | 程序从空单元格 source_refs 还原的来源、行列、表头及原始空白值；没有伪造 quote，模型不填写 |
 
 `basis=task` 表示由 T 或问题提出的建模需要，例如“支持球队→城市→人口的查询”。它不必附带某座城市的人口事实。`basis=corpus` 表示观察到的语料结构，例如“表格及原文出现不同容量口径”，必须选择对应单元。`basis=modeling_hypothesis` 表示需要后续验证的领域建模假设，不能据此认定某个主键、基数或实例事实已经成立。
 
 需要引用时，模型仅选择已展示的 `T14_P0S0` 等编号。程序把该编号所对应的原文与来源作为一对完整还原，不让模型分别抄写 quote 和猜测 task，也不根据生成文本静默寻找另一个来源。未知编号、重复编号、无引用的 corpus 观察、无效任务或能力问题绑定均拒绝；独立错误汇总后一次反馈。
+
+当前批次接口为 `task_specification_v3`：所有展示的表格单元格均可寻址，包括空白格。空白格在输入视图标记 `reference_kind=empty_cell`，引用后仅进入 `structural_evidence`；只能证明这一来源位置未填写，不能证明现实中不存在该事实，也不能当作零、false 或不适用。显式 `0`、`false`、`N/A` 仍作为原文保留。通用缺失值处理也可作为 task 需求，无须编造实例引文。
+
+Schema 起草分别接收文字 `evidence_index` 和空格 `structural_index`。空格有助于考虑可选属性，但 Schema 定义仍引用非空表头或正文；将空格地址用作文字证据会反馈具体修正方向。旧单题引用接口默认保持只接收非空文字，不把结构记录混入其事实证据。
 
 共享需求适用于哪些任务，与其语料锚点来自哪里，是两个不同字段。源自一个样本的结构观察可为共享概念提供依据，但不能被当作其他样本的实例事实。
 

@@ -15,6 +15,7 @@ Modeling:
 - Do not infer universal cardinality or identity from the few observed instances. Return primary_key=[] on ALL class upserts; committed keys are restored and new keys selected separately.
 
 Evidence and compatibility:
+- evidence_index contains textual citations; structural_index and requirement structural_evidence describe actual blank cells only. Use structural observations to model optional/missing data without inventing values or universal cardinality. Empty-cell addresses are not quotes: cite a nonempty header or passage for Schema definitions. Do not add a business class solely to store provenance metadata.
 - Cite a literal substring of the exact evidence_index source unit, preserving original spelling and grammar. Use a shorter exact span when uncertain; source_id aliases are expanded by code. Questions are not instance evidence.
 - Preserve committed IDs and signatures. Broadening endpoints requires actual superclass/equivalence paths accepting every old participant type; do not equate unrelated classes or narrow endpoints without migration.
 - Map every global requirement exactly once in coverage; report representation gaps explicitly.

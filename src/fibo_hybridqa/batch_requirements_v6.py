@@ -152,7 +152,11 @@ def packet(sources, questions, indices, task_description=TASK_DESCRIPTION):
         complete = sampled_source(source, sample_count=max(1, len(source["table"]["cells"])))
         complete["sampling"]["policy"] = "all_rows"
         complete["column_profiles"] = sample["column_profiles"]
-        view, _, local = domain.reference_view(complete, source, [])
+        view, _, local = domain.reference_view(complete, source, [], include_empty_cells=True)
+        for group in ('column_header_rows', 'sample_rows'):
+            for row in view[group]:
+                if any(cell['source_id'] not in local for cell in row['cells']):
+                    raise RuntimeError('Visible table cells must have a text or structural reference')
         prefix = f"T{n}_"
 
         # Namespace aliases in the complete view, without exposing reference answers.
@@ -197,7 +201,10 @@ def validate(value, indices, refs):
             errors.append(f"{need['id']}: corpus observation requires source_refs")
         # Addresses and quotes are selected together from the immutable input index.
         # Never infer a different owner from a generated quote or silently remap IDs.
-        need['evidence'] = [deepcopy(refs[k]) for k in aliases if k in refs]
+        need['evidence'] = [deepcopy(refs[k]) for k in aliases if k in refs
+                            and refs[k].get('kind') != 'empty_cell']
+        need['structural_evidence'] = [deepcopy(refs[k]) for k in aliases if k in refs
+                                      and refs[k].get('kind') == 'empty_cell']
     for c in result["competencies"]:
         if len(c["needs"]) != len(set(c["needs"])) or not set(c["needs"]) <= by_id.keys():
             errors.append(f"Task {c['task']}: competency must bind distinct valid global need IDs")
@@ -246,6 +253,11 @@ def expand_references(patch, refs):
                 alias = ref["source_id"]
                 if alias in refs:
                     unit = refs[alias]
+                    if unit.get('kind') == 'empty_cell':
+                        raise ValueError('STRUCTURAL_REFERENCE_ONLY: '+alias+
+                            ' is a real empty cell, not a textual quotation. Use a nonempty header or passage '
+                            'for Schema definition evidence; retain empty-cell observations in requirement '
+                            'structural_evidence. Never invent text, zero or false for the empty cell.')
                     if ref["quote"] not in unit["quote"]:
                         mismatch = mismatches.setdefault(alias, {
                             'source_unit': alias, 'element_ids': [], 'original_unit': unit['quote'][:1400]})
@@ -273,10 +285,12 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
     )
     s.save(folder / "requirements.json", {
         "request_key": key,
-        "analysis_protocol": "task_specification_v2",
+        "analysis_protocol": "task_specification_v3",
         "requirements": req,
         "grounding": {
             "source_refs_resolved": True,
+            "structural_evidence_is_not_instance_evidence": True,
+            "structural_reference_count": sum(len(n['structural_evidence']) for n in req['needs']),
             "semantics_verified": False,
             "basis_counts": {basis: sum(n['basis'] == basis for n in req['needs'])
                              for basis in ('task', 'corpus', 'modeling_hypothesis')},
@@ -313,7 +327,8 @@ def draft(client, sources, questions, indices, previous, material, folder, feedb
         DRAFT,
         {
             "batch": payload,
-            "evidence_index": refs,
+            "evidence_index": {k: v for k, v in refs.items() if v.get('kind') != 'empty_cell'},
+            "structural_index": {k: v for k, v in refs.items() if v.get('kind') == 'empty_cell'},
             "requirements": req,
             "previous_schema": previous,
             "previous_feedback": feedback,

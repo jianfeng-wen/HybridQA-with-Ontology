@@ -183,13 +183,14 @@ def drift(question, text):
     return None
 
 
-def reference_view(sample, source, matches):
+def reference_view(sample, source, matches, *, include_empty_cells=False):
     """Use short local addresses for selection. Expand only from original cells or verbatim sentences."""
     from copy import deepcopy
 
     view = deepcopy(sample)
     refs = {}
     cells = {}
+    structural = {}
     headers = source["table"]["header_rows"]
     labels = {(c["row"], c["column"]): c["raw_text"] for c in source["table"]["cells"]}
     for cell in source["table"]["cells"]:
@@ -198,17 +199,26 @@ def reference_view(sample, source, matches):
             raise ValueError("Ambiguous source address")
         cells[cell["id"]] = alias
         refs[alias] = {"source_id": cell["id"], "quote": cell["raw_text"]}
+        if include_empty_cells and not cell['raw_text'].strip():
+            structural[alias] = {'kind': 'empty_cell', 'source_id': cell['id'],
+                'context_id': source['context_id'], 'row': cell['row'], 'column': cell['column'],
+                'raw_text': cell['raw_text'],
+                'column_headers': [labels.get((h, cell['column']), '') for h in headers]}
     visible = set()
     for group in ("column_header_rows", "sample_rows"):
         for row in view[group]:
             for c in row["cells"]:
                 c["source_id"] = cells[c["source_id"]]
                 visible.add(c["source_id"])
+                if c['source_id'] in structural:
+                    c['reference_kind'] = 'empty_cell'
                 if group == "sample_rows":
                     c["column_headers"] = [labels.get((h, c["column"])) for h in headers]
     for c in view["row_headers"]:
         c["source_id"] = cells[c["source_id"]]
         visible.add(c["source_id"])
+        if c['source_id'] in structural:
+            c['reference_kind'] = 'empty_cell'
     paragraphs = []
     for i, p in enumerate(view["paragraphs"]):
         for j, text in enumerate(re.split(r"(?<=[.!?])\s+", p["text"])):
@@ -224,7 +234,8 @@ def reference_view(sample, source, matches):
             paragraphs.append(record)
     view["paragraphs"] = paragraphs
     hints = [dict(m, source_id=cells[m["source_id"]]) for m in matches if cells[m["source_id"]] in visible]
-    return view, hints, {k: refs[k] for k in sorted(visible) if refs[k]["quote"].strip()}
+    return view, hints, {k: structural[k] if k in structural else refs[k]
+                         for k in sorted(visible) if k in structural or refs[k]['quote'].strip()}
 
 
 def validate_intent(value, question):
