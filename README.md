@@ -8,7 +8,7 @@
 
 [分阶段提示词设计](docs/prompt_compaction_v6_zh.md)：长提示统一到可审阅文件，按阶段提供时间规则，记录实际单次提示长度与模板指纹。
 
-[批次训练流程](docs/batch_pipeline_v6_zh.md) 已成为 v6 主训练入口的默认模式。使用 `--batch-size 7`，每批起草一份需求规格和 Schema，分块抽取并合成整批图，再联合生成函数库。历史逐题模式使用 `--legacy-sequential` 显式启用。
+[批次训练流程](docs/batch_pipeline_v6_zh.md) 已成为 v6 主训练入口的默认模式。使用 `--batch-size 7`，每批起草一份需求规格和 Schema，每题完整语料一次构图并合成整批图，再联合生成函数库。历史逐题模式使用 `--legacy-sequential` 显式启用。
 
 [整批需求分析 Analyze(T, Dt)](docs/batch_requirements_analysis_v6_zh.md) 区分任务需求、语料观察与建模假设，通过来源编号还原原文，给 Schema 明确的建模目标。
 
@@ -20,7 +20,7 @@
 
 [Schema 继承兼容性与函数时间检查](docs/schema_temporal_execution_v6_zh.md)：修订关系端点时保护原有参与类型，函数通过声明、数据流和执行回执落实任务时间条件。
 
-[分段构图与空时间条件复核](docs/segmented_temporal_review_v6_zh.md)：整批共享 S/G，按原文归属验收各段并检测重复生成，保留事实关联后复核空时间条件。
+[整题构图与空时间条件复核](docs/segmented_temporal_review_v6_zh.md)：整批共享 S/G，每题完整表文一次抽取，不自动拆段；保留重复检测、时间连接校验及空时间条件复核。主模型输出预算为 150,000 token。
 
 [需求规格、批量建模与表格抽取对照](docs/requirements_study_v6_zh.md) 从领域任务生成需求草案，检查声明的谓词路径，并对比单元格附表头与模型选列。
 
@@ -44,7 +44,7 @@
 
 ## 当前流程
 
-每批语料联合起草 R → 一份 Schema S → OWL/HermiT 校验 → 分块抽取并按已声明主键合成批次图 G → 基于全图联合组合并测试 F → 批内问题在同一 G、F 上执行 → 整批评分与 Judge 诊断 → 批次修订。S/F 传给下一批。冻结评测也按批次构图，期间不再生成 R 或修改 S/F。
+每批语料联合起草 R → 一份 Schema S → OWL/HermiT 校验 → 每题完整语料一次构图并按已声明主键合成批次图 G → 基于全图联合组合并测试 F → 批内问题在同一 G、F 上执行 → 整批评分与 Judge 诊断 → 批次修订。S/F 传给下一批。冻结评测也按批次构图，期间不再生成 R 或修改 S/F。
 
 支持类继承、等价类、等价属性、互逆关系、子属性以及部分数量/量词约束。公理推导保留来源；Schema 逻辑一致不等于抽取完整或问答正确。详见 [公理与字段说明](docs/named_axioms_v6_zh.md)。
 

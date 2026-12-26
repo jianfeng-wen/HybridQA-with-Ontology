@@ -213,8 +213,8 @@ def build_graph(client,prompt,source,schema,cache,*,recheck=None):
         payload['source_recheck'] = recheck
         prompt += ('\nsource_recheck identifies units needing review, not new evidence. '
                    'Retain ownership rules and report unresolved gaps without guessing facts.')
-    from .segmented_graph_v6 import build as segmented_build
-    graph,key=segmented_build(client,prompt,payload,schema,source,context,cache,CompactGraph,expand_graph)
+    from .segmented_graph_v6 import build_whole
+    graph,key=build_whole(client,prompt,payload,schema,source,context,cache,CompactGraph,expand_graph)
     graph['binding_issues']=binding_issues(schema,graph)
     graph['build_request_keys']=[key]
     cited={e['source_id'] for kind in ('entities','object_facts','data_facts') for f in graph[kind] for e in f.get('evidence',[])}

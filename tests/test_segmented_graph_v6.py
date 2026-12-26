@@ -11,6 +11,7 @@ from fibo_hybridqa.segmented_graph_v6 import (
     SegmentClient,
     StreamGuard,
     build,
+    build_whole,
     combine,
     duplicate_audit,
     segments,
@@ -33,7 +34,7 @@ def graph(entities=()):
     return {'entities': list(entities), 'object_facts': [], 'data_facts': [], 'issues': []}
 
 
-@pytest.mark.parametrize('budget', [8000, 100000])
+@pytest.mark.parametrize('budget', [8000, 100000, 150000])
 def test_segment_client_passes_configured_output_budget_and_retains_repetition_guard(budget):
     class Client:
         protocol = 'fake'
@@ -142,6 +143,68 @@ def test_segments_share_full_source_schema_and_form_one_graph(tmp_path):
                         s.InstanceGraph, lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
     assert not client.calls
     assert all(r['loaded_revalidated'] for r in repeated['segmented_extraction']['segments'])
+
+
+def test_whole_source_build_submits_all_table_and_passages_in_one_call(tmp_path):
+    src = source()
+    sc = s.Schema.model_validate({'classes': [{'id': 'Item', 'label': 'Item', 'description': 'Item',
+        'evidence': [{'source_id': 'c0', 'quote': 'Item0'}]}]}).model_dump()
+
+    class Client:
+        env, protocol = {'LLM_MAX_TOKENS': '150000'}, 'fake'
+        calls = 0
+
+        def complete_guarded(self, prompt, payload, *, on_text, max_tokens):
+            self.calls += 1
+            assert payload['source'] == src and payload['schema'] == sc
+            assert payload['extraction_mode'] == 'whole_source_v1'
+            assert 'extraction_segment' not in payload and max_tokens == 150000
+            text = json.dumps(graph([entity('e'+str(i), value, sid)
+                for i, (sid, value) in enumerate(s.source_material(src).items())]))
+            on_text(text)
+            return text, {}, 'stop'
+
+    client = Client()
+    accepted, key = build_whole(client, '', {'source': src, 'schema': sc}, sc, src, {}, tmp_path,
+        s.InstanceGraph, lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert client.calls == 1 and len(accepted['entities']) == 12 and key
+    assert accepted['whole_source_extraction']['automatic_splitting'] is False
+    assert not list(tmp_path.rglob('split.json'))
+
+
+def test_whole_source_truncation_stops_without_splitting_or_partial_acceptance(tmp_path):
+    class Client:
+        env, protocol, calls = {'LLM_MAX_TOKENS': '150000'}, 'fake', 0
+
+        def complete(self, prompt, payload):
+            self.calls += 1
+            assert payload['source'] == source()
+            return '{"entities": [', {}, 'length'
+
+    client = Client()
+    with pytest.raises(s.ModelOutputTruncatedError):
+        build_whole(client, '', {}, {}, source(), {}, tmp_path, s.InstanceGraph,
+                    lambda *args: pytest.fail('Incomplete output must never be expanded'))
+    assert client.calls == 1 and not list(tmp_path.rglob('split.json'))
+
+
+def test_whole_source_temporal_failure_retries_full_input_and_never_splits(tmp_path):
+    src = {'context_id': 'x', 'table': {'cells': []}, 'paragraphs': [{'id': 'p', 'text': '2001'}]}
+
+    class Client:
+        env, protocol, calls = {}, 'fake', 0
+
+        def complete(self, prompt, payload):
+            self.calls += 1
+            assert payload['source'] == src
+            return json.dumps(graph([{**entity('e', '2001'), 'class_id': core.POSITION}])), {}, 'stop'
+
+    client = Client()
+    with pytest.raises(ValueError, match='WHOLE_SOURCE_TEMPORAL'):
+        build_whole(client, '', {}, core.seed(), src, {}, tmp_path, s.InstanceGraph,
+            lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
+    assert client.calls == 3 and not list(tmp_path.rglob('split.json'))
+    assert not any('response' in json.loads(p.read_text()) for p in tmp_path.rglob('*.json'))
 
 
 def test_adaptive_splits_keep_whole_rows_and_all_units(tmp_path):

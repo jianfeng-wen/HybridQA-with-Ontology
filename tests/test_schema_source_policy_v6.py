@@ -34,10 +34,8 @@ def test_build_requests_contain_only_source_schema_and_source_units(monkeypatch,
     schema = s.Schema().model_dump()
     build.build_graph(None,'prompt',source,schema,tmp_path)
     assert set(seen[0])=={'source','numeric_cells'}
-    assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings',
-                         'extraction_segment','accepted_entities','segment_feedback','context_source'}
-    assert seen[1]['extraction_segment']['owned_source_ids'] == ['c']
-    assert seen[1]['accepted_entities'] == []
+    assert set(seen[1])=={'source','schema','source_units','source_cell_unit_bindings','extraction_mode'}
+    assert seen[1]['source'] == source and seen[1]['extraction_mode'] == 'whole_source_v1'
 
 
 def test_build_prompt_contains_stable_binding_contract():

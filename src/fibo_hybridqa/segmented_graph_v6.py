@@ -9,7 +9,7 @@ from . import temporal_foundation_v6 as timecore
 from .prompt_templates_v6 import load_prompt
 
 VERSION = 'source-owned-segments-v2'
-OUTPUT_LIMIT = 100000
+OUTPUT_LIMIT = 150000
 
 
 def segments(source, rows_per_segment=5, passages_per_segment=4):
@@ -202,6 +202,41 @@ def combine(previous, page, segment):
 
 
 GUIDANCE = load_prompt('segmented_build')
+
+
+def build_whole(client, prompt, payload, schema, source, context, cache, model, expand):
+    """Extract one complete source; validation retries never split its material."""
+    part = {'id': 'WholeSource', 'kind': 'whole_source',
+            'owned_source_ids': list(s.source_material(source))}
+    limited = SegmentClient(client)
+    empty = {'entities': [], 'object_facts': [], 'data_facts': [], 'issues': []}
+
+    def validate(page):
+        candidate = combine(empty, page, part)
+        accepted = expand(candidate, source, schema, context)
+        if not accepted.get('binding_report', {}).get('passed', True):
+            raise ValueError('WHOLE_SOURCE_BINDING: '+str(accepted['binding_report']['issues'][-6:]))
+        temporal = timecore.audit(schema, accepted)
+        if temporal.get('errors'):
+            raise ValueError('WHOLE_SOURCE_TEMPORAL: correct time roles, values and source-backed '
+                             'business connections: '+str(temporal['errors'][:4]))
+        return page
+
+    guidance = ('\nExecution scope: source contains the COMPLETE table and linked passages. '
+                'Extract all in-scope facts together in one complete JSON graph. '
+                'Resolve evidenced table/text identity and cross-sentence references jointly; '
+                'reuse one entity ID for supported identity. Include source-specific entity evidence '
+                'where facts from different units refer to that entity, and complete temporal paths '
+                'with the supporting participant, relation and raw-time evidence. '
+                'There are no extraction segments, deferred units or previously accepted entities.')
+    page, key = s.invoke(limited, prompt+guidance, {**payload, 'source': source,
+        'extraction_mode': 'whole_source_v1'}, model, validate, cache/'whole_source')
+    clean = expand(combine(empty, page, part), source, schema, context)
+    clean['whole_source_extraction'] = {'version': 'whole-source-v1', 'passed': True,
+        'source_unit_count': len(part['owned_source_ids']), 'request_key': key,
+        'automatic_splitting': False, 'semantic_completeness_verified': False,
+        'output_limit_per_call': limited.env['LLM_MAX_TOKENS']}
+    return clean, key
 
 
 def build(client, prompt, payload, schema, source, context, cache, model, expand):
