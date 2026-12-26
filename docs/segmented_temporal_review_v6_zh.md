@@ -4,6 +4,19 @@
 
 来源图新增 `whole_source_extraction`：`automatic_splitting=false`、实际输出上限、请求指纹和来源单元数；验收通过不代表无漏抽（`semantic_completeness_verified=false`）。缓存位于 `whole_source/`，与旧分段缓存分离。历史分段工具仍供回归检查，正式入口不再调用。
 
+当前构图验收与经验复用：
+
+| 步骤 | 行为 |
+| --- | --- |
+| 原始图检查 | 在 ID 归一化、移除不兼容关系之前，检查重复 ID、重复事实、来源、端点和 Schema domain/range（含继承）。错误提供模型原始节点/关系 ID、实际类型和要求类型，避免只反馈后续孤立节点 |
+| 实例图检查 | 检查身份属性缺失、引用绑定和完整时间连接；把生成 ID 映射回模型原始 ID。批次其他来源的关联路径不在单源阶段强制补造，合图后仍执行批次质量门禁 |
+| 反馈修正 | 首次生成失败，将结构化 `validation_feedback` 和 `previous_invalid_response` 发送给模型，要求保留有效事实并返回完整修正版；总计最多三次生成（初次加两次修正），没有额外嵌套重试。截断及传输故障仍按基础设施错误处理 |
+| 经验记录 | 本机 `.env` 的 `GRAPH_EXPERIENCE_PATH=work/graph_experience_v6.json` 指定持久库，`GRAPH_EXPERIENCE_MODE=learn/read_only/off` 控制读写。不配置路径则关闭；正式冻结评测强制只读，显式 off 保持关闭 |
+| 下次构图 | 按 Schema 是否涉及时间和身份属性筛选最多12条经验，通过 `graph_experience` 注入。经验来自程序审阅过的通用纠正模板，只存错误类别、失败次数、后续通过验收次数；不保存题目、实体、答案或引文，不能覆盖当前 Schema/原文 |
+| 经验可信度 | 失败立即记为 observed_failure；同一修正流程最终通过结构校验后才计 validation_recoveries/validator_recovered。这不等于语义正确或问答答对；失败流程不会伪报成功经验 |
+
+每轮完整错误写入 `cache/graph_reviews/<指纹>/validation.json`，注入的经验快照为同目录 `experience_used.json`；发给模型的错误保留各类代表样例及总数，避免同类错误淹没其他原因。成功图的 `whole_source_extraction` 记录最多三次、实际验收次数、回执位置及经验哈希，经验快照也进入请求缓存指纹。`graph_build_review_v6.py` 实现此机制；经验规则为程序归纳模板，尚不是让模型自由写入的经验总结。
+
 以下为历史分段机制说明：
 
 | 环节 | 实现 |

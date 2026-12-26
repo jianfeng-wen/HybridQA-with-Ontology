@@ -638,7 +638,10 @@ def frozen(training, output, split, indices=None):
             "protocol": protocol(),
         },
     )
-    client = legacy.ModelClient(role_environment("main"))
+    env = role_environment("main")
+    if env.get('GRAPH_EXPERIENCE_MODE') != 'off':
+        env['GRAPH_EXPERIENCE_MODE'] = 'read_only'
+    client = legacy.ModelClient(env)
     results = []
     try:
         for k, members in enumerate(batches, 1):

@@ -507,7 +507,7 @@ def invoke(client, prompt, payload, model, validator, cache):
             response=model.model_validate(record['response']).model_dump()
             return validator(response),key
         except (ValueError,KeyError,TypeError) as exc:
-            feedback='Cached response rejected by current validator: '+str(exc)[:1800]
+            feedback=getattr(exc,'feedback','Cached response rejected by current validator: '+str(exc)[:1800])
             previous_invalid=record.get('response')
             save(Path(cache)/('rejected-cache-'+key+'.json'),{'reason':feedback,'response':record.get('response')})
     for attempt_index in range(3):
@@ -553,7 +553,7 @@ def invoke(client, prompt, payload, model, validator, cache):
             save(path, {'response': response, 'attempts': attempts})
             return checked, key
         except (ValueError, KeyError, TypeError, InvalidOperation) as exc:
-            feedback = str(exc)[:2200]
+            feedback = getattr(exc, 'feedback', str(exc)[:2200])
             previous_invalid = response if response is not None else text[:12000]
             attempt['validation_error'] = feedback
     save(Path(cache)/('failed-'+key+'.json'), {'attempts': attempts})

@@ -206,20 +206,39 @@ GUIDANCE = load_prompt('segmented_build')
 
 def build_whole(client, prompt, payload, schema, source, context, cache, model, expand):
     """Extract one complete source; validation retries never split its material."""
+    from .graph_build_review_v6 import (
+        Experience,
+        GraphValidationError,
+        expanded_issues,
+        locate_issues,
+        raw_issues,
+    )
     part = {'id': 'WholeSource', 'kind': 'whole_source',
             'owned_source_ids': list(s.source_material(source))}
     limited = SegmentClient(client)
     empty = {'entities': [], 'object_facts': [], 'data_facts': [], 'issues': []}
+    experience = Experience(limited.env)
+    selected_experience = experience.select(schema)
+    reviews = []
+    review_folder = cache/'graph_reviews'/s.digest([schema, source, prompt, selected_experience])[:20]
+    s.save(review_folder/'experience_used.json', selected_experience)
 
     def validate(page):
-        candidate = combine(empty, page, part)
-        accepted = expand(candidate, source, schema, context)
-        if not accepted.get('binding_report', {}).get('passed', True):
-            raise ValueError('WHOLE_SOURCE_BINDING: '+str(accepted['binding_report']['issues'][-6:]))
-        temporal = timecore.audit(schema, accepted)
-        if temporal.get('errors'):
-            raise ValueError('WHOLE_SOURCE_TEMPORAL: correct time roles, values and source-backed '
-                             'business connections: '+str(temporal['errors'][:4]))
+        issues = raw_issues(page, schema, source)
+        if not issues:
+            try:
+                candidate = combine(empty, page, part)
+                accepted = expand(candidate, source, schema, context)
+                issues, _quality = expanded_issues(accepted, schema)
+                if issues:
+                    issues = locate_issues(issues, candidate, schema, source)
+            except (ValueError, KeyError, TypeError) as exc:
+                issues = [{'code': 'graph_validation', 'message': str(exc)[:1800]}]
+        reviews.append({'validation': len(reviews)+1, 'passed': not issues, 'issues': issues})
+        s.save(review_folder/'validation.json', {'version': 'graph-review-v1', 'reviews': reviews})
+        if issues:
+            experience.observe(issues)
+            raise GraphValidationError(issues)
         return page
 
     guidance = ('\nExecution scope: source contains the COMPLETE table and linked passages. '
@@ -229,13 +248,21 @@ def build_whole(client, prompt, payload, schema, source, context, cache, model, 
                 'where facts from different units refer to that entity, and complete temporal paths '
                 'with the supporting participant, relation and raw-time evidence. '
                 'There are no extraction segments, deferred units or previously accepted entities.')
+    guidance += ('\nOn validation failure, validation_feedback gives concrete diagnostics and '
+                 'previous_invalid_response is your previous graph. Correct it and return a COMPLETE '
+                 'graph, keeping supported valid facts. At most three generation attempts are allowed. '
+                 'graph_experience is advisory; current Schema and original sources take precedence.')
     page, key = s.invoke(limited, prompt+guidance, {**payload, 'source': source,
-        'extraction_mode': 'whole_source_v1'}, model, validate, cache/'whole_source')
+        'extraction_mode': 'whole_source_v2', 'graph_experience': selected_experience},
+        model, validate, cache/'whole_source')
+    experience.recovered()
     clean = expand(combine(empty, page, part), source, schema, context)
-    clean['whole_source_extraction'] = {'version': 'whole-source-v1', 'passed': True,
+    clean['whole_source_extraction'] = {'version': 'whole-source-v2', 'passed': True,
         'source_unit_count': len(part['owned_source_ids']), 'request_key': key,
         'automatic_splitting': False, 'semantic_completeness_verified': False,
-        'output_limit_per_call': limited.env['LLM_MAX_TOKENS']}
+        'output_limit_per_call': limited.env['LLM_MAX_TOKENS'], 'validation_limit': 3,
+        'validation_count': len(reviews), 'review_path': str(review_folder/'validation.json'),
+        'experience_mode': experience.mode, 'experience_sha256': s.digest(selected_experience)}
     return clean, key
 
 

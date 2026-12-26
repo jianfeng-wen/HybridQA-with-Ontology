@@ -157,7 +157,7 @@ def test_whole_source_build_submits_all_table_and_passages_in_one_call(tmp_path)
         def complete_guarded(self, prompt, payload, *, on_text, max_tokens):
             self.calls += 1
             assert payload['source'] == src and payload['schema'] == sc
-            assert payload['extraction_mode'] == 'whole_source_v1'
+            assert payload['extraction_mode'] == 'whole_source_v2'
             assert 'extraction_segment' not in payload and max_tokens == 150000
             text = json.dumps(graph([entity('e'+str(i), value, sid)
                 for i, (sid, value) in enumerate(s.source_material(src).items())]))
@@ -200,11 +200,13 @@ def test_whole_source_temporal_failure_retries_full_input_and_never_splits(tmp_p
             return json.dumps(graph([{**entity('e', '2001'), 'class_id': core.POSITION}])), {}, 'stop'
 
     client = Client()
-    with pytest.raises(ValueError, match='WHOLE_SOURCE_TEMPORAL'):
+    with pytest.raises(ValueError, match='whole_source_graph_validation'):
         build_whole(client, '', {}, core.seed(), src, {}, tmp_path, s.InstanceGraph,
             lambda raw, src, sc, ctx: s.check_graph(raw, sc, s.source_material(src)))
     assert client.calls == 3 and not list(tmp_path.rglob('split.json'))
     assert not any('response' in json.loads(p.read_text()) for p in tmp_path.rglob('*.json'))
+    report = json.loads(next(tmp_path.rglob('validation.json')).read_text())
+    assert len(report['reviews']) == 3 and not any(r['passed'] for r in report['reviews'])
 
 
 def test_adaptive_splits_keep_whole_rows_and_all_units(tmp_path):
